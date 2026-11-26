@@ -410,6 +410,49 @@ CREATE TABLE field_test_results (
 );
 CREATE INDEX idx_field_res_test ON field_test_results(field_test_id);
 `
+  },
+  {
+    version: 5,
+    name: 'standards registry, calculation versions, specification limits and engineering interpretations',
+    sql: `
+CREATE TABLE calculation_versions (
+  id          INTEGER PRIMARY KEY,
+  module_code TEXT NOT NULL UNIQUE,
+  version     TEXT NOT NULL,
+  description TEXT NOT NULL,
+  verified_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE specification_limits (
+  id                 INTEGER PRIMARY KEY,
+  project_id         INTEGER REFERENCES projects(id),
+  name               TEXT NOT NULL,
+  test_type_code     TEXT NOT NULL REFERENCES test_types(code),
+  parameter_key      TEXT NOT NULL,
+  min_value          REAL,
+  max_value          REAL,
+  units              TEXT NOT NULL DEFAULT '',
+  standard_reference TEXT NOT NULL DEFAULT '',
+  notes              TEXT NOT NULL DEFAULT '',
+  created_by         INTEGER REFERENCES users(id),
+  created_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CHECK (min_value IS NOT NULL OR max_value IS NOT NULL),
+  CHECK (min_value IS NULL OR max_value IS NULL OR max_value >= min_value)
+);
+CREATE INDEX idx_spec_limits_proj_type ON specification_limits(project_id, test_type_code);
+
+CREATE TABLE engineering_interpretations (
+  id             INTEGER PRIMARY KEY,
+  project_id     INTEGER NOT NULL REFERENCES projects(id),
+  test_category  TEXT NOT NULL DEFAULT 'PROJECT' CHECK (test_category IN ('PROJECT','LAB','FIELD')),
+  test_id        INTEGER,
+  summary        TEXT NOT NULL,
+  recommendation TEXT NOT NULL DEFAULT '',
+  interpreted_by INTEGER REFERENCES users(id),
+  interpreted_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_interp_project ON engineering_interpretations(project_id);
+`
   }
 ]
 
@@ -446,7 +489,10 @@ export function seedReferenceData(db: Db): void {
     const hasLab = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='test_types'").get()
     if (hasLab) {
       const implementedSet = new Set<string>(IMPLEMENTED_LAB_TESTS)
-      const insType = db.prepare('INSERT OR IGNORE INTO test_types (code, name, category, is_implemented) VALUES (?, ?, ?, ?)')
+      const insType = db.prepare(
+        `INSERT INTO test_types (code, name, category, is_implemented) VALUES (?, ?, ?, ?)
+         ON CONFLICT(code) DO UPDATE SET is_implemented = excluded.is_implemented`
+      )
       for (const code of LAB_TEST_TYPES) {
         insType.run(code, LAB_TEST_LABELS[code], 'LABORATORY', implementedSet.has(code) ? 1 : 0)
       }
@@ -463,6 +509,11 @@ export function seedReferenceData(db: Db): void {
         ['ASTM D1883', 'ASTM', 'Standard Test Method for California Bearing Ratio (CBR) of Laboratory-Compacted Soils'],
         ['BS EN 12390-3', 'EN', 'Testing hardened concrete — Compressive strength of test specimens'],
         ['BS 1881-116', 'BS', 'Testing concrete — Method for determination of compressive strength of concrete cubes'],
+        ['ASTM D698', 'ASTM', 'Standard Test Methods for Laboratory Compaction Characteristics of Soil Using Standard Effort'],
+        ['ASTM D1557', 'ASTM', 'Standard Test Methods for Laboratory Compaction Characteristics of Soil Using Modified Effort'],
+        ['ASTM D854', 'ASTM', 'Standard Test Methods for Specific Gravity of Soil Solids by Water Pycnometer'],
+        ['BS 1377-7', 'BS', 'Methods of test for soils for civil engineering purposes — Shear strength tests (total stress)'],
+        ['ASTM D2166', 'ASTM', 'Standard Test Method for Unconfined Compressive Strength of Cohesive Soil'],
         ['BS 1377-9', 'BS', 'Methods of test for soils for civil engineering purposes — In-situ tests'],
         ['ASTM D1586', 'ASTM', 'Standard Test Method for Standard Penetration Test (SPT) and Split-Barrel Sampling of Soils'],
         ['ASTM D6951', 'ASTM', 'Standard Test Method for Use of the Dynamic Cone Penetrometer in Shallow Pavement Applications'],
@@ -491,6 +542,13 @@ export function seedReferenceData(db: Db): void {
         ['ASTM D1883', 'CBR', '2021', 'Standard plunger (13.34 kN / 20.02 kN)', 'Reference loads: 13.34 kN (6.9 MPa) at 2.54 mm / 20.02 kN (10.3 MPa) at 5.08 mm'],
         ['BS EN 12390-3', 'CUBE_CRUSHING', '2019', 'Compressive strength of hardened concrete cubes', 'fc = F / Ac (MPa)'],
         ['BS 1881-116', 'CUBE_CRUSHING', '1983', 'Determination of compressive strength of concrete cubes', 'fc = F / Ac (MPa)'],
+        ['BS 1377-4', 'PROCTOR', '1990', '2.5 kg / 4.5 kg rammer compaction', 'MDD and OMC from dry density vs moisture curve'],
+        ['ASTM D698', 'PROCTOR', '2012', 'Standard effort compaction (600 kN-m/m³)', 'MDD and OMC from quadratic curve fit'],
+        ['ASTM D1557', 'PROCTOR', '2012', 'Modified effort compaction (2700 kN-m/m³)', 'MDD and OMC from quadratic curve fit'],
+        ['BS 1377-2', 'SPECIFIC_GRAVITY', '1990', 'Small/large pycnometer method', 'Gs = (m2 - m1) / ((m4 - m1) - (m3 - m2))'],
+        ['ASTM D854', 'SPECIFIC_GRAVITY', '2014', 'Water pycnometer method', 'Specific gravity of soil solids'],
+        ['BS 1377-7', 'UCS', '1990', 'Unconfined compression test', 'qu with area correction A = A0 / (1 - strain); cu = qu / 2'],
+        ['ASTM D2166', 'UCS', '2016', 'Unconfined compressive strength of cohesive soil', 'qu and su = qu / 2 using right-circular cylinder correction'],
         ['BS 1377-9', 'SPT', '1990', 'Split-barrel sampler (450 mm drive)', 'N = N150-300 + N300-450; 0-150 mm seating drive'],
         ['ASTM D1586', 'SPT', '2018', 'Standard Penetration Test (N and optional N60)', 'N = sum of second and third 150 mm increments; N60 computed only when ER is measured'],
         ['ASTM D6951', 'DCP', '2018', '8 kg Dynamic Cone Penetrometer (60° cone)', 'Penetration index (mm/blow) and optional USACE empirical CBR correlation'],
@@ -503,6 +561,17 @@ export function seedReferenceData(db: Db): void {
       for (const [code, testType, year, method, notes] of editions) {
         const sid = (stdId.get(code) as { id: number }).id
         insEd.run(sid, testType, year, method, notes)
+      }
+
+      const hasCalcVer = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='calculation_versions'").get()
+      if (hasCalcVer) {
+        const insCv = db.prepare(
+          `INSERT INTO calculation_versions (module_code, version, description) VALUES (?, ?, ?)
+           ON CONFLICT(module_code) DO UPDATE SET version = excluded.version, description = excluded.description`
+        )
+        insCv.run('lab-engine', '1.0.0', 'Sieve, Atterberg, CBR, Proctor, Moisture, Specific Gravity, UCS, Cube Crushing')
+        insCv.run('field-engine', '1.0.0', 'SPT, DCP, Sand Replacement FDT, Rebound Hammer')
+        insCv.run('uscs-classifier', '1.0.0', 'ASTM D2487 combined Sieve Analysis + Atterberg Limits USCS classification')
       }
     }
     db.exec('COMMIT')

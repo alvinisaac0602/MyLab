@@ -26,6 +26,16 @@ import * as samples from './services/samples'
 import * as attachments from './services/attachments'
 import * as labTests from './services/labTests'
 import * as fieldTests from './services/fieldTests'
+import * as analysis from './services/analysis'
+import {
+  createStandardEditionSchema,
+  verifyStandardEditionSchema,
+  specLimitListSchema,
+  specLimitCreateSchema,
+  specLimitDeleteSchema,
+  projectAnalysisSchema,
+  saveInterpretationSchema
+} from '@shared/schemas-analysis'
 import {
   fieldStandardsQuerySchema,
   fieldListSchema,
@@ -305,4 +315,26 @@ export function registerIpc(ctx: AppContext): void {
   })
   define('field:calculate', { schema: fieldCalculateSchema, run: ({ ctx, user }, i) => fieldTests.calculateFieldTest(ctx.db, user, i) })
   define('field:submit', { schema: fieldSubmitSchema, run: ({ ctx, user }, i) => fieldTests.submitFieldTest(ctx.db, user, i) })
+
+  /* ----------------------------- Phase 5: standards & analysis ----------------------------- */
+  define('standards:listAll', { run: ({ ctx }) => analysis.listAllStandards(ctx.db) })
+  define('standards:createEdition', {
+    schema: createStandardEditionSchema,
+    run: ({ ctx, user }, i) => analysis.createStandardEdition(ctx.db, user, i)
+  })
+  define('standards:setVerification', {
+    schema: verifyStandardEditionSchema,
+    run: ({ ctx, user }, i) => analysis.setStandardVerification(ctx.db, user, i)
+  })
+  define('specs:list', { schema: specLimitListSchema, run: ({ ctx, user }, i) => analysis.listSpecLimits(ctx.db, user, i) })
+  define('specs:create', { schema: specLimitCreateSchema, run: ({ ctx, user }, i) => analysis.createSpecLimit(ctx.db, user, i) })
+  define('specs:delete', { schema: specLimitDeleteSchema, run: ({ ctx, user }, i) => analysis.deleteSpecLimit(ctx.db, user, i) })
+  define('analysis:projectSummary', {
+    schema: projectAnalysisSchema,
+    run: ({ ctx, user }, i) => analysis.getProjectAnalysis(ctx.db, user, i.projectId)
+  })
+  define('analysis:saveInterpretation', {
+    schema: saveInterpretationSchema,
+    run: ({ ctx, user }, i) => analysis.saveInterpretation(ctx.db, user, i)
+  })
 }

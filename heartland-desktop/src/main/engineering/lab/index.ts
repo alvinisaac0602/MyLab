@@ -5,13 +5,19 @@ import type {
   CubeCrushingRawInput,
   ImplementedLabTestCode,
   MoistureRawInput,
-  SieveRawInput
+  ProctorRawInput,
+  SieveRawInput,
+  SpecificGravityRawInput,
+  UcsRawInput
 } from '@shared/lab'
 import { calculateAtterbergLimits } from './atterberg'
 import { calculateCbr } from './cbr'
 import { calculateCubeCrushing } from './cubeCrushing'
 import { calculateMoistureContent } from './moisture'
+import { calculateProctor } from './proctor'
 import { calculateSieveAnalysis } from './sieve'
+import { calculateSpecificGravity } from './specificGravity'
+import { calculateUcs } from './ucs'
 
 export const CALCULATION_ENGINE_VERSION = '1.0.0'
 
@@ -31,5 +37,11 @@ export function runLabCalculation(
       return calculateCbr(rawInput as CbrRawInput, standardCode, CALCULATION_ENGINE_VERSION)
     case 'CUBE_CRUSHING':
       return calculateCubeCrushing(rawInput as CubeCrushingRawInput, CALCULATION_ENGINE_VERSION)
+    case 'PROCTOR':
+      return calculateProctor(rawInput as ProctorRawInput, CALCULATION_ENGINE_VERSION)
+    case 'SPECIFIC_GRAVITY':
+      return calculateSpecificGravity(rawInput as SpecificGravityRawInput, CALCULATION_ENGINE_VERSION)
+    case 'UCS':
+      return calculateUcs(rawInput as UcsRawInput, CALCULATION_ENGINE_VERSION)
   }
 }

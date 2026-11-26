@@ -24,7 +24,10 @@ import {
   labStandardsQuerySchema,
   labSubmitSchema,
   moistureInputSchema,
-  sieveInputSchema
+  proctorInputSchema,
+  sieveInputSchema,
+  specificGravityInputSchema,
+  ucsInputSchema
 } from '@shared/schemas-lab'
 import type { z } from 'zod'
 import { AppError } from './errors'
@@ -277,6 +280,12 @@ function validateRawInput(type: ImplementedLabTestCode, rawInput: unknown): LabR
       return cbrInputSchema.parse(rawInput)
     case 'CUBE_CRUSHING':
       return cubeCrushingInputSchema.parse(rawInput)
+    case 'PROCTOR':
+      return proctorInputSchema.parse(rawInput)
+    case 'SPECIFIC_GRAVITY':
+      return specificGravityInputSchema.parse(rawInput)
+    case 'UCS':
+      return ucsInputSchema.parse(rawInput)
   }
 }
 

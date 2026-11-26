@@ -12,9 +12,15 @@ import type {
   LabTestDetail,
   MoistureRawInput,
   MoistureResult,
+  ProctorRawInput,
+  ProctorResult,
   SieveRawInput,
   SieveResult,
-  TestWorkflowStatus
+  SpecificGravityRawInput,
+  SpecificGravityResult,
+  TestWorkflowStatus,
+  UcsRawInput,
+  UcsResult
 } from '@shared/lab'
 import { TEST_WORKFLOW_LABELS } from '@shared/lab'
 import { call } from '../api'
@@ -26,6 +32,9 @@ import { SieveTestPanel } from './lab/SieveTestPanel'
 import { AtterbergTestPanel } from './lab/AtterbergTestPanel'
 import { CbrTestPanel } from './lab/CbrTestPanel'
 import { CubeCrushingPanel } from './lab/CubeCrushingPanel'
+import { ProctorTestPanel } from './lab/ProctorTestPanel'
+import { SpecificGravityPanel } from './lab/SpecificGravityPanel'
+import { UcsTestPanel } from './lab/UcsTestPanel'
 
 export const WORKFLOW_TONE: Record<TestWorkflowStatus, 'slate' | 'blue' | 'amber' | 'red' | 'green'> = {
   DRAFT: 'slate',
@@ -221,6 +230,36 @@ export function LabTestDetailPage() {
           key={`${test.id}-${latestMeas?.id ?? 0}`}
           initialInput={(latestMeas?.rawInput as CubeCrushingRawInput | undefined) ?? null}
           result={(activeRun?.results as CubeCrushingResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+      {test.testTypeCode === 'PROCTOR' && (
+        <ProctorTestPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as ProctorRawInput | undefined) ?? null}
+          result={(activeRun?.results as ProctorResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+      {test.testTypeCode === 'SPECIFIC_GRAVITY' && (
+        <SpecificGravityPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as SpecificGravityRawInput | undefined) ?? null}
+          result={(activeRun?.results as SpecificGravityResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+      {test.testTypeCode === 'UCS' && (
+        <UcsTestPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as UcsRawInput | undefined) ?? null}
+          result={(activeRun?.results as UcsResult | undefined) ?? null}
           canEdit={canEdit}
           busy={busy}
           onSave={handleSave}

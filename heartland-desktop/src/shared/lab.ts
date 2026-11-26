@@ -16,7 +16,10 @@ export const IMPLEMENTED_LAB_TESTS = [
   'ATTERBERG_LIMITS',
   'CBR',
   'CUBE_CRUSHING',
-  'MOISTURE_CONTENT'
+  'MOISTURE_CONTENT',
+  'PROCTOR',
+  'SPECIFIC_GRAVITY',
+  'UCS'
 ] as const
 
 export type ImplementedLabTestCode = (typeof IMPLEMENTED_LAB_TESTS)[number]
@@ -132,12 +135,61 @@ export interface CubeCrushingRawInput {
   specimens: CubeSpecimenInput[]
 }
 
+export interface ProctorPointInput {
+  pointId: string
+  wetSoilPlusMouldG: number
+  moistureMode: 'DIRECT' | 'OVEN_DRY'
+  directMoisturePct: number | null
+  containerMassG: number | null
+  wetSoilPlusContainerG: number | null
+  drySoilPlusContainerG: number | null
+}
+
+export interface ProctorRawInput {
+  compactionEffort: 'STANDARD' | 'MODIFIED'
+  mouldVolumeCm3: number
+  mouldMassG: number
+  specificGravityGs: number | null
+  points: ProctorPointInput[]
+}
+
+export interface SpecificGravityTrialInput {
+  pycnometerId: string
+  m1PycnometerEmptyG: number
+  m2PycnometerDrySoilG: number
+  m3PycnometerSoilWaterG: number
+  m4PycnometerWaterG: number
+  testTemperatureC: number | null
+}
+
+export interface SpecificGravityRawInput {
+  trials: SpecificGravityTrialInput[]
+}
+
+export interface UcsReadingInput {
+  deformationMm: number
+  load: number
+}
+
+export interface UcsRawInput {
+  specimenId: string
+  diameterMm: number
+  heightMm: number
+  loadUnit: 'kN' | 'N'
+  bulkDensityMgM3: number | null
+  moistureContentPct: number | null
+  readings: UcsReadingInput[]
+}
+
 export type LabRawInput =
   | MoistureRawInput
   | SieveRawInput
   | AtterbergRawInput
   | CbrRawInput
   | CubeCrushingRawInput
+  | ProctorRawInput
+  | SpecificGravityRawInput
+  | UcsRawInput
 
 /* ----------------------------- Calculated Results ----------------------------- */
 
@@ -232,6 +284,53 @@ export interface CubeCrushingResult {
   maxStrengthMpa: number | null
   spreadPct: number | null
   meetsTarget: boolean | null
+}
+
+export interface ProctorPointResult {
+  pointId: string
+  moisturePct: number
+  wetDensityMgM3: number
+  dryDensityMgM3: number
+  zavDryDensityMgM3: number | null
+}
+
+export interface ProctorResult {
+  compactionEffort: 'STANDARD' | 'MODIFIED'
+  points: ProctorPointResult[]
+  mddMgM3: number | null
+  omcPct: number | null
+  methodUsed: 'QUADRATIC_FIT' | 'PEAK_MEASURED' | null
+  fittedCurve: { moisturePct: number; fittedDryDensityMgM3: number; zavDryDensityMgM3: number | null }[]
+}
+
+export interface SpecificGravityTrialResult {
+  pycnometerId: string
+  drySoilMassG: number
+  displacedWaterMassG: number
+  specificGravity: number
+}
+
+export interface SpecificGravityResult {
+  trials: SpecificGravityTrialResult[]
+  averageGs: number | null
+}
+
+export interface UcsPointResult {
+  deformationMm: number
+  axialStrainPct: number
+  correctedAreaMm2: number
+  loadKn: number
+  stressKpa: number
+}
+
+export interface UcsResult {
+  specimenId: string
+  initialAreaMm2: number
+  hToDRatio: number
+  peakStrengthKpa: number | null
+  undrainedShearStrengthKpa: number | null
+  strainAtFailurePct: number | null
+  curve: UcsPointResult[]
 }
 
 export interface CalculationOutput<T = unknown> {

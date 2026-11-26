@@ -61,7 +61,15 @@ export const IPC_CHANNELS = [
   'field:create',
   'field:saveMeasurements',
   'field:calculate',
-  'field:submit'
+  'field:submit',
+  'standards:listAll',
+  'standards:createEdition',
+  'standards:setVerification',
+  'specs:list',
+  'specs:create',
+  'specs:delete',
+  'analysis:projectSummary',
+  'analysis:saveInterpretation'
 ] as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]

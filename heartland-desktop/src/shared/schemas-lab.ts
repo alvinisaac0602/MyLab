@@ -88,6 +88,61 @@ export const cubeCrushingInputSchema = z.object({
     .max(20)
 })
 
+export const proctorInputSchema = z.object({
+  compactionEffort: z.enum(['STANDARD', 'MODIFIED']).default('STANDARD'),
+  mouldVolumeCm3: pos.max(20_000),
+  mouldMassG: nonNeg.max(50_000),
+  specificGravityGs: z.number().finite().min(1.5).max(4.0).nullable().optional().default(null),
+  points: z
+    .array(
+      z.object({
+        pointId: z.string().trim().max(40).default(''),
+        wetSoilPlusMouldG: pos.max(100_000),
+        moistureMode: z.enum(['DIRECT', 'OVEN_DRY']).default('OVEN_DRY'),
+        directMoisturePct: nonNeg.max(200).nullable().optional().default(null),
+        containerMassG: nonNeg.max(10_000).nullable().optional().default(null),
+        wetSoilPlusContainerG: nonNeg.max(50_000).nullable().optional().default(null),
+        drySoilPlusContainerG: nonNeg.max(50_000).nullable().optional().default(null)
+      })
+    )
+    .min(3, 'At least 3 compaction points are required')
+    .max(15)
+})
+
+export const specificGravityInputSchema = z.object({
+  trials: z
+    .array(
+      z.object({
+        pycnometerId: z.string().trim().max(40).default(''),
+        m1PycnometerEmptyG: nonNeg.max(5000),
+        m2PycnometerDrySoilG: pos.max(5000),
+        m3PycnometerSoilWaterG: pos.max(10_000),
+        m4PycnometerWaterG: pos.max(10_000),
+        testTemperatureC: z.number().finite().min(0).max(50).nullable().optional().default(null)
+      })
+    )
+    .min(1, 'At least one pycnometer trial is required')
+    .max(10)
+})
+
+export const ucsInputSchema = z.object({
+  specimenId: z.string().trim().max(50).default('UCS-1'),
+  diameterMm: pos.max(500),
+  heightMm: pos.max(1000),
+  loadUnit: z.enum(['kN', 'N']).default('kN'),
+  bulkDensityMgM3: pos.max(3.5).nullable().optional().default(null),
+  moistureContentPct: nonNeg.max(500).nullable().optional().default(null),
+  readings: z
+    .array(
+      z.object({
+        deformationMm: nonNeg.max(200),
+        load: nonNeg
+      })
+    )
+    .min(2, 'At least two load-deformation readings are required')
+    .max(200)
+})
+
 export const labStandardsQuerySchema = z.object({
   testTypeCode: z.enum(LAB_TEST_TYPES).optional()
 })

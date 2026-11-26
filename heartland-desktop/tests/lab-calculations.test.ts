@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { CALCULATION_ENGINE_VERSION, runLabCalculation } from '../src/main/engineering/lab'
-import type { AtterbergResult, CbrResult, CubeCrushingResult, MoistureResult, SieveResult } from '../src/shared/lab'
+import type {
+  AtterbergResult,
+  CbrResult,
+  CubeCrushingResult,
+  MoistureResult,
+  ProctorResult,
+  SieveResult,
+  SpecificGravityResult,
+  UcsResult
+} from '../src/shared/lab'
 
 describe('moisture content calculation', () => {
   it('computes trial moisture contents and average accurately', () => {
@@ -312,5 +321,120 @@ describe('concrete cube crushing calculation', () => {
     })
     expect(badDate.validation.some((v) => v.severity === 'error')).toBe(true)
     expect((badDate.results as CubeCrushingResult).averageStrengthMpa).toBeNull()
+  })
+})
+
+describe('Proctor compaction calculation', () => {
+  it('fits quadratic compaction curve and computes OMC, MDD and ZAV', () => {
+    const out = runLabCalculation('PROCTOR', 'ASTM D698', {
+      compactionEffort: 'STANDARD',
+      mouldVolumeCm3: 1000,
+      mouldMassG: 4000,
+      specificGravityGs: 2.7,
+      points: [
+        { pointId: 'P1', wetSoilPlusMouldG: 5914, moistureMode: 'DIRECT', directMoisturePct: 10, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null },
+        { pointId: 'P2', wetSoilPlusMouldG: 6083.2, moistureMode: 'DIRECT', directMoisturePct: 12, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null },
+        { pointId: 'P3', wetSoilPlusMouldG: 6166, moistureMode: 'DIRECT', directMoisturePct: 14, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null },
+        { pointId: 'P4', wetSoilPlusMouldG: 6157.6, moistureMode: 'DIRECT', directMoisturePct: 16, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null },
+        { pointId: 'P5', wetSoilPlusMouldG: 6053.2, moistureMode: 'DIRECT', directMoisturePct: 18, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null }
+      ]
+    })
+    const res = out.results as ProctorResult
+    expect(out.validation).toEqual([])
+    expect(res.methodUsed).toBe('QUADRATIC_FIT')
+    expect(res.omcPct).toBe(14)
+    expect(res.mddMgM3).toBe(1.9)
+    expect(res.points[2].zavDryDensityMgM3).toBe(1.959)
+    expect(res.fittedCurve.length).toBeGreaterThan(5)
+  })
+
+  it('falls back to peak measured point with warning instead of extrapolating non-concave data', () => {
+    const out = runLabCalculation('PROCTOR', 'BS 1377-4', {
+      compactionEffort: 'MODIFIED',
+      mouldVolumeCm3: 1000,
+      mouldMassG: 4000,
+      specificGravityGs: null,
+      points: [
+        { pointId: '1', wetSoilPlusMouldG: 5760, moistureMode: 'DIRECT', directMoisturePct: 8, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null },
+        { pointId: '2', wetSoilPlusMouldG: 5940, moistureMode: 'DIRECT', directMoisturePct: 10, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null },
+        { pointId: '3', wetSoilPlusMouldG: 6160, moistureMode: 'DIRECT', directMoisturePct: 12, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null }
+      ]
+    })
+    const res = out.results as ProctorResult
+    expect(res.methodUsed).toBe('PEAK_MEASURED')
+    expect(res.omcPct).toBe(12)
+    expect(res.mddMgM3).toBe(1.929)
+    expect(out.validation.some((v) => v.severity === 'warning')).toBe(true)
+  })
+})
+
+describe('Specific gravity calculation', () => {
+  it('computes pycnometer Gs and averages trials', () => {
+    const out = runLabCalculation('SPECIFIC_GRAVITY', 'ASTM D854', {
+      trials: [
+        { pycnometerId: 'P1', m1PycnometerEmptyG: 50, m2PycnometerDrySoilG: 100, m3PycnometerSoilWaterG: 181.48, m4PycnometerWaterG: 150, testTemperatureC: 20 }
+      ]
+    })
+    const res = out.results as SpecificGravityResult
+    expect(out.validation).toEqual([])
+    expect(res.trials[0].drySoilMassG).toBe(50)
+    expect(res.trials[0].displacedWaterMassG).toBe(18.52)
+    expect(res.averageGs).toBe(2.7)
+  })
+
+  it('rejects impossible pycnometer masses and warns outside typical mineral soil range', () => {
+    const bad = runLabCalculation('SPECIFIC_GRAVITY', 'BS 1377-2', {
+      trials: [{ pycnometerId: 'Bad', m1PycnometerEmptyG: 60, m2PycnometerDrySoilG: 50, m3PycnometerSoilWaterG: 180, m4PycnometerWaterG: 150, testTemperatureC: null }]
+    })
+    expect(bad.validation.some((v) => v.severity === 'error')).toBe(true)
+    expect((bad.results as SpecificGravityResult).averageGs).toBeNull()
+
+    const unusual = runLabCalculation('SPECIFIC_GRAVITY', 'BS 1377-2', {
+      trials: [{ pycnometerId: 'Org', m1PycnometerEmptyG: 50, m2PycnometerDrySoilG: 100, m3PycnometerSoilWaterG: 175, m4PycnometerWaterG: 150, testTemperatureC: null }]
+    })
+    expect((unusual.results as SpecificGravityResult).averageGs).toBe(2)
+    expect(unusual.validation[0].severity).toBe('warning')
+  })
+})
+
+describe('UCS calculation', () => {
+  it('computes corrected area, peak unconfined compressive strength qu and cu = qu/2', () => {
+    const out = runLabCalculation('UCS', 'ASTM D2166', {
+      specimenId: 'U1',
+      diameterMm: 38,
+      heightMm: 76,
+      loadUnit: 'N',
+      bulkDensityMgM3: 1.95,
+      moistureContentPct: 18,
+      readings: [
+        { deformationMm: 0, load: 0 },
+        { deformationMm: 3.8, load: 238.761 }, // strain 5%, corrected area 1193.805 mm² -> 200.0 kPa
+        { deformationMm: 6.0, load: 210 }
+      ]
+    })
+    const res = out.results as UcsResult
+    expect(out.validation).toEqual([])
+    expect(res.hToDRatio).toBe(2)
+    expect(res.peakStrengthKpa).toBe(200)
+    expect(res.undrainedShearStrengthKpa).toBe(100)
+    expect(res.strainAtFailurePct).toBe(5)
+  })
+
+  it('warns on non-standard H/D ratio and errors on deformation >= height', () => {
+    const out = runLabCalculation('UCS', 'BS 1377-7', {
+      specimenId: 'U2',
+      diameterMm: 50,
+      heightMm: 75, // H/D = 1.5 < 2.0
+      loadUnit: 'kN',
+      bulkDensityMgM3: null,
+      moistureContentPct: null,
+      readings: [
+        { deformationMm: 0, load: 0 },
+        { deformationMm: 75, load: 1 }
+      ]
+    })
+    expect(out.validation.some((v) => v.severity === 'warning' && v.message.includes('H/D'))).toBe(true)
+    expect(out.validation.some((v) => v.severity === 'error')).toBe(true)
+    expect((out.results as UcsResult).peakStrengthKpa).toBeNull()
   })
 })
