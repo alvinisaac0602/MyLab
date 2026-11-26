@@ -145,6 +145,8 @@ export const proctorInputSchema = z.object({
     .array(
       z.object({
         pointId: z.string().trim().max(40).default(''),
+        waterAddedMl: nonNeg.max(50_000).nullable().optional().default(null),
+        containerId: z.string().trim().max(40).optional().default(''),
         wetSoilPlusMouldG: pos.max(100_000),
         moistureMode: z.enum(['DIRECT', 'OVEN_DRY']).default('OVEN_DRY'),
         directMoisturePct: nonNeg.max(200).nullable().optional().default(null),

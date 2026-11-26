@@ -185,6 +185,8 @@ export interface CubeCrushingRawInput {
 
 export interface ProctorPointInput {
   pointId: string
+  waterAddedMl?: number | null
+  containerId?: string
   wetSoilPlusMouldG: number
   moistureMode: 'DIRECT' | 'OVEN_DRY'
   directMoisturePct: number | null
@@ -399,9 +401,16 @@ export interface CubeCrushingResult {
 
 export interface ProctorPointResult {
   pointId: string
+  waterAddedMl?: number | null
+  containerId?: string
+  wetSoilMassG?: number
   moisturePct: number
   wetDensityMgM3: number
+  wetDensityKgM3?: number
   dryDensityMgM3: number
+  dryDensityKgM3?: number
+  waterMassG?: number | null
+  drySoilMassG?: number | null
   zavDryDensityMgM3: number | null
 }
 
@@ -409,6 +418,7 @@ export interface ProctorResult {
   compactionEffort: 'STANDARD' | 'MODIFIED'
   points: ProctorPointResult[]
   mddMgM3: number | null
+  mddKgM3?: number | null
   omcPct: number | null
   methodUsed: 'QUADRATIC_FIT' | 'PEAK_MEASURED' | null
   fittedCurve: { moisturePct: number; fittedDryDensityMgM3: number; zavDryDensityMgM3: number | null }[]

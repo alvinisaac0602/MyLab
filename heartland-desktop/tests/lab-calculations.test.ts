@@ -534,6 +534,80 @@ describe('Proctor compaction calculation', () => {
     expect(res.mddMgM3).toBe(1.929)
     expect(out.validation.some((v) => v.severity === 'warning')).toBe(true)
   })
+
+  it('matches HEL/TF/1-C BS 1377-2:2022 / AASHTO T 180 Proctor compaction worksheet', () => {
+    const out = runLabCalculation('PROCTOR', 'BS 1377-2', {
+      compactionEffort: 'MODIFIED',
+      mouldVolumeCm3: 2086.8,
+      mouldMassG: 5390.0,
+      specificGravityGs: null,
+      points: [
+        {
+          pointId: '1',
+          waterAddedMl: 683,
+          containerId: 'M',
+          wetSoilPlusMouldG: 9195.0,
+          moistureMode: 'OVEN_DRY',
+          directMoisturePct: null,
+          containerMassG: 42.9,
+          wetSoilPlusContainerG: 186.5,
+          drySoilPlusContainerG: 171.0
+        },
+        {
+          pointId: '2',
+          waterAddedMl: 783,
+          containerId: 'C18',
+          wetSoilPlusMouldG: 9640.0,
+          moistureMode: 'OVEN_DRY',
+          directMoisturePct: null,
+          containerMassG: 43.5,
+          wetSoilPlusContainerG: 278.0,
+          drySoilPlusContainerG: 245.4
+        },
+        {
+          pointId: '3',
+          waterAddedMl: 883,
+          containerId: 'AF',
+          wetSoilPlusMouldG: 9775.0,
+          moistureMode: 'OVEN_DRY',
+          directMoisturePct: null,
+          containerMassG: 51.3,
+          wetSoilPlusContainerG: 387.0,
+          drySoilPlusContainerG: 336.7
+        },
+        {
+          pointId: '4',
+          waterAddedMl: 983,
+          containerId: 'TP',
+          wetSoilPlusMouldG: 9735.0,
+          moistureMode: 'OVEN_DRY',
+          directMoisturePct: null,
+          containerMassG: 46.3,
+          wetSoilPlusContainerG: 472.0,
+          drySoilPlusContainerG: 403.9
+        },
+        {
+          pointId: '5',
+          waterAddedMl: 1083,
+          containerId: 'TLC',
+          wetSoilPlusMouldG: 9560.0,
+          moistureMode: 'OVEN_DRY',
+          directMoisturePct: null,
+          containerMassG: 47.7,
+          wetSoilPlusContainerG: 584.7,
+          drySoilPlusContainerG: 495.4
+        }
+      ]
+    })
+    const res = out.results as ProctorResult
+    expect(out.validation).toEqual([])
+    expect(res.methodUsed).toBe('QUADRATIC_FIT')
+    expect(res.points.map((p) => p.wetDensityKgM3)).toEqual([1823, 2037, 2101, 2082, 1998])
+    expect(res.points.map((p) => p.moisturePct)).toEqual([12.1, 16.1, 17.6, 19.0, 19.9])
+    expect(res.points.map((p) => p.dryDensityKgM3)).toEqual([1626.6, 1753.5, 1786.5, 1749.1, 1666.0])
+    expect(res.omcPct).toBe(16.5)
+    expect(res.mddKgM3).toBe(1778.2)
+  })
 })
 
 describe('Specific gravity calculation', () => {

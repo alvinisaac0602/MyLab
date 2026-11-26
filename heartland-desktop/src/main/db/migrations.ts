@@ -582,6 +582,7 @@ export function seedReferenceData(db: Db): void {
         ['BS 1881-116', 'BS', 'Testing concrete — Method for determination of compressive strength of concrete cubes'],
         ['ASTM D698', 'ASTM', 'Standard Test Methods for Laboratory Compaction Characteristics of Soil Using Standard Effort'],
         ['ASTM D1557', 'ASTM', 'Standard Test Methods for Laboratory Compaction Characteristics of Soil Using Modified Effort'],
+        ['AASHTO T 180', 'AASHTO', 'Standard Method of Test for Moisture-Density Relations of Soils Using a 4.54-kg (10-lb) Rammer'],
         ['ASTM D854', 'ASTM', 'Standard Test Methods for Specific Gravity of Soil Solids by Water Pycnometer'],
         ['BS 1377-7', 'BS', 'Methods of test for soils for civil engineering purposes — Shear strength tests (total stress)'],
         ['ASTM D2166', 'ASTM', 'Standard Test Method for Unconfined Compressive Strength of Cohesive Soil'],
@@ -603,6 +604,7 @@ export function seedReferenceData(db: Db): void {
          VALUES (?, ?, ?, ?, 'SI', 'VERIFIED', ?)`
       )
       const editions: [string, string, string, string, string][] = [
+        ['BS 1377-2', 'MOISTURE_CONTENT', '2022', 'Determination of natural moisture content (oven-drying)', 'w = (m2 - m3) / (m3 - m1) * 100'],
         ['BS 1377-2', 'MOISTURE_CONTENT', '1990', 'Oven-drying method (105–110 °C)', 'w = (m2 - m3) / (m3 - m1) * 100'],
         ['ASTM D2216', 'MOISTURE_CONTENT', '2019', 'Oven-drying method (110 ± 5 °C)', 'w = (Mcws - Mcds) / (Mcds - Mc) * 100'],
         ['BS EN ISO 17892-4', 'SIEVE_ANALYSIS', '2016', 'Wet / dry sieving method (HEL/TF/1-A)', 'BS EN ISO 17892-4 particle size distribution with wash loss, GM, FM and ISO 14688 fractions'],
@@ -616,6 +618,8 @@ export function seedReferenceData(db: Db): void {
         ['ASTM D1883', 'CBR', '2021', 'Standard plunger (13.34 kN / 20.02 kN)', 'Reference loads: 13.34 kN (6.9 MPa) at 2.54 mm / 20.02 kN (10.3 MPa) at 5.08 mm'],
         ['BS EN 12390-3', 'CUBE_CRUSHING', '2019', 'Compressive strength of hardened concrete cubes', 'fc = F / Ac (MPa)'],
         ['BS 1881-116', 'CUBE_CRUSHING', '1983', 'Determination of compressive strength of concrete cubes', 'fc = F / Ac (MPa)'],
+        ['BS 1377-2', 'PROCTOR', '2022', 'Dry density / moisture content relationship (HEL/TF/1-C)', 'BS 1377: Part 2:2022 or AASHTO T 180 compaction curve (kg/m³ & Mg/m³)'],
+        ['AASHTO T 180', 'PROCTOR', '2022', 'Modified effort compaction (4.54 kg rammer)', 'MDD and OMC from dry density vs moisture curve'],
         ['BS 1377-4', 'PROCTOR', '1990', '2.5 kg / 4.5 kg rammer compaction', 'MDD and OMC from dry density vs moisture curve'],
         ['ASTM D698', 'PROCTOR', '2012', 'Standard effort compaction (600 kN-m/m³)', 'MDD and OMC from quadratic curve fit'],
         ['ASTM D1557', 'PROCTOR', '2012', 'Modified effort compaction (2700 kN-m/m³)', 'MDD and OMC from quadratic curve fit'],

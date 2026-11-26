@@ -446,14 +446,27 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
       const r = res as unknown as ProctorResult
       drawKeyValueGrid(doc, [
         ['Compaction effort', r.compactionEffort],
-        ['Maximum Dry Density', r.mddMgM3 != null ? `${r.mddMgM3.toFixed(3)} Mg/m³` : '—'],
+        [
+          'Maximum Dry Density (MDD)',
+          r.mddKgM3 != null
+            ? `${r.mddKgM3.toFixed(1)} kg/m³ (${r.mddMgM3?.toFixed(3) ?? '—'} Mg/m³)`
+            : r.mddMgM3 != null
+              ? `${r.mddMgM3.toFixed(3)} Mg/m³`
+              : '—'
+        ],
         ['Optimum Moisture (OMC)', r.omcPct != null ? `${r.omcPct.toFixed(1)} %` : '—'],
         ['Curve method', r.methodUsed ?? '—']
       ])
       drawTable(
         doc,
-        ['Point', 'Moisture (%)', 'Wet density (Mg/m³)', 'Dry density (Mg/m³)', 'ZAV (Mg/m³)'],
-        r.points.map((p) => [p.pointId, `${p.moisturePct.toFixed(1)}%`, p.wetDensityMgM3.toFixed(3), p.dryDensityMgM3.toFixed(3), p.zavDryDensityMgM3 != null ? p.zavDryDensityMgM3.toFixed(3) : '—'])
+        ['Test / Container', 'Moisture (%)', 'Wet density (kg/m³ | Mg/m³)', 'Dry density (kg/m³ | Mg/m³)', 'ZAV (Mg/m³)'],
+        r.points.map((p) => [
+          p.containerId ? `${p.pointId} (${p.containerId})` : p.pointId,
+          `${p.moisturePct.toFixed(1)}%`,
+          `${p.wetDensityKgM3 ?? Math.round(p.wetDensityMgM3 * 1000)} (${p.wetDensityMgM3.toFixed(3)})`,
+          `${p.dryDensityKgM3 != null ? p.dryDensityKgM3.toFixed(1) : (p.dryDensityMgM3 * 1000).toFixed(1)} (${p.dryDensityMgM3.toFixed(3)})`,
+          p.zavDryDensityMgM3 != null ? p.zavDryDensityMgM3.toFixed(3) : '—'
+        ])
       )
       if (r.fittedCurve.length >= 2) {
         ensureSpace(doc, 180)

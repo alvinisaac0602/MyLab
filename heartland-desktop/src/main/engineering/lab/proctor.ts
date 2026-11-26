@@ -44,6 +44,9 @@ export function calculateProctor(
     const wetDensity = wetSoil / input.mouldVolumeCm3
 
     let moisturePct: number | null = null
+    let waterMassG: number | null = null
+    let drySoilMassG: number | null = null
+
     if (p.moistureMode === 'DIRECT') {
       if (p.directMoisturePct == null) {
         validation.push({ severity: 'error', field: `points[${idx}]`, message: `${label}: Moisture content (%) is required` })
@@ -59,6 +62,8 @@ export function calculateProctor(
         if (dry <= 0 || water < 0) {
           validation.push({ severity: 'error', field: `points[${idx}]`, message: `${label}: Invalid moisture container masses` })
         } else {
+          waterMassG = round(water, 1)
+          drySoilMassG = round(dry, 1)
           moisturePct = (water / dry) * 100
         }
       }
@@ -72,9 +77,16 @@ export function calculateProctor(
     rawPoints.push({ w: moisturePct, yd: dryDensity })
     points.push({
       pointId: label,
+      waterAddedMl: p.waterAddedMl ?? null,
+      containerId: p.containerId ?? '',
+      wetSoilMassG: round(wetSoil, 1),
       moisturePct: round(moisturePct, 1),
       wetDensityMgM3: round(wetDensity, 3),
+      wetDensityKgM3: Math.round(wetDensity * 1000),
       dryDensityMgM3: round(dryDensity, 3),
+      dryDensityKgM3: round(dryDensity * 1000, 1),
+      waterMassG,
+      drySoilMassG,
       zavDryDensityMgM3: zav != null ? round(zav, 3) : null
     })
   })
@@ -93,6 +105,7 @@ export function calculateProctor(
         compactionEffort: input.compactionEffort,
         points,
         mddMgM3: null,
+        mddKgM3: null,
         omcPct: null,
         methodUsed: null,
         fittedCurve: []
@@ -102,7 +115,7 @@ export function calculateProctor(
     }
   }
 
-  let s0 = rawPoints.length
+  const s0 = rawPoints.length
   let s1 = 0, s2 = 0, s3 = 0, s4 = 0, sy = 0, sxy = 0, sx2y = 0
   for (const pt of rawPoints) {
     const x = pt.w
@@ -129,6 +142,7 @@ export function calculateProctor(
   const maxW = rawPoints[rawPoints.length - 1].w
 
   let mddMgM3: number
+  let mddKgM3: number
   let omcPct: number
   let methodUsed: 'QUADRATIC_FIT' | 'PEAK_MEASURED'
   let fittedCurve: { moisturePct: number; fittedDryDensityMgM3: number; zavDryDensityMgM3: number | null }[] = []
@@ -137,8 +151,10 @@ export function calculateProctor(
     const [a, b, c] = coeff
     const wOpt = -b / (2 * a)
     if (wOpt >= minW && wOpt <= maxW) {
+      const peakDensity = a * wOpt * wOpt + b * wOpt + c
       omcPct = round(wOpt, 1)
-      mddMgM3 = round(a * wOpt * wOpt + b * wOpt + c, 3)
+      mddMgM3 = round(peakDensity, 3)
+      mddKgM3 = round(peakDensity * 1000, 1)
       methodUsed = 'QUADRATIC_FIT'
       const steps = 24
       for (let i = 0; i <= steps; i++) {
@@ -155,6 +171,7 @@ export function calculateProctor(
       const peak = rawPoints.reduce((best, cur) => (cur.yd > best.yd ? cur : best), rawPoints[0])
       omcPct = round(peak.w, 1)
       mddMgM3 = round(peak.yd, 3)
+      mddKgM3 = round(peak.yd * 1000, 1)
       methodUsed = 'PEAK_MEASURED'
       validation.push({
         severity: 'warning',
@@ -171,6 +188,7 @@ export function calculateProctor(
     const peak = rawPoints.reduce((best, cur) => (cur.yd > best.yd ? cur : best), rawPoints[0])
     omcPct = round(peak.w, 1)
     mddMgM3 = round(peak.yd, 3)
+    mddKgM3 = round(peak.yd * 1000, 1)
     methodUsed = 'PEAK_MEASURED'
     validation.push({
       severity: 'warning',
@@ -190,6 +208,7 @@ export function calculateProctor(
       compactionEffort: input.compactionEffort,
       points,
       mddMgM3,
+      mddKgM3,
       omcPct,
       methodUsed,
       fittedCurve
