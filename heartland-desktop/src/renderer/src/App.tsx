@@ -16,6 +16,7 @@ import { LabTestDetailPage } from './pages/LabTestDetailPage'
 import { FieldInvestigationsPage } from './pages/FieldInvestigationsPage'
 import { FieldTestDetailPage } from './pages/FieldTestDetailPage'
 import { EngineeringAnalysisPage } from './pages/EngineeringAnalysisPage'
+import { QualityAssurancePage } from './pages/QualityAssurancePage'
 import { ModuleNotAvailablePage } from './pages/ModuleNotAvailablePage'
 import { NAV } from './nav'
 import type { ReactNode } from 'react'
@@ -43,6 +44,7 @@ function Root() {
         <Route path="field" element={<FieldInvestigationsPage />} />
         <Route path="field/:id" element={<FieldTestDetailPage />} />
         <Route path="analysis" element={<EngineeringAnalysisPage />} />
+        <Route path="qa" element={<QualityAssurancePage />} />
         <Route path="users" element={<Guard anyOf={['users.manage', 'audit.view']}><UsersPage /></Guard>} />
         <Route path="settings" element={<Guard anyOf={['settings.manage']}><SettingsPage /></Guard>} />
         <Route path="backup" element={<Guard anyOf={['backups.manage']}><BackupPage /></Guard>} />

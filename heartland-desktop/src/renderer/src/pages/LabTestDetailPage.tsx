@@ -27,6 +27,7 @@ import { call } from '../api'
 import { useAuth } from '../auth'
 import { useAsync } from '../hooks'
 import { Alert, ConfirmDialog, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
+import { QaActionBar } from '../components/QaActionBar'
 import { MoistureTestPanel } from './lab/MoistureTestPanel'
 import { SieveTestPanel } from './lab/SieveTestPanel'
 import { AtterbergTestPanel } from './lab/AtterbergTestPanel'
@@ -322,6 +323,8 @@ export function LabTestDetailPage() {
           )}
         </div>
       </div>
+
+      <QaActionBar testCategory="LAB" testId={test.id} status={test.status} readOnly={isArchived} onChanged={reload} />
 
       {confirmSubmit && (
         <ConfirmDialog

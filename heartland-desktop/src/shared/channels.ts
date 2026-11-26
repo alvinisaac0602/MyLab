@@ -69,7 +69,14 @@ export const IPC_CHANNELS = [
   'specs:create',
   'specs:delete',
   'analysis:projectSummary',
-  'analysis:saveInterpretation'
+  'analysis:saveInterpretation',
+  'qa:queue',
+  'qa:history',
+  'qa:startReview',
+  'qa:requestCorrection',
+  'qa:approve',
+  'qa:release',
+  'qa:reopen'
 ] as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]

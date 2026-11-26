@@ -17,6 +17,7 @@ import { call } from '../api'
 import { useAuth } from '../auth'
 import { useAsync } from '../hooks'
 import { Alert, ConfirmDialog, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
+import { QaActionBar } from '../components/QaActionBar'
 import { TestWorkflowBadge } from './LabTestDetailPage'
 import { SptTestPanel } from './field/SptTestPanel'
 import { DcpTestPanel } from './field/DcpTestPanel'
@@ -261,6 +262,8 @@ export function FieldTestDetailPage() {
           )}
         </div>
       </div>
+
+      <QaActionBar testCategory="FIELD" testId={test.id} status={test.status} readOnly={isArchived} onChanged={reload} />
 
       {confirmSubmit && (
         <ConfirmDialog

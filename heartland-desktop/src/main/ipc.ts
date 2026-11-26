@@ -27,6 +27,16 @@ import * as attachments from './services/attachments'
 import * as labTests from './services/labTests'
 import * as fieldTests from './services/fieldTests'
 import * as analysis from './services/analysis'
+import * as qa from './services/qa'
+import {
+  qaQueueSchema,
+  qaTargetSchema,
+  qaStartReviewSchema,
+  qaRequestCorrectionSchema,
+  qaApproveSchema,
+  qaReleaseSchema,
+  qaReopenSchema
+} from '@shared/schemas-qa'
 import {
   createStandardEditionSchema,
   verifyStandardEditionSchema,
@@ -337,4 +347,16 @@ export function registerIpc(ctx: AppContext): void {
     schema: saveInterpretationSchema,
     run: ({ ctx, user }, i) => analysis.saveInterpretation(ctx.db, user, i)
   })
+
+  /* ----------------------------- Phase 6: quality assurance ----------------------------- */
+  define('qa:queue', { schema: qaQueueSchema, run: ({ ctx, user }, i) => qa.listQaQueue(ctx.db, user, i) })
+  define('qa:history', { schema: qaTargetSchema, run: ({ ctx, user }, i) => qa.getApprovalHistory(ctx.db, user, i) })
+  define('qa:startReview', { schema: qaStartReviewSchema, run: ({ ctx, user }, i) => qa.startReview(ctx.db, user, i) })
+  define('qa:requestCorrection', {
+    schema: qaRequestCorrectionSchema,
+    run: ({ ctx, user }, i) => qa.requestCorrection(ctx.db, user, i)
+  })
+  define('qa:approve', { schema: qaApproveSchema, run: ({ ctx, user }, i) => qa.approveTest(ctx.db, user, i) })
+  define('qa:release', { schema: qaReleaseSchema, run: ({ ctx, user }, i) => qa.releaseTest(ctx.db, user, i) })
+  define('qa:reopen', { schema: qaReopenSchema, run: ({ ctx, user }, i) => qa.reopenTest(ctx.db, user, i) })
 }

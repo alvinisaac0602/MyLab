@@ -453,6 +453,33 @@ CREATE TABLE engineering_interpretations (
 );
 CREATE INDEX idx_interp_project ON engineering_interpretations(project_id);
 `
+  },
+  {
+    version: 6,
+    name: 'quality assurance: append-only approvals table',
+    sql: `
+CREATE TABLE approvals (
+  id                      INTEGER PRIMARY KEY,
+  project_id              INTEGER NOT NULL REFERENCES projects(id),
+  test_category           TEXT NOT NULL CHECK (test_category IN ('LAB','FIELD')),
+  test_id                 INTEGER NOT NULL,
+  result_id               INTEGER,
+  action                  TEXT NOT NULL CHECK (action IN ('SUBMITTED','REVIEW_STARTED','CORRECTION_REQUESTED','APPROVED','RELEASED','REOPENED')),
+  from_status             TEXT NOT NULL,
+  to_status               TEXT NOT NULL,
+  comments                TEXT NOT NULL DEFAULT '',
+  self_approval_exception INTEGER NOT NULL DEFAULT 0 CHECK (self_approval_exception IN (0,1)),
+  acted_by                INTEGER NOT NULL REFERENCES users(id),
+  acted_at                TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_approvals_project ON approvals(project_id);
+CREATE INDEX idx_approvals_target ON approvals(test_category, test_id);
+
+CREATE TRIGGER approvals_no_update BEFORE UPDATE ON approvals
+BEGIN SELECT RAISE(ABORT, 'approvals is append-only'); END;
+CREATE TRIGGER approvals_no_delete BEFORE DELETE ON approvals
+BEGIN SELECT RAISE(ABORT, 'approvals is append-only'); END;
+`
   }
 ]
 

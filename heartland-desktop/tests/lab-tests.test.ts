@@ -44,17 +44,17 @@ beforeEach(async () => {
 afterEach(() => t.cleanup())
 
 describe('standards registry and seeding', () => {
-  it('seeds verified standards for all 5 implemented lab tests and marks unimplemented types', () => {
+  it('seeds verified standards for all 8 implemented lab tests', () => {
     const all = listStandards(t.ctx.db)
-    expect(all.length).toBeGreaterThanOrEqual(10)
+    expect(all.length).toBeGreaterThanOrEqual(17)
     expect(listStandards(t.ctx.db, { testTypeCode: 'CBR' }).map((s) => s.standardCode).sort()).toEqual([
       'ASTM D1883',
       'BS 1377-4'
     ])
-    const unimpl = t.ctx.db.prepare('SELECT code, is_implemented FROM test_types WHERE is_implemented = 0').all() as {
+    const impl = t.ctx.db.prepare("SELECT code FROM test_types WHERE category = 'LABORATORY' AND is_implemented = 1").all() as {
       code: string
     }[]
-    expect(unimpl.map((u) => u.code).sort()).toEqual(['PROCTOR', 'SPECIFIC_GRAVITY', 'UCS'])
+    expect(impl).toHaveLength(8)
   })
 })
 

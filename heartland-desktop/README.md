@@ -47,9 +47,10 @@ tests          vitest suites that run services against real temporary SQLite dat
 - **UI components** follow shadcn/ui conventions (Tailwind primitives) but were hand-written; the shadcn CLI will be used as Phase 2 forms need Radix primitives.
 
 ## Status
-Phases 1–5 (desktop foundation, project management, laboratory testing, field investigations, and standards & engineering analysis) complete:
+Phases 1–6 (desktop foundation, project management, laboratory testing, field investigations, standards & engineering analysis, and quality assurance & approvals) complete:
 - Schema v2 adds `clients`, `projects`, `project_assignments`, `locations`, `boreholes`, `samples`, and `attachments` with composite foreign keys and audit logging.
 - Schema v3 adds `standards`, `standard_editions`, `test_types`, `laboratory_tests`, `test_measurements`, and `test_results`.
 - Schema v4 adds `field_tests`, `field_test_measurements`, and `field_test_results` for SPT, DCP, Sand Replacement FDT, and Rebound Hammer.
-- Schema v5 adds `calculation_versions`, `specification_limits`, and `engineering_interpretations`; completes Proctor Compaction, Specific Gravity, and UCS (all 8 laboratory modules implemented); and adds ASTM D2487 combined USCS classification and standards verification management.
-- Modules for Phases 6-8 appear in the navigation with their phase labelled; they contain no placeholder data or controls.
+- Schema v5 adds `calculation_versions`, `specification_limits`, and `engineering_interpretations`; completes all 8 laboratory modules and ASTM D2487 combined USCS classification.
+- Schema v6 adds append-only `approvals` with full `DRAFT → SUBMITTED → UNDER_REVIEW → CORRECTION_REQUESTED | APPROVED → RELEASED` workflow, self-approval protection, and controlled reopening.
+- Modules for Phases 7-8 appear in the navigation with their phase labelled; they contain no placeholder data or controls.

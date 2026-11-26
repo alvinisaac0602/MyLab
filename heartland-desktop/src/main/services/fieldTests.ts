@@ -524,8 +524,8 @@ export function submitFieldTest(db: Db, actor: SessionUser, input: z.input<typeo
     if (!latestMeas) throw new AppError('VALIDATION', 'Enter raw measurements and calculate results before submitting')
 
     const currentRes = db
-      .prepare('SELECT measurement_id, validation_json FROM field_test_results WHERE field_test_id = ? AND is_current = 1')
-      .get(d.id) as { measurement_id: number; validation_json: string } | undefined
+      .prepare('SELECT id, measurement_id, validation_json FROM field_test_results WHERE field_test_id = ? AND is_current = 1')
+      .get(d.id) as { id: number; measurement_id: number; validation_json: string } | undefined
     if (!currentRes) throw new AppError('VALIDATION', 'Run calculations before submitting for review')
     if (currentRes.measurement_id !== latestMeas.id) {
       throw new AppError('VALIDATION', 'Measurements changed after the last calculation. Recalculate before submitting.')
@@ -540,6 +540,10 @@ export function submitFieldTest(db: Db, actor: SessionUser, input: z.input<typeo
     db.prepare("UPDATE field_tests SET status = 'SUBMITTED', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(
       d.id
     )
+    db.prepare(
+      `INSERT INTO approvals (project_id, test_category, test_id, result_id, action, from_status, to_status, comments, self_approval_exception, acted_by)
+       VALUES (?, 'FIELD', ?, ?, 'SUBMITTED', ?, 'SUBMITTED', '', 0, ?)`
+    ).run(row.project_id, d.id, currentRes.id, row.status, actor.id)
     projectTouch(db, row.project_id)
 
     audit(db, {
