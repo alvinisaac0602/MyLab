@@ -166,6 +166,91 @@ export async function restoreBackup(ctx: AppContext, actor: SessionUser, id: num
   })
 }
 
+export function exportBackupFile(
+  ctx: AppContext,
+  actor: SessionUser,
+  id: number,
+  destPath: string
+): { path: string; sha256: string } {
+  const r = ctx.db.prepare('SELECT * FROM backup_records WHERE id = ?').get(id) as unknown as Row | undefined
+  if (!r) throw new AppError('NOT_FOUND', 'Backup record not found')
+  const v = verifyBackup(ctx, id)
+  if (!v.ok) throw new AppError('VALIDATION', `Backup failed verification: ${v.detail}`)
+  copyFileSync(r.file_path, destPath)
+  audit(ctx.db, {
+    userId: actor.id,
+    username: actor.username,
+    action: 'BACKUP_EXPORTED',
+    entityType: 'backup_records',
+    entityId: id,
+    newValue: { fileName: r.file_name, destPath, sha256: r.sha256 }
+  })
+  return { path: destPath, sha256: r.sha256 }
+}
+
+export async function importAndRestoreBackup(ctx: AppContext, actor: SessionUser, sourcePath: string): Promise<void> {
+  if (!existsSync(sourcePath) || !statSync(sourcePath).isFile()) {
+    throw new AppError('VALIDATION', 'Selected backup file does not exist')
+  }
+  const v = verifyDatabaseFile(sourcePath)
+  if (!v.ok) throw new AppError('VALIDATION', `Selected file is not a valid Heartland backup: ${v.detail}`)
+
+  const sha = sha256File(sourcePath)
+  const size = statSync(sourcePath).size
+
+  // Safety net: snapshot the live state before swapping files.
+  await createBackup(ctx, 'PRE_RESTORE', actor, 'Automatic snapshot before external restore')
+
+  const importedName = `heartland-${stamp()}-imported.sqlite`
+  const importedPath = join(ctx.backupDir, importedName)
+  copyFileSync(sourcePath, importedPath)
+  const fix = new DatabaseSync(importedPath)
+  fix.exec('PRAGMA journal_mode = DELETE')
+  fix.close()
+  const archivedSha = sha256File(importedPath)
+  const archivedSize = statSync(importedPath).size
+
+  const knownRecords = ctx.db.prepare('SELECT * FROM backup_records').all() as unknown as Row[]
+
+  ctx.close()
+  try {
+    for (const suffix of ['-wal', '-shm']) rmSync(ctx.dbPath + suffix, { force: true })
+    copyFileSync(importedPath, ctx.dbPath)
+  } finally {
+    ctx.reopen()
+  }
+
+  const have = new Set((ctx.db.prepare('SELECT file_name FROM backup_records').all() as { file_name: string }[]).map((x) => x.file_name))
+  transaction(ctx.db, () => {
+    const ins = ctx.db.prepare(
+      `INSERT INTO backup_records (file_name, file_path, size_bytes, sha256, kind, status, note, created_by, created_at)
+       VALUES (?,?,?,?,?,?,?,?,?)`
+    )
+    for (const k of knownRecords) {
+      if (!have.has(k.file_name)) ins.run(k.file_name, k.file_path, k.size_bytes, k.sha256, k.kind, k.status, k.note, k.created_by, k.created_at)
+    }
+    const importedRes = ins.run(
+      importedName,
+      importedPath,
+      archivedSize,
+      archivedSha,
+      'MANUAL',
+      'VERIFIED',
+      'Imported from external file',
+      actor.username,
+      new Date().toISOString()
+    )
+    audit(ctx.db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'BACKUP_RESTORED',
+      entityType: 'backup_records',
+      entityId: Number(importedRes.lastInsertRowid),
+      newValue: { fileName: importedName, sourceSha256: sha, sourceSizeBytes: size, archivedSha256: archivedSha }
+    })
+  })
+}
+
 /** Runs at startup and hourly: creates an automatic backup when one is due. */
 export async function runAutoBackupIfDue(ctx: AppContext): Promise<BackupRecord | null> {
   const s = getSettings(ctx.db)

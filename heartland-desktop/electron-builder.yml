@@ -1,5 +1,7 @@
 appId: com.heartland.desktop
 productName: Heartland Desktop
+asar: true
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 directories:
   output: release
 files:
@@ -8,6 +10,7 @@ files:
 win:
   target:
     - nsis
+  signAndEditExecutable: false
 mac:
   target:
     - dmg

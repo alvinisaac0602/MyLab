@@ -71,6 +71,28 @@ export interface DashboardData {
   activity: { day: string; count: number }[]
   recent: AuditEntry[]
   auditChainValid: boolean
+  testing: {
+    labTotal: number
+    labPendingQa: number
+    labApproved: number
+    fieldTotal: number
+    fieldPendingQa: number
+    fieldApproved: number
+    reportsTotal: number
+    reportsIssued: number
+  }
+}
+
+export interface SystemDiagnostics {
+  checkedAt: string
+  schemaVersion: number
+  databaseIntegrity: { ok: boolean; detail: string }
+  foreignKeys: { ok: boolean; violationCount: number }
+  auditChain: { valid: boolean; checked: number; detail?: string }
+  attachments: { total: number; verified: number; missing: number; corrupted: number }
+  reports: { totalRevisions: number; verified: number; missing: number; corrupted: number }
+  storageBytes: { database: number; backups: number; attachments: number; reports: number; total: number }
+  runtime: { appVersion: string; nodeVersion: string; platform: string }
 }
 
 import type { AssignmentRole, AttachmentEntity, ProjectStatus, SampleStatus, SampleType } from './projects'

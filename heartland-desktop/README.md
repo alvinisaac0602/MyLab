@@ -47,11 +47,26 @@ tests          vitest suites that run services against real temporary SQLite dat
 - **UI components** follow shadcn/ui conventions (Tailwind primitives) but were hand-written; the shadcn CLI will be used as Phase 2 forms need Radix primitives.
 
 ## Status
-Phases 1–7 (desktop foundation, project management, laboratory testing, field investigations, standards & engineering analysis, quality assurance & approvals, and PDF report generation) complete:
-- Schema v2 adds `clients`, `projects`, `project_assignments`, `locations`, `boreholes`, `samples`, and `attachments` with composite foreign keys and audit logging.
-- Schema v3 adds `standards`, `standard_editions`, `test_types`, `laboratory_tests`, `test_measurements`, and `test_results`.
-- Schema v4 adds `field_tests`, `field_test_measurements`, and `field_test_results` for SPT, DCP, Sand Replacement FDT, and Rebound Hammer.
-- Schema v5 adds `calculation_versions`, `specification_limits`, and `engineering_interpretations`; completes all 8 laboratory modules and ASTM D2487 combined USCS classification.
-- Schema v6 adds append-only `approvals` with full `DRAFT → SUBMITTED → UNDER_REVIEW → CORRECTION_REQUESTED | APPROVED → RELEASED` workflow, self-approval protection, and controlled reopening.
-- Schema v7 adds `reports` and immutable `report_revisions` backed by an offline PDFKit engine (individual lab/field reports + consolidated project reports, vector charts, sign-off blocks, and SHA-256 verification).
-- Phase 8 (backup/restore polish, security/performance verification, installers, and documentation) appears in navigation with its phase labelled; it contains no placeholder data or controls.
+All 8 planned implementation phases are complete:
+- **Phase 1**: Offline Electron + React + TypeScript + SQLite foundation, local scrypt auth, RBAC permissions, hash-chained audit logs, settings, and verified SQLite backups.
+- **Phase 2**: Client directory, project management & workspaces, site locations, boreholes, sample register, and checksum-verified document/photo attachments.
+- **Phases 3–4**: All 8 laboratory test modules (Sieve Analysis, Atterberg Limits, CBR, Proctor Compaction, Moisture Content, Specific Gravity, UCS, Concrete Cube Crushing) and all 4 field investigations (SPT, DCP, Sand Replacement FDT, Rebound Hammer).
+- **Phase 5**: Modular Standards Registry (`BS`, `ASTM`, `AASHTO`, `EN`, `PROJECT`) with `VERIFIED` / `AWAITING_VERIFICATION` gating, versioned calculation provenance, ASTM D2487 combined USCS classification, specification compliance limits, and engineering interpretations.
+- **Phase 6**: Append-only QA workflow (`DRAFT → SUBMITTED → UNDER_REVIEW → CORRECTION_REQUESTED | APPROVED → RELEASED`), self-approval protection, and audited reopening.
+- **Phase 7**: Offline PDFKit reporting engine with vector charts, individual lab/field reports, consolidated project reports, sign-off blocks, and immutable report revisions with SHA-256 verification.
+- **Phase 8**: Backup export and verified external restore, on-demand system health & integrity diagnostics, Electron security hardening, packaging configuration (`electron-builder`), and verification tests.
+
+## Security & Offline Architecture
+- Complete offline operation with zero network/cloud dependencies.
+- `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict Content-Security-Policy, denied renderer permission requests, disabled `<webview>` attachment, and trusted sender verification on every IPC channel.
+- All session tokens remain in the main process memory and are hashed with SHA-256 in SQLite; password storage uses scrypt (`N=32768`) with per-user salts and account lockout after 5 failed attempts.
+
+## Backup, Restore & Diagnostics
+- Backups are created with SQLite's online `backup()` API, converted cleanly, SHA-256 checksummed, and checked with `PRAGMA integrity_check` and `PRAGMA foreign_key_check`.
+- Verified backups can be exported externally and imported back via **Backup and Restore** (`PRE_RESTORE` snapshots are taken automatically before any restore).
+- **System Health & Diagnostics** verifies database integrity, foreign keys, audit hash-chain continuity, attachment file checksums, report PDF checksums, and workstation storage usage.
+
+## Packaging Installers
+- Build unpacked desktop bundle: `npm run pack:dir` (outputs `release/win-unpacked/` on Windows).
+- Build Windows NSIS installer: `npm run dist:win`
+- Build macOS DMG installer: `npm run dist:mac`

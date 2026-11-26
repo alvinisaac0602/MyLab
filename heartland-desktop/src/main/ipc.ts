@@ -1,4 +1,4 @@
-import { ipcMain, shell, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { app, ipcMain, shell, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { ZodError, type ZodType } from 'zod'
 import type { AppContext } from './context'
 import type { IpcChannel } from '@shared/channels'
@@ -102,6 +102,7 @@ import * as users from './services/users'
 import * as auditSvc from './services/audit'
 import * as settings from './services/settings'
 import * as backups from './services/backup'
+import { runSystemDiagnostics } from './services/diagnostics'
 import { getDashboard } from './services/dashboard'
 import { requirePermission } from './services/permissions'
 import { z } from 'zod'
@@ -117,6 +118,17 @@ interface Def<I, O> {
 
 // webContents id -> raw session token. The renderer never sees the token.
 const tokens = new Map<number, string>()
+const boundCleanup = new Set<number>()
+function setSenderToken(sender: IpcMainInvokeEvent['sender'], token: string): void {
+  tokens.set(sender.id, token)
+  if (!boundCleanup.has(sender.id)) {
+    boundCleanup.add(sender.id)
+    sender.once('destroyed', () => {
+      tokens.delete(sender.id)
+      boundCleanup.delete(sender.id)
+    })
+  }
+}
 
 function trustedSender(event: IpcMainInvokeEvent): boolean {
   const url = event.senderFrame?.url ?? ''
@@ -158,7 +170,7 @@ export function registerIpc(ctx: AppContext): void {
     run: async ({ ctx, event }, input) => {
       const user = await auth.setupFirstDirector(ctx.db, input)
       const { token } = await auth.login(ctx.db, { username: input.username, password: input.password })
-      tokens.set(event.sender.id, token)
+      setSenderToken(event.sender, token)
       return user
     }
   })
@@ -167,7 +179,7 @@ export function registerIpc(ctx: AppContext): void {
     schema: loginSchema,
     run: async ({ ctx, event }, input) => {
       const { token, user } = await auth.login(ctx.db, input)
-      tokens.set(event.sender.id, token)
+      setSenderToken(event.sender, token)
       return user
     }
   })
@@ -252,6 +264,46 @@ export function registerIpc(ctx: AppContext): void {
     run: async ({ ctx }) => {
       await shell.openPath(ctx.backupDir)
     }
+  })
+  define('backup:export', {
+    permission: 'backups.manage',
+    schema: backupIdSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const rec = backups.listBackups(ctx.db).find((b) => b.id === i.id)
+      const defaultName = rec?.fileName ?? 'heartland-backup.sqlite'
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export Heartland Backup',
+        defaultPath: defaultName,
+        filters: [{ name: 'SQLite Database', extensions: ['sqlite', 'db'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { exported: false }
+      const exported = backups.exportBackupFile(ctx, user, i.id, res.filePath)
+      return { exported: true, path: exported.path }
+    }
+  })
+  define('backup:importRestore', {
+    permission: 'backups.manage',
+    schema: z.undefined(),
+    run: async ({ ctx, user, event }) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const opts: Electron.OpenDialogOptions = {
+        title: 'Select Heartland Backup to Restore',
+        properties: ['openFile'],
+        filters: [{ name: 'SQLite Database', extensions: ['sqlite', 'db'] }]
+      }
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      if (res.canceled || res.filePaths.length === 0) return { restored: false }
+      await backups.importAndRestoreBackup(ctx, user, res.filePaths[0])
+      tokens.delete(event.sender.id)
+      return { restored: true }
+    }
+  })
+  define('system:diagnostics', {
+    permission: 'backups.manage',
+    schema: z.undefined(),
+    run: ({ ctx }) => runSystemDiagnostics(ctx, app.getVersion())
   })
 
   /* ----------------------------- Phase 2: project management ----------------------------- */

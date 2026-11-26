@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Activity, Building2, DatabaseBackup, FolderKanban, HardDrive, ShieldCheck, TestTubes, Users } from 'lucide-react'
 import type { DashboardData } from '@shared/types'
 import { call } from '../api'
-import { Alert, EmptyState, PageHeader, Spinner, StatusBadge, fmtDate } from '../components/ui'
-import { NAV } from '../nav'
+import { Alert, EmptyState, PageHeader, Spinner, fmtDate } from '../components/ui'
 import { useAuth } from '../auth'
 
 function Stat({ icon: Icon, label, value, sub }: { icon: typeof Users; label: string; value: React.ReactNode; sub?: React.ReactNode }) {
@@ -85,15 +85,33 @@ export function DashboardPage() {
           </div>
         </div>
         <div className="card col-span-2 p-4">
-          <div className="mb-3 text-sm font-semibold">Module availability</div>
-          <ul className="space-y-1.5 text-sm">
-            {NAV.filter((n) => n.path !== '/').map((n) => (
-              <li key={n.path} className="flex items-center justify-between">
-                <span>{n.label}</span>
-                {n.phase ? <StatusBadge tone="slate">Phase {n.phase}</StatusBadge> : <StatusBadge tone="green">Available</StatusBadge>}
-              </li>
-            ))}
-          </ul>
+          <div className="mb-3 text-sm font-semibold">Testing & Reporting Pipeline</div>
+          <div className="space-y-2.5 text-sm">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <Link to="/laboratory" className="font-medium text-brand-700 hover:underline">Laboratory Tests</Link>
+              <span className="text-xs text-slate-600">
+                <b>{d.testing.labTotal}</b> total · {d.testing.labPendingQa} pending QA · {d.testing.labApproved} approved
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <Link to="/field" className="font-medium text-brand-700 hover:underline">Field Investigations</Link>
+              <span className="text-xs text-slate-600">
+                <b>{d.testing.fieldTotal}</b> total · {d.testing.fieldPendingQa} pending QA · {d.testing.fieldApproved} approved
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <Link to="/qa" className="font-medium text-brand-700 hover:underline">QA Review Queue</Link>
+              <span className="text-xs text-slate-600">
+                <b>{d.testing.labPendingQa + d.testing.fieldPendingQa}</b> awaiting engineering review
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <Link to="/reports" className="font-medium text-brand-700 hover:underline">Engineering Reports</Link>
+              <span className="text-xs text-slate-600">
+                <b>{d.testing.reportsTotal}</b> total · {d.testing.reportsIssued} issued
+              </span>
+            </div>
+          </div>
         </div>
         <div className="card col-span-5 p-4">
           <div className="mb-2 text-sm font-semibold">Recent activity</div>

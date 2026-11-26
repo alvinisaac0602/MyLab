@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell, Menu } from 'electron'
+import { app, BrowserWindow, Menu, session, shell } from 'electron'
 import { join } from 'node:path'
 import { AppContext } from './context'
 import { registerIpc } from './ipc'
@@ -9,6 +9,17 @@ let ctx: AppContext
 // Allow a separate data directory (used for testing / portable installs).
 const override = process.env['HEARTLAND_DATA_DIR']
 if (override) app.setPath('userData', override)
+else if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    const existing = BrowserWindow.getAllWindows()[0]
+    if (existing) {
+      if (existing.isMinimized()) existing.restore()
+      existing.focus()
+    }
+  })
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -29,7 +40,8 @@ function createWindow(): void {
   })
   win.once('ready-to-show', () => win.show())
 
-  // Never let the renderer navigate away or open arbitrary windows.
+  // Never let the renderer navigate away, attach webviews, or open arbitrary windows.
+  win.webContents.on('will-attach-webview', (e) => e.preventDefault())
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
@@ -45,6 +57,7 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false))
   ctx = new AppContext(app.getPath('userData'))
   registerIpc(ctx)
   createWindow()
