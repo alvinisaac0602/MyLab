@@ -1,0 +1,281 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, Calculator, History, Send } from 'lucide-react'
+import type {
+  DcpRawInput,
+  DcpResult,
+  FdtRawInput,
+  FdtResult,
+  FieldRawInput,
+  FieldTestDetail,
+  ReboundHammerRawInput,
+  ReboundHammerResult,
+  SptRawInput,
+  SptResult
+} from '@shared/field'
+import { call } from '../api'
+import { useAuth } from '../auth'
+import { useAsync } from '../hooks'
+import { Alert, ConfirmDialog, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
+import { TestWorkflowBadge } from './LabTestDetailPage'
+import { SptTestPanel } from './field/SptTestPanel'
+import { DcpTestPanel } from './field/DcpTestPanel'
+import { FdtTestPanel } from './field/FdtTestPanel'
+import { ReboundHammerPanel } from './field/ReboundHammerPanel'
+
+export function FieldTestDetailPage() {
+  const { id } = useParams()
+  const testId = Number(id)
+  const { can } = useAuth()
+  const toast = useToast()
+
+  const { data: test, error, reload } = useAsync(() => call<FieldTestDetail>('field:get', { id: testId }), [testId])
+  const [selectedRunId, setSelectedRunId] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirmSubmit, setConfirmSubmit] = useState(false)
+
+  if (error) {
+    return (
+      <div className="space-y-4">
+        <Link to="/field" className="btn-secondary btn-sm inline-flex">
+          <ArrowLeft className="h-4 w-4" /> Field investigations
+        </Link>
+        <Alert>{error}</Alert>
+      </div>
+    )
+  }
+  if (!test) return <Spinner />
+
+  const isArchived = test.projectStatus === 'ARCHIVED'
+  const editableStatus = test.status === 'DRAFT' || test.status === 'CORRECTION_REQUESTED'
+  const canEdit = can('measurements.enter') && editableStatus && !isArchived
+  const canCalc =
+    (can('measurements.enter') || can('results.review')) &&
+    test.status !== 'APPROVED' &&
+    test.status !== 'RELEASED' &&
+    !isArchived
+  const canSubmit = can('results.submit') && editableStatus && !isArchived
+
+  const latestMeas = test.measurements[0] ?? null
+  const activeRun =
+    test.resultsHistory.find((r) => r.id === selectedRunId) ??
+    test.resultsHistory.find((r) => r.isCurrent) ??
+    test.resultsHistory[0] ??
+    null
+
+  const isStale =
+    !!latestMeas &&
+    !!test.resultsHistory.find((r) => r.isCurrent) &&
+    test.resultsHistory.find((r) => r.isCurrent)!.measurementId !== latestMeas.id
+
+  const handleSave = async (rawInput: FieldRawInput) => {
+    setBusy(true)
+    try {
+      await call('field:saveMeasurements', { id: test.id, rawInput })
+      toast('success', 'Field measurements saved')
+      setSelectedRunId(null)
+      reload()
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCalculate = async () => {
+    setBusy(true)
+    try {
+      await call('field:calculate', { id: test.id })
+      toast('success', 'Calculation completed')
+      setSelectedRunId(null)
+      reload()
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="mb-1 flex items-center gap-3 text-xs font-medium text-slate-500">
+            <Link to="/field" className="inline-flex items-center gap-1 hover:text-slate-800">
+              <ArrowLeft className="h-3.5 w-3.5" /> Field Investigations
+            </Link>
+            <span>·</span>
+            <Link to={`/projects/${test.projectId}`} className="hover:text-brand-700 hover:underline">
+              {test.projectReference} — {test.projectName}
+            </Link>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="rounded bg-brand-50 px-2 py-0.5 font-mono text-xs font-semibold text-brand-700">
+              {test.testReference}
+            </span>
+            <h1 className="text-xl font-semibold text-slate-900">{test.testTypeName}</h1>
+            <TestWorkflowBadge status={test.status} />
+          </div>
+          <p className="mt-1 text-sm text-slate-500">
+            Location <span className="font-medium text-slate-700">{test.locationName}</span>
+            {test.boreholeReference && (
+              <>
+                {' '}
+                · Borehole <span className="font-mono font-medium text-slate-700">{test.boreholeReference}</span>
+              </>
+            )}{' '}
+            · Standard{' '}
+            <span className="font-medium text-slate-700">
+              {test.standardCode}:{test.editionYear}
+            </span>{' '}
+            {test.testDate ? `· Tested ${test.testDate}` : ''}
+          </p>
+        </div>
+
+        <div className="flex gap-2">
+          {canCalc && (
+            <button className="btn-secondary" disabled={busy || !latestMeas} onClick={() => void handleCalculate()}>
+              <Calculator className="h-4 w-4" /> Calculate
+            </button>
+          )}
+          {canSubmit && (
+            <button className="btn-primary" disabled={busy || !activeRun} onClick={() => setConfirmSubmit(true)}>
+              <Send className="h-4 w-4" /> Submit for review
+            </button>
+          )}
+        </div>
+      </div>
+
+      {isArchived && <Alert kind="warning">Parent project is archived. This field investigation is read-only.</Alert>}
+
+      {isStale && (
+        <Alert kind="warning">
+          Raw measurements (Rev {latestMeas.revisionNo}) are newer than the current calculation run. Run Calculate to update results before submitting.
+        </Alert>
+      )}
+
+      {activeRun && activeRun.validation.length > 0 && (
+        <div className="space-y-2">
+          {activeRun.validation.map((v, i) => (
+            <Alert key={i} kind={v.severity === 'error' ? 'error' : 'warning'}>
+              {v.message}
+            </Alert>
+          ))}
+        </div>
+      )}
+
+      {test.testTypeCode === 'SPT' && (
+        <SptTestPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as SptRawInput | undefined) ?? null}
+          result={(activeRun?.results as SptResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+      {test.testTypeCode === 'DCP' && (
+        <DcpTestPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as DcpRawInput | undefined) ?? null}
+          result={(activeRun?.results as DcpResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+      {test.testTypeCode === 'FDT' && (
+        <FdtTestPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as FdtRawInput | undefined) ?? null}
+          result={(activeRun?.results as FdtResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+      {test.testTypeCode === 'REBOUND_HAMMER' && (
+        <ReboundHammerPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as ReboundHammerRawInput | undefined) ?? null}
+          result={(activeRun?.results as ReboundHammerResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className="card p-4">
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <History className="h-4 w-4 text-slate-400" /> Calculation run history
+          </div>
+          {test.resultsHistory.length === 0 ? (
+            <p className="text-xs text-slate-500">No calculations run yet.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 text-xs">
+              {test.resultsHistory.map((r) => (
+                <li key={r.id} className="flex items-center justify-between py-2">
+                  <div>
+                    <span className="font-mono font-medium">Run #{r.runNo}</span> · {r.standardCode}:{r.editionYear} · engine v
+                    {r.calculationVersion}
+                    <div className="text-slate-400">
+                      {r.calculatedByName ?? 'Unknown'} · {fmtDate(r.calculatedAt)}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {r.isCurrent && <StatusBadge tone="green">Current</StatusBadge>}
+                    <button
+                      className={`btn-secondary btn-sm ${activeRun?.id === r.id ? 'border-brand-500 text-brand-700' : ''}`}
+                      onClick={() => setSelectedRunId(r.id)}
+                    >
+                      {activeRun?.id === r.id ? 'Viewing' : 'View'}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="card p-4">
+          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <History className="h-4 w-4 text-slate-400" /> Raw measurement revisions
+          </div>
+          {test.measurements.length === 0 ? (
+            <p className="text-xs text-slate-500">No raw measurements saved yet.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 text-xs">
+              {test.measurements.map((m) => (
+                <li key={m.id} className="flex items-center justify-between py-2">
+                  <div>
+                    <span className="font-mono font-medium">Revision {m.revisionNo}</span>
+                    <div className="text-slate-400">
+                      {m.enteredByName ?? 'Unknown'} · {fmtDate(m.enteredAt)}
+                    </div>
+                  </div>
+                  {m.id === latestMeas?.id && <StatusBadge tone="blue">Latest</StatusBadge>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {confirmSubmit && (
+        <ConfirmDialog
+          title="Submit field investigation for review"
+          confirmLabel="Submit"
+          message={`Submit ${test.testReference} (${test.testTypeName}) for review? Measurements will be locked until an Engineer reviews or requests corrections.`}
+          onCancel={() => setConfirmSubmit(false)}
+          onConfirm={async () => {
+            await call('field:submit', { id: test.id })
+            toast('success', 'Field investigation submitted for review')
+            setConfirmSubmit(false)
+            reload()
+          }}
+        />
+      )}
+    </div>
+  )
+}

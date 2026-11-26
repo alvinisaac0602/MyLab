@@ -249,7 +249,7 @@ export interface StandardEditionRecord {
   standardCode: string
   body: 'BS' | 'ASTM' | 'AASHTO' | 'EN' | 'PROJECT'
   standardTitle: string
-  testTypeCode: LabTestTypeCode
+  testTypeCode: string
   editionYear: string
   testMethod: string
   unitsSystem: string

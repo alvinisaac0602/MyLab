@@ -25,6 +25,16 @@ import * as sitedata from './services/sitedata'
 import * as samples from './services/samples'
 import * as attachments from './services/attachments'
 import * as labTests from './services/labTests'
+import * as fieldTests from './services/fieldTests'
+import {
+  fieldStandardsQuerySchema,
+  fieldListSchema,
+  fieldIdSchema,
+  fieldCreateSchema,
+  fieldSaveMeasurementsSchema,
+  fieldCalculateSchema,
+  fieldSubmitSchema
+} from '@shared/schemas-field'
 import {
   labStandardsQuerySchema,
   labListSchema,
@@ -283,4 +293,16 @@ export function registerIpc(ctx: AppContext): void {
   })
   define('lab:calculate', { schema: labCalculateSchema, run: ({ ctx, user }, i) => labTests.calculateLabTest(ctx.db, user, i) })
   define('lab:submit', { schema: labSubmitSchema, run: ({ ctx, user }, i) => labTests.submitLabTest(ctx.db, user, i) })
+
+  /* ----------------------------- Phase 4: field investigations ----------------------------- */
+  define('field:standards', { schema: fieldStandardsQuerySchema, run: ({ ctx }, i) => fieldTests.listFieldStandards(ctx.db, i) })
+  define('field:list', { schema: fieldListSchema, run: ({ ctx, user }, i) => fieldTests.listFieldTests(ctx.db, user, i) })
+  define('field:get', { schema: fieldIdSchema, run: ({ ctx, user }, i) => fieldTests.getFieldTest(ctx.db, user, i.id) })
+  define('field:create', { schema: fieldCreateSchema, run: ({ ctx, user }, i) => fieldTests.createFieldTest(ctx.db, user, i) })
+  define('field:saveMeasurements', {
+    schema: fieldSaveMeasurementsSchema,
+    run: ({ ctx, user }, i) => fieldTests.saveFieldMeasurements(ctx.db, user, i)
+  })
+  define('field:calculate', { schema: fieldCalculateSchema, run: ({ ctx, user }, i) => fieldTests.calculateFieldTest(ctx.db, user, i) })
+  define('field:submit', { schema: fieldSubmitSchema, run: ({ ctx, user }, i) => fieldTests.submitFieldTest(ctx.db, user, i) })
 }

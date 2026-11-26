@@ -1,6 +1,7 @@
 import type { Db } from './database'
 import { PERMISSIONS, ROLES, ROLE_DEFAULTS, ROLE_LABELS } from '@shared/permissions'
 import { LAB_TEST_LABELS, LAB_TEST_TYPES, IMPLEMENTED_LAB_TESTS } from '@shared/lab'
+import { FIELD_TEST_LABELS, FIELD_TEST_TYPES } from '@shared/field'
 
 export interface Migration {
   version: number
@@ -349,6 +350,66 @@ CREATE TABLE test_results (
 );
 CREATE INDEX idx_test_res_test ON test_results(lab_test_id);
 `
+  },
+  {
+    version: 4,
+    name: 'field investigations: field_tests, field_test_measurements, field_test_results',
+    sql: `
+CREATE TABLE field_tests (
+  id                  INTEGER PRIMARY KEY,
+  project_id          INTEGER NOT NULL REFERENCES projects(id),
+  location_id         INTEGER NOT NULL,
+  borehole_id         INTEGER,
+  test_type_code      TEXT NOT NULL REFERENCES test_types(code),
+  standard_edition_id INTEGER NOT NULL REFERENCES standard_editions(id),
+  test_reference      TEXT NOT NULL COLLATE NOCASE,
+  test_date           TEXT,
+  technician_id       INTEGER REFERENCES users(id),
+  status              TEXT NOT NULL DEFAULT 'DRAFT'
+                      CHECK (status IN ('DRAFT','SUBMITTED','UNDER_REVIEW','CORRECTION_REQUESTED','APPROVED','RELEASED')),
+  notes               TEXT NOT NULL DEFAULT '',
+  created_by          INTEGER REFERENCES users(id),
+  created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (project_id, test_reference),
+  FOREIGN KEY (location_id, project_id) REFERENCES locations(id, project_id),
+  FOREIGN KEY (borehole_id, project_id) REFERENCES boreholes(id, project_id)
+);
+CREATE INDEX idx_field_tests_project ON field_tests(project_id);
+CREATE INDEX idx_field_tests_location ON field_tests(location_id);
+CREATE INDEX idx_field_tests_borehole ON field_tests(borehole_id);
+CREATE INDEX idx_field_tests_status ON field_tests(status);
+
+-- Append-only raw field measurement revisions.
+CREATE TABLE field_test_measurements (
+  id            INTEGER PRIMARY KEY,
+  field_test_id INTEGER NOT NULL REFERENCES field_tests(id),
+  revision_no   INTEGER NOT NULL CHECK (revision_no >= 1),
+  raw_json      TEXT NOT NULL,
+  entered_by    INTEGER REFERENCES users(id),
+  entered_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (field_test_id, revision_no)
+);
+CREATE INDEX idx_field_meas_test ON field_test_measurements(field_test_id);
+
+-- Immutable field calculation runs; previous runs are preserved with is_current = 0.
+CREATE TABLE field_test_results (
+  id                  INTEGER PRIMARY KEY,
+  field_test_id       INTEGER NOT NULL REFERENCES field_tests(id),
+  measurement_id      INTEGER NOT NULL REFERENCES field_test_measurements(id),
+  run_no              INTEGER NOT NULL CHECK (run_no >= 1),
+  calculation_version TEXT NOT NULL,
+  standard_edition_id INTEGER NOT NULL REFERENCES standard_editions(id),
+  results_json        TEXT NOT NULL,
+  units_json          TEXT NOT NULL,
+  validation_json     TEXT NOT NULL,
+  is_current          INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0,1)),
+  calculated_by       INTEGER REFERENCES users(id),
+  calculated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (field_test_id, run_no)
+);
+CREATE INDEX idx_field_res_test ON field_test_results(field_test_id);
+`
   }
 ]
 
@@ -389,6 +450,9 @@ export function seedReferenceData(db: Db): void {
       for (const code of LAB_TEST_TYPES) {
         insType.run(code, LAB_TEST_LABELS[code], 'LABORATORY', implementedSet.has(code) ? 1 : 0)
       }
+      for (const code of FIELD_TEST_TYPES) {
+        insType.run(code, FIELD_TEST_LABELS[code], 'FIELD', 1)
+      }
 
       const standards: [string, 'BS' | 'ASTM' | 'AASHTO' | 'EN' | 'PROJECT', string][] = [
         ['BS 1377-2', 'BS', 'Methods of test for soils for civil engineering purposes — Classification tests'],
@@ -398,7 +462,14 @@ export function seedReferenceData(db: Db): void {
         ['BS 1377-4', 'BS', 'Methods of test for soils for civil engineering purposes — Compaction-related tests'],
         ['ASTM D1883', 'ASTM', 'Standard Test Method for California Bearing Ratio (CBR) of Laboratory-Compacted Soils'],
         ['BS EN 12390-3', 'EN', 'Testing hardened concrete — Compressive strength of test specimens'],
-        ['BS 1881-116', 'BS', 'Testing concrete — Method for determination of compressive strength of concrete cubes']
+        ['BS 1881-116', 'BS', 'Testing concrete — Method for determination of compressive strength of concrete cubes'],
+        ['BS 1377-9', 'BS', 'Methods of test for soils for civil engineering purposes — In-situ tests'],
+        ['ASTM D1586', 'ASTM', 'Standard Test Method for Standard Penetration Test (SPT) and Split-Barrel Sampling of Soils'],
+        ['ASTM D6951', 'ASTM', 'Standard Test Method for Use of the Dynamic Cone Penetrometer in Shallow Pavement Applications'],
+        ['TRL ORN 8', 'PROJECT', 'TRL Overseas Road Note 8 — A User\'s Manual for a Program to Analyse Dynamic Cone Penetrometer Data'],
+        ['ASTM D1556', 'ASTM', 'Standard Test Method for Density and Unit Weight of Soil in Place by Sand-Cone Method'],
+        ['BS EN 12504-2', 'EN', 'Testing concrete in structures — Non-destructive testing — Determination of rebound number'],
+        ['ASTM C805', 'ASTM', 'Standard Test Method for Rebound Number of Hardened Concrete']
       ]
       const insStd = db.prepare('INSERT OR IGNORE INTO standards (code, body, title) VALUES (?, ?, ?)')
       for (const [code, body, title] of standards) insStd.run(code, body, title)
@@ -419,7 +490,15 @@ export function seedReferenceData(db: Db): void {
         ['BS 1377-4', 'CBR', '1990', 'Standard plunger (13.2 kN / 20.0 kN)', 'Reference loads: 13.2 kN at 2.5 mm, 20.0 kN at 5.0 mm'],
         ['ASTM D1883', 'CBR', '2021', 'Standard plunger (13.34 kN / 20.02 kN)', 'Reference loads: 13.34 kN (6.9 MPa) at 2.54 mm / 20.02 kN (10.3 MPa) at 5.08 mm'],
         ['BS EN 12390-3', 'CUBE_CRUSHING', '2019', 'Compressive strength of hardened concrete cubes', 'fc = F / Ac (MPa)'],
-        ['BS 1881-116', 'CUBE_CRUSHING', '1983', 'Determination of compressive strength of concrete cubes', 'fc = F / Ac (MPa)']
+        ['BS 1881-116', 'CUBE_CRUSHING', '1983', 'Determination of compressive strength of concrete cubes', 'fc = F / Ac (MPa)'],
+        ['BS 1377-9', 'SPT', '1990', 'Split-barrel sampler (450 mm drive)', 'N = N150-300 + N300-450; 0-150 mm seating drive'],
+        ['ASTM D1586', 'SPT', '2018', 'Standard Penetration Test (N and optional N60)', 'N = sum of second and third 150 mm increments; N60 computed only when ER is measured'],
+        ['ASTM D6951', 'DCP', '2018', '8 kg Dynamic Cone Penetrometer (60° cone)', 'Penetration index (mm/blow) and optional USACE empirical CBR correlation'],
+        ['TRL ORN 8', 'DCP', '1993', '8 kg TRL Dynamic Cone Penetrometer', 'Penetration rate (mm/blow) vs depth profile'],
+        ['BS 1377-9', 'FDT', '1990', 'Sand replacement method (pouring cylinder)', 'In-situ dry density and % compaction relative to MDD'],
+        ['ASTM D1556', 'FDT', '2015', 'Sand-cone method', 'In-situ wet/dry density using calibrated dry sand'],
+        ['BS EN 12504-2', 'REBOUND_HAMMER', '2021', 'Rebound number determination', 'Median rebound number; surface hardness index only'],
+        ['ASTM C805', 'REBOUND_HAMMER', '2018', 'Rebound number of hardened concrete', 'Mean rebound number with +/-6 unit outlier check; surface index only']
       ]
       for (const [code, testType, year, method, notes] of editions) {
         const sid = (stdId.get(code) as { id: number }).id

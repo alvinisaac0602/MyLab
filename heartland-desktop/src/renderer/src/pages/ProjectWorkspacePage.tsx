@@ -16,6 +16,7 @@ import { SamplesTab } from './workspace/SamplesTab'
 import { DocumentsTab } from './workspace/DocumentsTab'
 import { ActivityTab } from './workspace/ActivityTab'
 import { LabTestsTab } from './workspace/LabTestsTab'
+import { FieldTestsTab } from './workspace/FieldTestsTab'
 
 type TabId =
   | 'overview'
@@ -33,7 +34,7 @@ type TabId =
 const TABS: { id: TabId; label: string; phase?: number; desc?: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'site', label: 'Site Information' },
-  { id: 'field', label: 'Field Investigations', phase: 4, desc: 'SPT, DCP, field density and rebound hammer investigations linked to this project.' },
+  { id: 'field', label: 'Field Investigations' },
   { id: 'boreholes', label: 'Boreholes' },
   { id: 'samples', label: 'Sample Register' },
   { id: 'lab', label: 'Laboratory Tests' },
@@ -265,6 +266,7 @@ export function ProjectWorkspacePage() {
 
       {tab === 'overview' && <OverviewTab p={project} />}
       {tab === 'site' && <LocationsTab projectId={project.id} readOnly={isArchived} onChanged={reload} />}
+      {tab === 'field' && <FieldTestsTab projectId={project.id} readOnly={isArchived} onChanged={reload} />}
       {tab === 'boreholes' && <BoreholesTab projectId={project.id} readOnly={isArchived} onChanged={reload} />}
       {tab === 'samples' && <SamplesTab projectId={project.id} readOnly={isArchived} onChanged={reload} />}
       {tab === 'lab' && <LabTestsTab projectId={project.id} readOnly={isArchived} onChanged={reload} />}

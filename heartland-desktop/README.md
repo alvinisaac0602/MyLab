@@ -47,7 +47,8 @@ tests          vitest suites that run services against real temporary SQLite dat
 - **UI components** follow shadcn/ui conventions (Tailwind primitives) but were hand-written; the shadcn CLI will be used as Phase 2 forms need Radix primitives.
 
 ## Status
-Phase 1 (desktop foundation), Phase 2 (project management), and Phase 3 (laboratory testing) complete:
+Phases 1–4 (desktop foundation, project management, laboratory testing, and field investigations) complete:
 - Schema v2 adds `clients`, `projects`, `project_assignments`, `locations`, `boreholes`, `samples`, and `attachments` with composite foreign keys and audit logging.
 - Schema v3 adds `standards`, `standard_editions`, `test_types`, `laboratory_tests`, `test_measurements`, and `test_results` with pure calculation modules for Sieve Analysis, Atterberg Limits, CBR, Concrete Cube Crushing, and Moisture Content (`PROCTOR`, `SPECIFIC_GRAVITY`, `UCS` remain marked unimplemented).
-- Modules for Phases 4-8 appear in the navigation with their phase labelled; they contain no placeholder data or controls.
+- Schema v4 adds `field_tests`, `field_test_measurements`, and `field_test_results` with pure calculation modules for SPT, DCP, Sand Replacement Field Density (FDT), and Rebound Hammer.
+- Modules for Phases 5-8 appear in the navigation with their phase labelled; they contain no placeholder data or controls.
