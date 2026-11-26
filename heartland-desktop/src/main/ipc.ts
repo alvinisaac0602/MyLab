@@ -1,0 +1,264 @@
+import { ipcMain, shell, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { ZodError, type ZodType } from 'zod'
+import type { AppContext } from './context'
+import type { IpcChannel } from '@shared/channels'
+import type { IpcResult, SessionUser } from '@shared/types'
+import type { PermissionKey } from '@shared/permissions'
+import {
+  loginSchema,
+  setupSchema,
+  changePasswordSchema,
+  createUserSchema,
+  updateUserSchema,
+  setActiveSchema,
+  resetPasswordSchema,
+  setPermissionsSchema,
+  auditQuerySchema,
+  settingsSchema,
+  backupIdSchema,
+  restoreSchema
+} from '@shared/schemas'
+import { AppError } from './services/errors'
+import * as clients from './services/clients'
+import * as projects from './services/projects'
+import * as sitedata from './services/sitedata'
+import * as samples from './services/samples'
+import * as attachments from './services/attachments'
+import { ATTACHMENT_EXTENSIONS } from '@shared/projects'
+import {
+  clientSchema,
+  clientUpdateSchema,
+  clientActiveSchema,
+  projectCreateSchema,
+  projectUpdateSchema,
+  projectArchiveSchema,
+  projectListSchema,
+  projectIdSchema,
+  projectActivitySchema,
+  locationSchema,
+  locationUpdateSchema,
+  boreholeSchema,
+  boreholeUpdateSchema,
+  idsInProjectSchema,
+  attachmentListSchema,
+  attachmentAddSchema,
+  attachmentRemoveSchema,
+  attachmentOpenSchema,
+  sampleSchema,
+  sampleUpdateSchema,
+  sampleStatusSchema,
+  sampleListSchema
+} from '@shared/schemas-projects'
+import * as auth from './services/auth'
+import * as users from './services/users'
+import * as auditSvc from './services/audit'
+import * as settings from './services/settings'
+import * as backups from './services/backup'
+import { getDashboard } from './services/dashboard'
+import { requirePermission } from './services/permissions'
+import { z } from 'zod'
+
+interface Def<I, O> {
+  schema?: ZodType<I>
+  /** All listed permissions are required. Omit for any signed-in user. */
+  permission?: PermissionKey | PermissionKey[]
+  /** No session required (login/setup only). */
+  open?: boolean
+  run: (c: { ctx: AppContext; user: SessionUser; token: string | undefined; event: IpcMainInvokeEvent }, input: I) => O | Promise<O>
+}
+
+// webContents id -> raw session token. The renderer never sees the token.
+const tokens = new Map<number, string>()
+
+function trustedSender(event: IpcMainInvokeEvent): boolean {
+  const url = event.senderFrame?.url ?? ''
+  if (process.env['ELECTRON_RENDERER_URL']) return url.startsWith(process.env['ELECTRON_RENDERER_URL'])
+  return url.startsWith('file://')
+}
+
+function toError(e: unknown): IpcResult<never> {
+  if (e instanceof AppError) return { ok: false, error: { code: e.code, message: e.message } }
+  if (e instanceof ZodError)
+    return { ok: false, error: { code: 'VALIDATION', message: e.issues.map((i) => i.message).join('; ') } }
+  console.error('[ipc] unexpected error', e)
+  return { ok: false, error: { code: 'INTERNAL', message: 'An unexpected error occurred. See application log.' } }
+}
+
+export function registerIpc(ctx: AppContext): void {
+  const define = <I, O>(channel: IpcChannel, def: Def<I, O>) => {
+    ipcMain.handle(channel, async (event, raw): Promise<IpcResult<O>> => {
+      try {
+        if (!trustedSender(event)) throw new AppError('FORBIDDEN', 'Untrusted sender')
+        const input = (def.schema ? def.schema.parse(raw) : undefined) as I
+        const token = tokens.get(event.sender.id)
+        let user = null as unknown as SessionUser
+        if (!def.open) {
+          user = auth.validateSession(ctx.db, token, settings.getSettings(ctx.db).sessionTimeoutMinutes)
+          if (def.permission) requirePermission(user, def.permission)
+        }
+        return { ok: true, data: await def.run({ ctx, user, token, event }, input) }
+      } catch (e) {
+        return toError(e)
+      }
+    })
+  }
+
+  define('auth:needsSetup', { open: true, run: ({ ctx }) => auth.needsSetup(ctx.db) })
+  define('auth:setup', {
+    open: true,
+    schema: setupSchema,
+    run: async ({ ctx, event }, input) => {
+      const user = await auth.setupFirstDirector(ctx.db, input)
+      const { token } = await auth.login(ctx.db, { username: input.username, password: input.password })
+      tokens.set(event.sender.id, token)
+      return user
+    }
+  })
+  define('auth:login', {
+    open: true,
+    schema: loginSchema,
+    run: async ({ ctx, event }, input) => {
+      const { token, user } = await auth.login(ctx.db, input)
+      tokens.set(event.sender.id, token)
+      return user
+    }
+  })
+  define('auth:logout', {
+    open: true,
+    run: ({ ctx, event }) => {
+      auth.logout(ctx.db, tokens.get(event.sender.id))
+      tokens.delete(event.sender.id)
+    }
+  })
+  define('auth:session', { run: ({ user }) => user })
+  define('auth:changePassword', {
+    schema: changePasswordSchema,
+    run: ({ ctx, user }, input) => auth.changeOwnPassword(ctx.db, user, input)
+  })
+
+  define('dashboard:get', { run: ({ ctx, user }) => getDashboard(ctx, user) })
+
+  define('users:list', { permission: 'users.manage', run: ({ ctx }) => users.listUsers(ctx.db) })
+  define('users:create', {
+    permission: 'users.manage',
+    schema: createUserSchema,
+    run: ({ ctx, user }, i) => users.createUser(ctx.db, user, i)
+  })
+  define('users:update', {
+    permission: 'users.manage',
+    schema: updateUserSchema,
+    run: ({ ctx, user }, i) => users.updateUser(ctx.db, user, i)
+  })
+  define('users:setActive', {
+    permission: 'users.manage',
+    schema: setActiveSchema,
+    run: ({ ctx, user }, i) => users.setUserActive(ctx.db, user, i)
+  })
+  define('users:resetPassword', {
+    permission: 'users.manage',
+    schema: resetPasswordSchema,
+    run: ({ ctx, user }, i) => users.resetUserPassword(ctx.db, user, i)
+  })
+  define('users:setPermissions', {
+    permission: 'users.manage',
+    schema: setPermissionsSchema,
+    run: ({ ctx, user }, i) => users.setUserPermissions(ctx.db, user, i)
+  })
+
+  define('audit:list', {
+    permission: 'audit.view',
+    schema: auditQuerySchema,
+    run: ({ ctx }, i) => auditSvc.listAudit(ctx.db, i)
+  })
+  define('audit:verify', { permission: 'audit.view', run: ({ ctx }) => auditSvc.verifyAuditChain(ctx.db) })
+
+  define('settings:get', { run: ({ ctx }) => settings.getSettings(ctx.db) })
+  define('settings:update', {
+    permission: 'settings.manage',
+    schema: settingsSchema,
+    run: ({ ctx, user }, i) => settings.updateSettings(ctx.db, user, i)
+  })
+
+  define('backup:list', { permission: 'backups.manage', run: ({ ctx }) => backups.listBackups(ctx.db) })
+  define('backup:create', {
+    permission: 'backups.manage',
+    run: ({ ctx, user }) => backups.createBackup(ctx, 'MANUAL', user)
+  })
+  define('backup:verify', {
+    permission: 'backups.manage',
+    schema: backupIdSchema,
+    run: ({ ctx }, i) => backups.verifyBackup(ctx, i.id)
+  })
+  define('backup:restore', {
+    permission: 'backups.manage',
+    schema: restoreSchema,
+    run: async ({ ctx, user, event }, i) => {
+      await backups.restoreBackup(ctx, user, i.id)
+      // Sessions live in the replaced database; force a fresh sign-in.
+      tokens.delete(event.sender.id)
+    }
+  })
+  define('backup:revealFolder', {
+    permission: 'backups.manage',
+    schema: z.undefined(),
+    run: async ({ ctx }) => {
+      await shell.openPath(ctx.backupDir)
+    }
+  })
+
+  /* ----------------------------- Phase 2: project management ----------------------------- */
+  define('clients:list', { permission: undefined, run: ({ ctx }) => clients.listClients(ctx.db) })
+  define('clients:create', { permission: 'clients.manage', schema: clientSchema, run: ({ ctx, user }, i) => clients.createClient(ctx.db, user, i) })
+  define('clients:update', { permission: 'clients.manage', schema: clientUpdateSchema, run: ({ ctx, user }, i) => clients.updateClient(ctx.db, user, i) })
+  define('clients:setActive', { permission: 'clients.manage', schema: clientActiveSchema, run: ({ ctx, user }, i) => clients.setClientActive(ctx.db, user, i) })
+
+  // Project-level access (assignment scoping, archived state) is enforced inside the services.
+  define('projects:list', { schema: projectListSchema, run: ({ ctx, user }, i) => projects.listProjects(ctx.db, user, i) })
+  define('projects:get', { schema: projectIdSchema, run: ({ ctx, user }, i) => projects.getProject(ctx.db, user, i.id) })
+  define('projects:create', { permission: 'projects.create', schema: projectCreateSchema, run: ({ ctx, user }, i) => projects.createProject(ctx.db, user, i) })
+  define('projects:update', { permission: 'projects.edit', schema: projectUpdateSchema, run: ({ ctx, user }, i) => projects.updateProject(ctx.db, user, i) })
+  define('projects:setArchived', { permission: 'projects.edit', schema: projectArchiveSchema, run: ({ ctx, user }, i) => projects.setProjectArchived(ctx.db, user, i) })
+  define('projects:assignableUsers', { run: ({ ctx }) => projects.assignableUsers(ctx.db) })
+  define('projects:activity', { schema: projectActivitySchema, run: ({ ctx, user }, i) => projects.projectActivity(ctx.db, user, i) })
+
+  define('locations:list', { schema: attachmentListSchema, run: ({ ctx, user }, i) => sitedata.listLocations(ctx.db, user, i) })
+  define('locations:create', { schema: locationSchema, run: ({ ctx, user }, i) => sitedata.createLocation(ctx.db, user, i) })
+  define('locations:update', { schema: locationUpdateSchema, run: ({ ctx, user }, i) => sitedata.updateLocation(ctx.db, user, i) })
+  define('locations:delete', { schema: idsInProjectSchema, run: ({ ctx, user }, i) => sitedata.deleteLocation(ctx.db, user, i) })
+  define('boreholes:list', { schema: attachmentListSchema, run: ({ ctx, user }, i) => sitedata.listBoreholes(ctx.db, user, i) })
+  define('boreholes:create', { schema: boreholeSchema, run: ({ ctx, user }, i) => sitedata.createBorehole(ctx.db, user, i) })
+  define('boreholes:update', { schema: boreholeUpdateSchema, run: ({ ctx, user }, i) => sitedata.updateBorehole(ctx.db, user, i) })
+  define('boreholes:delete', { schema: idsInProjectSchema, run: ({ ctx, user }, i) => sitedata.deleteBorehole(ctx.db, user, i) })
+
+  define('samples:list', { schema: sampleListSchema, run: ({ ctx, user }, i) => samples.listSamples(ctx.db, user, i) })
+  define('samples:create', { schema: sampleSchema, run: ({ ctx, user }, i) => samples.createSample(ctx.db, user, i) })
+  define('samples:update', { schema: sampleUpdateSchema, run: ({ ctx, user }, i) => samples.updateSample(ctx.db, user, i) })
+  define('samples:setStatus', { schema: sampleStatusSchema, run: ({ ctx, user }, i) => samples.setSampleStatus(ctx.db, user, i) })
+
+  define('attachments:list', { schema: attachmentListSchema, run: ({ ctx, user }, i) => attachments.listAttachments(ctx.db, user, i) })
+  define('attachments:add', {
+    schema: attachmentAddSchema,
+    run: async ({ ctx, user, event }, i) => {
+      requirePermission(user, 'attachments.upload')
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const opts: Electron.OpenDialogOptions = {
+        title: 'Select files to attach',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Documents and images', extensions: ATTACHMENT_EXTENSIONS.map((e) => e.slice(1)) }]
+      }
+      const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      const added = []
+      for (const p of res.canceled ? [] : res.filePaths) added.push(await attachments.addAttachment(ctx, user, i, p))
+      return added
+    }
+  })
+  define('attachments:remove', { schema: attachmentRemoveSchema, run: ({ ctx, user }, i) => attachments.removeAttachment(ctx.db, user, i) })
+  define('attachments:open', {
+    schema: attachmentOpenSchema,
+    run: async ({ ctx, user }, i) => {
+      const f = await attachments.resolveAttachmentFile(ctx, user, i.id)
+      const err = await shell.openPath(f.path)
+      if (err) throw new AppError('INTERNAL', `Could not open file: ${err}`)
+    }
+  })
+}

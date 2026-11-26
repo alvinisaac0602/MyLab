@@ -1,0 +1,71 @@
+import { app, BrowserWindow, shell, Menu } from 'electron'
+import { join } from 'node:path'
+import { AppContext } from './context'
+import { registerIpc } from './ipc'
+import { runAutoBackupIfDue } from './services/backup'
+
+let ctx: AppContext
+
+// Allow a separate data directory (used for testing / portable installs).
+const override = process.env['HEARTLAND_DATA_DIR']
+if (override) app.setPath('userData', override)
+
+function createWindow(): void {
+  const win = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    minWidth: 1100,
+    minHeight: 700,
+    show: false,
+    title: 'Heartland Desktop',
+    backgroundColor: '#0b1b33',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true
+    }
+  })
+  win.once('ready-to-show', () => win.show())
+
+  // Never let the renderer navigate away or open arbitrary windows.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e, url) => {
+    const dev = process.env['ELECTRON_RENDERER_URL']
+    if (!(dev && url.startsWith(dev)) && !url.startsWith('file://')) e.preventDefault()
+  })
+
+  if (process.env['ELECTRON_RENDERER_URL']) void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  else void win.loadFile(join(__dirname, '../renderer/index.html'))
+}
+
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null)
+  ctx = new AppContext(app.getPath('userData'))
+  registerIpc(ctx)
+  createWindow()
+
+  const tick = () => runAutoBackupIfDue(ctx).catch((e) => console.error('[backup] automatic backup failed', e))
+  void tick()
+  setInterval(tick, 3_600_000)
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})
+
+app.on('will-quit', () => {
+  try {
+    ctx?.close()
+  } catch {
+    /* already closed */
+  }
+})

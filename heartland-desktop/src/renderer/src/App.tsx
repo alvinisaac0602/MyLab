@@ -1,0 +1,58 @@
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider, useAuth } from './auth'
+import { AppLayout } from './components/Layout'
+import { Spinner, ToastProvider } from './components/ui'
+import { LoginPage, SetupPage } from './pages/AuthPages'
+import { DashboardPage } from './pages/DashboardPage'
+import { UsersPage } from './pages/UsersPage'
+import { SettingsPage } from './pages/SettingsPage'
+import { BackupPage } from './pages/BackupPage'
+import { ClientsPage } from './pages/ClientsPage'
+import { ProjectsPage } from './pages/ProjectsPage'
+import { ProjectWorkspacePage } from './pages/ProjectWorkspacePage'
+import { SamplesPage } from './pages/SamplesPage'
+import { ModuleNotAvailablePage } from './pages/ModuleNotAvailablePage'
+import { NAV } from './nav'
+import type { ReactNode } from 'react'
+import type { PermissionKey } from '@shared/permissions'
+
+function Guard({ anyOf, children }: { anyOf: PermissionKey[]; children: ReactNode }) {
+  const { can } = useAuth()
+  return anyOf.some(can) ? <>{children}</> : <Navigate to="/" replace />
+}
+
+function Root() {
+  const { user, needsSetup, loading } = useAuth()
+  if (loading) return <Spinner />
+  if (!user) return needsSetup ? <SetupPage /> : <LoginPage />
+  return (
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="projects" element={<ProjectsPage />} />
+        <Route path="projects/:id" element={<ProjectWorkspacePage />} />
+        <Route path="clients" element={<ClientsPage />} />
+        <Route path="samples" element={<SamplesPage />} />
+        <Route path="users" element={<Guard anyOf={['users.manage', 'audit.view']}><UsersPage /></Guard>} />
+        <Route path="settings" element={<Guard anyOf={['settings.manage']}><SettingsPage /></Guard>} />
+        <Route path="backup" element={<Guard anyOf={['backups.manage']}><BackupPage /></Guard>} />
+        {NAV.filter((n) => n.phase).map((n) => (
+          <Route key={n.path} path={n.path.slice(1)} element={<ModuleNotAvailablePage />} />
+        ))}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <ToastProvider>
+        <HashRouter>
+          <Root />
+        </HashRouter>
+      </ToastProvider>
+    </AuthProvider>
+  )
+}
