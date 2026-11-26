@@ -31,7 +31,7 @@ export const NAV: NavModule[] = [
   { path: '/projects', label: 'Projects', icon: FolderKanban, description: 'Project register, workspaces, assignments, locations, boreholes and attachments.' },
   { path: '/clients', label: 'Clients', icon: Building2, description: 'Client directory linked to projects.' },
   { path: '/field', label: 'Field Investigations', icon: MapPinned, phase: 4, description: 'SPT, DCP, field density and rebound hammer testing.' },
-  { path: '/laboratory', label: 'Laboratory Tests', icon: FlaskConical, phase: 3, description: 'Sieve analysis, Atterberg limits, CBR, Proctor, moisture content, specific gravity, UCS and cube crushing.' },
+  { path: '/laboratory', label: 'Laboratory Tests', icon: FlaskConical, description: 'Sieve analysis, Atterberg limits, CBR, concrete cube crushing and moisture content.' },
   { path: '/samples', label: 'Samples', icon: TestTubes, description: 'Sample register traceable to projects and boreholes.' },
   { path: '/analysis', label: 'Engineering Analysis', icon: Calculator, phase: 5, description: 'Standards registry, versioned calculation engine, classification and specification comparison. Calculations are only activated after independent verification.' },
   { path: '/qa', label: 'Quality Assurance', icon: ShieldCheck, phase: 6, description: 'Submission, review, correction requests and approvals.' },

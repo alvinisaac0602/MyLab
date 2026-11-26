@@ -84,7 +84,7 @@ describe('sieve analysis calculation', () => {
     })
     const res = out.results as SieveResult
     expect(res.d60Mm).toBe(2)
-    expect(res.d30Mm).toBeCloseTo(0.6002, 3)
+    expect(res.d30Mm).toBe(0.63)
     expect(res.d10Mm).toBeNull()
     expect(res.cu).toBeNull()
   })

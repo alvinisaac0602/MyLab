@@ -11,6 +11,8 @@ import { ClientsPage } from './pages/ClientsPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { ProjectWorkspacePage } from './pages/ProjectWorkspacePage'
 import { SamplesPage } from './pages/SamplesPage'
+import { LaboratoryTestsPage } from './pages/LaboratoryTestsPage'
+import { LabTestDetailPage } from './pages/LabTestDetailPage'
 import { ModuleNotAvailablePage } from './pages/ModuleNotAvailablePage'
 import { NAV } from './nav'
 import type { ReactNode } from 'react'
@@ -33,6 +35,8 @@ function Root() {
         <Route path="projects/:id" element={<ProjectWorkspacePage />} />
         <Route path="clients" element={<ClientsPage />} />
         <Route path="samples" element={<SamplesPage />} />
+        <Route path="laboratory" element={<LaboratoryTestsPage />} />
+        <Route path="laboratory/:id" element={<LabTestDetailPage />} />
         <Route path="users" element={<Guard anyOf={['users.manage', 'audit.view']}><UsersPage /></Guard>} />
         <Route path="settings" element={<Guard anyOf={['settings.manage']}><SettingsPage /></Guard>} />
         <Route path="backup" element={<Guard anyOf={['backups.manage']}><BackupPage /></Guard>} />
