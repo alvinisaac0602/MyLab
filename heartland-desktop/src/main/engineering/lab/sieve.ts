@@ -29,6 +29,15 @@ export function calculateSieveAnalysis(
     validation.push({ severity: 'error', field: 'totalDryMassG', message: 'Total dry sample mass must be greater than zero' })
   }
 
+  const afterWash = input.washingUsed && input.dryMassAfterWashingG != null ? input.dryMassAfterWashingG : null
+  if (afterWash != null && afterWash > input.totalDryMassG) {
+    validation.push({
+      severity: 'error',
+      field: 'dryMassAfterWashingG',
+      message: 'Dry weight after washing cannot exceed initial dry weight before washing'
+    })
+  }
+
   const seenSizes = new Set<number>()
   for (const s of input.sieves) {
     if (seenSizes.has(s.sieveSizeMm)) {
@@ -41,8 +50,11 @@ export function calculateSieveAnalysis(
   const sortedDesc = [...input.sieves].sort((a, b) => b.sieveSizeMm - a.sieveSizeMm)
   const retainedSum = sortedDesc.reduce((acc, s) => acc + s.massRetainedG, 0)
   const sumMassG = round(retainedSum + input.panMassG, 2)
-  const massLossG = round(input.totalDryMassG - sumMassG, 2)
-  const massLossPct = input.totalDryMassG > 0 ? round((Math.abs(massLossG) / input.totalDryMassG) * 100, 2) : 0
+  const washLossG = afterWash != null ? round(input.totalDryMassG - afterWash, 2) : 0
+  const balanceRef = afterWash ?? input.totalDryMassG
+  const massLossG = round(balanceRef - sumMassG, 2)
+  const massLossPct = balanceRef > 0 ? round((Math.abs(massLossG) / balanceRef) * 100, 2) : 0
+  const gradingErrorPass = massLossPct < 1
 
   if (massLossPct > 1) {
     validation.push({
@@ -51,28 +63,52 @@ export function calculateSieveAnalysis(
       message: `Mass balance difference is ${massLossPct}% (> 1.0% threshold)`
     })
   }
-  if (sumMassG > input.totalDryMassG * 1.02) {
+  if (sumMassG > balanceRef * 1.02) {
     validation.push({
       severity: 'error',
       field: 'sieves',
-      message: 'Sum of retained and pan masses exceeds total sample mass by more than 2%'
+      message: 'Sum of retained and pan masses exceeds reference dry mass by more than 2%'
     })
   }
 
   let cumMass = 0
+  let cumPctSumRaw = 0
+  const rawPassingBySize: { size: number; pctPassing: number }[] = []
+
   const rows: SieveRowResult[] = sortedDesc.map((s) => {
     cumMass += s.massRetainedG
     const pctRetained = input.totalDryMassG > 0 ? (s.massRetainedG / input.totalDryMassG) * 100 : 0
-    const cumPctRetained = input.totalDryMassG > 0 ? (cumMass / input.totalDryMassG) * 100 : 0
-    const pctPassing = Math.max(0, Math.min(100, 100 - cumPctRetained))
+    const cumPctRetainedRaw = input.totalDryMassG > 0 ? (cumMass / input.totalDryMassG) * 100 : 0
+    const pctPassingRaw = Math.max(0, Math.min(100, 100 - cumPctRetainedRaw))
+    cumPctSumRaw += cumPctRetainedRaw
+    rawPassingBySize.push({ size: s.sieveSizeMm, pctPassing: pctPassingRaw })
     return {
       sieveSizeMm: s.sieveSizeMm,
       massRetainedG: round(s.massRetainedG, 2),
+      cumMassRetainedG: round(cumMass, 2),
       pctRetained: round(pctRetained, 2),
-      cumPctRetained: round(cumPctRetained, 2),
-      pctPassing: round(pctPassing, 2)
+      cumPctRetained: round(cumPctRetainedRaw, 2),
+      pctPassing: round(pctPassingRaw, 2)
     }
   })
+
+  const panCumMassRetainedG = sumMassG
+  const panCumPctRetained = input.totalDryMassG > 0 ? round((sumMassG / input.totalDryMassG) * 100, 2) : 0
+  const panPctPassing = round(Math.max(0, Math.min(100, 100 - panCumPctRetained)), 2)
+
+  const findPassingRaw = (targetMm: number): number | null =>
+    rawPassingBySize.find((r) => Math.abs(r.size - targetMm) < 1e-6)?.pctPassing ?? null
+
+  const p2 = findPassingRaw(2.0)
+  const p0425 = findPassingRaw(0.425)
+  const p0075 = findPassingRaw(0.075)
+
+  const gravelPct = p2 != null ? round(100 - p2, 1) : null
+  const sandPct = p2 != null && p0075 != null ? round(Math.max(0, p2 - p0075), 1) : null
+  const finesPct = p0075 != null ? round(p0075, 1) : null
+  const gradingModulus =
+    p2 != null && p0425 != null && p0075 != null ? round((300 - p2 - p0425 - p0075) / 100, 3) : null
+  const finenessModulus = rows.length > 0 ? round(cumPctSumRaw / 100, 2) : null
 
   const d10Mm = interpolateDiameter(rows, 10)
   const d30Mm = interpolateDiameter(rows, 30)
@@ -92,10 +128,21 @@ export function calculateSieveAnalysis(
     engineVersion,
     results: {
       totalDryMassG: round(input.totalDryMassG, 2),
+      dryMassAfterWashingG: afterWash != null ? round(afterWash, 2) : null,
+      washLossG,
       panMassG: round(input.panMassG, 2),
       sumMassG,
       massLossG,
       massLossPct,
+      gradingErrorPass,
+      panCumMassRetainedG,
+      panCumPctRetained,
+      panPctPassing,
+      gravelPct,
+      sandPct,
+      finesPct,
+      gradingModulus,
+      finenessModulus,
       rows,
       d10Mm,
       d30Mm,
@@ -106,10 +153,15 @@ export function calculateSieveAnalysis(
     },
     units: {
       totalDryMassG: 'g',
+      dryMassAfterWashingG: 'g',
+      washLossG: 'g',
       panMassG: 'g',
       sumMassG: 'g',
       massLossG: 'g',
       massLossPct: '%',
+      gravelPct: '%',
+      sandPct: '%',
+      finesPct: '%',
       sieveSizeMm: 'mm',
       pctPassing: '%',
       d10Mm: 'mm',

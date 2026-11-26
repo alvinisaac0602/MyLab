@@ -5,7 +5,7 @@ const id = z.number().int().positive()
 
 export const reportListSchema = z.object({
   projectId: id.optional()
-})
+}).default({})
 
 export const reportGenerateSchema = z.object({
   projectId: id,

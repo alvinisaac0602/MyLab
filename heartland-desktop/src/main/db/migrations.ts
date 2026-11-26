@@ -570,6 +570,8 @@ export function seedReferenceData(db: Db): void {
       }
 
       const standards: [string, 'BS' | 'ASTM' | 'AASHTO' | 'EN' | 'PROJECT', string][] = [
+        ['BS EN ISO 17892-4', 'EN', 'Geotechnical investigation and testing — Laboratory testing of soil — Part 4: Determination of particle size distribution'],
+        ['BS EN ISO 17892-12', 'EN', 'Geotechnical investigation and testing — Laboratory testing of soil — Part 12: Determination of liquid and plastic limits'],
         ['BS 1377-2', 'BS', 'Methods of test for soils for civil engineering purposes — Classification tests'],
         ['ASTM D2216', 'ASTM', 'Standard Test Methods for Laboratory Determination of Water (Moisture) Content of Soil and Rock by Mass'],
         ['ASTM D6913', 'ASTM', 'Standard Test Methods for Particle-Size Distribution (Gradation) of Soils Using Sieve Analysis'],
@@ -603,10 +605,13 @@ export function seedReferenceData(db: Db): void {
       const editions: [string, string, string, string, string][] = [
         ['BS 1377-2', 'MOISTURE_CONTENT', '1990', 'Oven-drying method (105–110 °C)', 'w = (m2 - m3) / (m3 - m1) * 100'],
         ['ASTM D2216', 'MOISTURE_CONTENT', '2019', 'Oven-drying method (110 ± 5 °C)', 'w = (Mcws - Mcds) / (Mcds - Mc) * 100'],
+        ['BS EN ISO 17892-4', 'SIEVE_ANALYSIS', '2016', 'Wet / dry sieving method (HEL/TF/1-A)', 'BS EN ISO 17892-4 particle size distribution with wash loss, GM, FM and ISO 14688 fractions'],
         ['BS 1377-2', 'SIEVE_ANALYSIS', '1990', 'Dry / wet sieving method', 'Percentage retained and passing by dry mass'],
         ['ASTM D6913', 'SIEVE_ANALYSIS', '2017', 'Mechanical sieve analysis', 'Composite/single-set sieve gradation'],
+        ['BS EN ISO 17892-12', 'ATTERBERG_LIMITS', '2018', 'Cone penetrometer method & linear shrinkage (HEL/TF/1-B)', 'Linear regression of cone penetration (mm) vs moisture (%) at 20 mm; linear shrinkage, PM and SP'],
         ['BS 1377-2', 'ATTERBERG_LIMITS', '1990', 'Casagrande percussion & thread rolling', '4-point flow curve at N = 25 blows'],
         ['ASTM D4318', 'ATTERBERG_LIMITS', '2017e1', 'Multipoint liquid limit & plastic limit', 'Flow curve log-linear regression at N = 25 blows'],
+        ['BS 1377-2', 'CBR', '2022', '3-point CBR with proving ring, density & swell (HEL/TF/1-D)', 'Reference loads: 13.24 kN at 2.5 mm, 19.96 kN at 5.0 mm; 62/30 blows (4.5 kg) & 62 blows (2.5 kg)'],
         ['BS 1377-4', 'CBR', '1990', 'Standard plunger (13.2 kN / 20.0 kN)', 'Reference loads: 13.2 kN at 2.5 mm, 20.0 kN at 5.0 mm'],
         ['ASTM D1883', 'CBR', '2021', 'Standard plunger (13.34 kN / 20.02 kN)', 'Reference loads: 13.34 kN (6.9 MPa) at 2.54 mm / 20.02 kN (10.3 MPa) at 5.08 mm'],
         ['BS EN 12390-3', 'CUBE_CRUSHING', '2019', 'Compressive strength of hardened concrete cubes', 'fc = F / Ac (MPa)'],

@@ -23,10 +23,10 @@ else if (!app.requestSingleInstanceLock()) {
 
 function createWindow(): void {
   const win = new BrowserWindow({
-    width: 1360,
-    height: 860,
-    minWidth: 1100,
-    minHeight: 700,
+    width: 1280,
+    height: 700,
+    minWidth: 960,
+    minHeight: 600,
     show: false,
     title: 'Heartland Desktop',
     backgroundColor: '#0b1b33',
@@ -41,6 +41,9 @@ function createWindow(): void {
   win.once('ready-to-show', () => win.show())
 
   // Never let the renderer navigate away, attach webviews, or open arbitrary windows.
+  win.webContents.on('did-fail-load', (_e, code, desc, url) =>
+    console.error('[window] did-fail-load', code, desc, url)
+  )
   win.webContents.on('will-attach-webview', (e) => e.preventDefault())
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url)

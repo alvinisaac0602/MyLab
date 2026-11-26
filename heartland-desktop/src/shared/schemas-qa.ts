@@ -13,7 +13,7 @@ export const qaQueueSchema = z.object({
   testCategory: z.enum(['LAB', 'FIELD']).optional(),
   status: z.enum(TEST_WORKFLOW_STATUSES).optional(),
   search: z.string().trim().max(100).optional()
-})
+}).default({})
 
 export const qaStartReviewSchema = qaTargetSchema.extend({
   comments: z.string().trim().max(1000).default('')

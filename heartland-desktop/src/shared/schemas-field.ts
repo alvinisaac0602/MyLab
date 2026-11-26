@@ -71,7 +71,7 @@ export const reboundHammerInputSchema = z.object({
 
 export const fieldStandardsQuerySchema = z.object({
   testTypeCode: z.enum(FIELD_TEST_TYPES).optional()
-})
+}).default({})
 
 export const fieldListSchema = z.object({
   projectId: id.optional(),
@@ -80,7 +80,7 @@ export const fieldListSchema = z.object({
   testTypeCode: z.enum(FIELD_TEST_TYPES).optional(),
   status: z.enum(TEST_WORKFLOW_STATUSES).optional(),
   search: z.string().trim().max(100).optional()
-})
+}).default({})
 
 export const fieldIdSchema = z.object({ id })
 

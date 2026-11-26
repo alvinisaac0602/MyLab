@@ -118,6 +118,44 @@ describe('sieve analysis calculation', () => {
     })
     expect(loss.validation.some((v) => v.severity === 'warning' && v.message.includes('Mass balance'))).toBe(true)
   })
+
+  it('matches HEL/TF/1-A BS EN ISO 17892-4 washed sieve sheet calculations', () => {
+    const out = runLabCalculation('SIEVE_ANALYSIS', 'BS EN ISO 17892-4', {
+      totalDryMassG: 2544.39,
+      dryMassAfterWashingG: 1607.7,
+      panMassG: 2.9,
+      washingUsed: true,
+      sieves: [
+        { sieveSizeMm: 75.0, massRetainedG: 0 },
+        { sieveSizeMm: 63.0, massRetainedG: 0 },
+        { sieveSizeMm: 50.0, massRetainedG: 0 },
+        { sieveSizeMm: 37.5, massRetainedG: 0 },
+        { sieveSizeMm: 28.0, massRetainedG: 0 },
+        { sieveSizeMm: 19.0, massRetainedG: 0 },
+        { sieveSizeMm: 9.5, massRetainedG: 263.0 },
+        { sieveSizeMm: 6.3, massRetainedG: 278.2 },
+        { sieveSizeMm: 4.75, massRetainedG: 178.7 },
+        { sieveSizeMm: 2.0, massRetainedG: 341.8 },
+        { sieveSizeMm: 1.18, massRetainedG: 117.9 },
+        { sieveSizeMm: 0.6, massRetainedG: 120.2 },
+        { sieveSizeMm: 0.425, massRetainedG: 61.2 },
+        { sieveSizeMm: 0.3, massRetainedG: 43.3 },
+        { sieveSizeMm: 0.15, massRetainedG: 123.9 },
+        { sieveSizeMm: 0.075, massRetainedG: 76.6 }
+      ]
+    })
+    const res = out.results as SieveResult
+    expect(out.validation).toEqual([])
+    expect(res.washLossG).toBe(936.69)
+    expect(res.sumMassG).toBe(1607.7)
+    expect(res.massLossPct).toBe(0)
+    expect(res.gradingErrorPass).toBe(true)
+    expect(res.gravelPct).toBe(41.7)
+    expect(res.sandPct).toBe(21.3)
+    expect(res.finesPct).toBe(36.9)
+    expect(res.gradingModulus).toBe(1.583)
+    expect(res.finenessModulus).toBe(4.31)
+  })
 })
 
 describe('Atterberg limits calculation', () => {
@@ -142,6 +180,60 @@ describe('Atterberg limits calculation', () => {
     expect(res.rSquared).toBe(1)
     expect(res.uscsPlasticityClass).toBe('CL')
     expect(res.flowCurve).toHaveLength(4)
+  })
+
+  it('matches HEL/TF/1-B BS EN ISO 17892-12 cone penetrometer and linear shrinkage calculations', () => {
+    const out = runLabCalculation('ATTERBERG_LIMITS', 'BS EN ISO 17892-12', {
+      method: 'CONE_PENETROMETER',
+      nonPlastic: false,
+      llTrials: [],
+      plTrials: [
+        { containerId: '008', containerMassG: 22.14, wetSoilPlusContainerG: 44.73, drySoilPlusContainerG: 39.67 },
+        { containerId: 'OQ', containerMassG: 23.49, wetSoilPlusContainerG: 44.65, drySoilPlusContainerG: 39.95 }
+      ],
+      conePoints: [
+        {
+          readings: [
+            { initialDialMm: 0, finalDialMm: 15.25, containerId: '11', containerMassG: 4.16, wetSoilPlusContainerG: 14.9, drySoilPlusContainerG: 11.5 },
+            { initialDialMm: 0, finalDialMm: 15.56, containerId: 'V', containerMassG: 4.16, wetSoilPlusContainerG: 15.49, drySoilPlusContainerG: 11.9 }
+          ]
+        },
+        {
+          readings: [
+            { initialDialMm: 0, finalDialMm: 17.0, containerId: '2', containerMassG: 4.16, wetSoilPlusContainerG: 12.85, drySoilPlusContainerG: 9.96 },
+            { initialDialMm: 0, finalDialMm: 17.05, containerId: 'S', containerMassG: 4.19, wetSoilPlusContainerG: 14.52, drySoilPlusContainerG: 11.08 }
+          ]
+        },
+        {
+          readings: [
+            { initialDialMm: 0, finalDialMm: 21.02, containerId: 'J', containerMassG: 4.17, wetSoilPlusContainerG: 16.98, drySoilPlusContainerG: 12.31 },
+            { initialDialMm: 0, finalDialMm: 21.21, containerId: 'W', containerMassG: 4.14, wetSoilPlusContainerG: 17.03, drySoilPlusContainerG: 12.31 }
+          ]
+        },
+        {
+          readings: [
+            { initialDialMm: 0, finalDialMm: 21.31, containerId: 'N.S', containerMassG: 4.19, wetSoilPlusContainerG: 17.28, drySoilPlusContainerG: 12.37 },
+            { initialDialMm: 0, finalDialMm: 21.38, containerId: 'ZM', containerMassG: 4.17, wetSoilPlusContainerG: 17.83, drySoilPlusContainerG: 12.71 }
+          ]
+        }
+      ],
+      pctPassing425Um: 46.5,
+      mouldNo: '007',
+      initialLengthMm: 140.0,
+      finalLengthMm: 126.5
+    })
+    const res = out.results as AtterbergResult
+    expect(out.validation).toEqual([])
+    expect(res.method).toBe('CONE_PENETROMETER')
+    expect(res.plasticLimitPct).toBe(28.7)
+    expect(res.liquidLimitPct).toBe(56.2)
+    expect(res.plasticityIndexPct).toBe(27.5)
+    expect(res.coneSlope).toBeCloseTo(0.4608, 2)
+    expect(res.coneIntercept).toBeCloseTo(-5.9035, 1)
+    expect(res.linearShrinkagePct).toBe(9.6)
+    expect(res.plasticModulus).toBe(1279)
+    expect(res.shrinkageProduct).toBe(446)
+    expect(res.uscsPlasticityClass).toBe('CH')
   })
 
   it('distinguishes CH, MH, ML, CL-ML and NP', () => {
@@ -267,6 +359,82 @@ describe('CBR calculation', () => {
     })
     expect(out.validation.some((v) => v.severity === 'error' && v.message.includes('5.0 mm'))).toBe(true)
     expect((out.results as CbrResult).reportedCbrPct).toBeNull()
+  })
+
+  it('matches HEL/TF/1-D BS 1377-2:2022 3-point CBR density, swell, and CBR calculations', () => {
+    const out = runLabCalculation('CBR', 'BS 1377-2', {
+      mode: 'THREE_POINT',
+      specimenId: 'CBR-3PT',
+      loadUnit: 'kN',
+      soaked: true,
+      soakingHours: 96,
+      soakingDays: 4,
+      swellPct: null,
+      applyConcavityCorrection: false,
+      zeroOffsetMm: 0,
+      readings: [],
+      provingRingLabel: '30 KN',
+      provingRingFactor: 0.1,
+      standardLoad25Kn: 13.24,
+      standardLoad50Kn: 19.96,
+      mddKgM3: 1787,
+      omcPct: 17.7,
+      soilBatchMassG: 18000,
+      airDryMoistureTrials: [
+        { containerId: 'BN', containerMassG: 43.2, wetSoilPlusContainerG: 338.5, drySoilPlusContainerG: 335.3 },
+        { containerId: 'C17', containerMassG: 46.8, wetSoilPlusContainerG: 322.5, drySoilPlusContainerG: 319.6 }
+      ],
+      beforeSoakingMoistureTrials: [
+        { containerId: 'GAN', containerMassG: 46.4, wetSoilPlusContainerG: 422.2, drySoilPlusContainerG: 359.1 },
+        { containerId: 'MO', containerMassG: 46.5, wetSoilPlusContainerG: 416.6, drySoilPlusContainerG: 354.8 }
+      ],
+      penetrationsMm: [0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5],
+      specimens: [
+        {
+          label: '62 Blows 4.5kg',
+          mouldNo: 'O23',
+          mouldPlusWetSoilG: 12735,
+          mouldMassG: 6720,
+          mouldVolumeCm3: 2336,
+          initialSwellDialMm: 0,
+          finalSwellDialMm: 1.43,
+          gaugeReadings: [0, 6, 12, 20, 30, 47, 68, 93, 127, 152, 176, 193, 208, 225, 241, 255, 266, 277]
+        },
+        {
+          label: '30 Blows 4.5kg',
+          mouldNo: 'O25',
+          mouldPlusWetSoilG: 12190,
+          mouldMassG: 6720,
+          mouldVolumeCm3: 2318,
+          initialSwellDialMm: 0,
+          finalSwellDialMm: 1.0,
+          gaugeReadings: [0, 5, 9, 16, 40, 52, 61, 67, 77, 86, 92, 97, 102, 106, 110, 114, 121, 127]
+        },
+        {
+          label: '62 Blows 2.5kg',
+          mouldNo: 'O28',
+          mouldPlusWetSoilG: 11925,
+          mouldMassG: 6850,
+          mouldVolumeCm3: 2336,
+          initialSwellDialMm: 0,
+          finalSwellDialMm: 0,
+          gaugeReadings: [0, 10, 13, 17, 22, 27, 33, 35, 39, 41, 45, 49, 52, 55, 57, 60, 62, 65]
+        }
+      ]
+    })
+    const res = out.results as CbrResult
+    expect(out.validation).toEqual([])
+    expect(res.mode).toBe('THREE_POINT')
+    expect(res.airDryMoisturePct).toBe(1.1)
+    expect(res.beforeSoakingMoisturePct).toBe(20.1)
+    expect(res.waterToBeAddedMl).toBe(2955)
+    expect(res.specimens?.map((s) => s.bulkDensityKgM3)).toEqual([2575, 2360, 2173])
+    expect(res.specimens?.map((s) => s.dryDensityKgM3)).toEqual([2144, 1965, 1809])
+    expect(res.specimens?.map((s) => s.relativeCompactionPct)).toEqual([120, 110, 101])
+    expect(res.specimens?.map((s) => s.swellPct)).toEqual([1.13, 0.79, 0])
+    expect(res.specimens?.map((s) => s.cbr25Pct)).toEqual([70.2, 50.6, 26.4])
+    expect(res.specimens?.map((s) => s.cbr50Pct)).toEqual([104.2, 51.1, 26.1])
+    expect(res.specimens?.map((s) => s.reportedCbrPct)).toEqual([104.2, 51.1, 26.4])
   })
 })
 

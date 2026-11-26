@@ -81,9 +81,25 @@ export interface SieveRowInput {
 
 export interface SieveRawInput {
   totalDryMassG: number
+  dryMassAfterWashingG?: number | null
   panMassG: number
   washingUsed: boolean
   sieves: SieveRowInput[]
+}
+
+export type AtterbergMethod = 'CONE_PENETROMETER' | 'CASAGRANDE'
+
+export interface AtterbergConeReadingInput {
+  initialDialMm: number
+  finalDialMm: number
+  containerId: string
+  containerMassG: number
+  wetSoilPlusContainerG: number
+  drySoilPlusContainerG: number
+}
+
+export interface AtterbergConePointInput {
+  readings: AtterbergConeReadingInput[]
 }
 
 export interface AtterbergLlTrialInput {
@@ -95,9 +111,28 @@ export interface AtterbergLlTrialInput {
 }
 
 export interface AtterbergRawInput {
+  method?: AtterbergMethod
   nonPlastic: boolean
   llTrials: AtterbergLlTrialInput[]
   plTrials: MoistureTrialInput[]
+  conePoints?: AtterbergConePointInput[]
+  pctPassing425Um?: number | null
+  mouldNo?: string
+  initialLengthMm?: number | null
+  finalLengthMm?: number | null
+}
+
+export type CbrMode = 'THREE_POINT' | 'SINGLE'
+
+export interface CbrEffortSpecimenInput {
+  label: string
+  mouldNo: string
+  mouldPlusWetSoilG: number
+  mouldMassG: number
+  mouldVolumeCm3: number
+  initialSwellDialMm: number
+  finalSwellDialMm: number
+  gaugeReadings: number[]
 }
 
 export interface CbrReadingInput {
@@ -106,14 +141,27 @@ export interface CbrReadingInput {
 }
 
 export interface CbrRawInput {
+  mode?: CbrMode
   specimenId: string
   loadUnit: 'kN' | 'N'
   soaked: boolean
   soakingHours: number | null
+  soakingDays?: number | null
   swellPct: number | null
   applyConcavityCorrection: boolean
   zeroOffsetMm: number
   readings: CbrReadingInput[]
+  provingRingLabel?: string
+  provingRingFactor?: number
+  standardLoad25Kn?: number | null
+  standardLoad50Kn?: number | null
+  mddKgM3?: number | null
+  omcPct?: number | null
+  soilBatchMassG?: number | null
+  airDryMoistureTrials?: MoistureTrialInput[]
+  beforeSoakingMoistureTrials?: MoistureTrialInput[]
+  penetrationsMm?: number[]
+  specimens?: CbrEffortSpecimenInput[]
 }
 
 export interface CubeSpecimenInput {
@@ -208,6 +256,7 @@ export interface MoistureResult {
 export interface SieveRowResult {
   sieveSizeMm: number
   massRetainedG: number
+  cumMassRetainedG: number
   pctRetained: number
   cumPctRetained: number
   pctPassing: number
@@ -215,10 +264,21 @@ export interface SieveRowResult {
 
 export interface SieveResult {
   totalDryMassG: number
+  dryMassAfterWashingG: number | null
+  washLossG: number
   panMassG: number
   sumMassG: number
   massLossG: number
   massLossPct: number
+  gradingErrorPass: boolean
+  panCumMassRetainedG: number
+  panCumPctRetained: number
+  panPctPassing: number
+  gravelPct: number | null
+  sandPct: number | null
+  finesPct: number | null
+  gradingModulus: number | null
+  finenessModulus: number | null
   rows: SieveRowResult[]
   d10Mm: number | null
   d30Mm: number | null
@@ -234,14 +294,41 @@ export interface AtterbergLlPoint {
   moisturePct: number
 }
 
+export interface AtterbergConePointResult {
+  pointIndex: number
+  readings: {
+    containerId: string
+    initialDialMm: number
+    finalDialMm: number
+    penetrationMm: number
+    waterMassG: number
+    drySoilMassG: number
+    moisturePct: number
+  }[]
+  avgPenetrationMm: number
+  avgMoisturePct: number
+  fittedPenetrationMm: number | null
+}
+
 export interface AtterbergResult {
+  method: AtterbergMethod
   nonPlastic: boolean
   llPoints: AtterbergLlPoint[]
+  conePoints: AtterbergConePointResult[]
   plPoints: MoistureTrialResult[]
   liquidLimitPct: number | null
   plasticLimitPct: number | null
   plasticityIndexPct: number | null
   rSquared: number | null
+  coneSlope: number | null
+  coneIntercept: number | null
+  pctPassing425Um: number | null
+  mouldNo: string
+  initialLengthMm: number | null
+  finalLengthMm: number | null
+  linearShrinkagePct: number | null
+  plasticModulus: number | null
+  shrinkageProduct: number | null
   uscsPlasticityClass: string | null
   classificationNote: string
   flowCurve: { blows: number; moisturePct: number; fittedPct: number }[]
@@ -253,10 +340,15 @@ export interface CbrCurvePoint {
   loadKn: number
 }
 
-export interface CbrResult {
-  specimenId: string
-  standardRef25Kn: number
-  standardRef50Kn: number
+export interface CbrEffortSpecimenResult {
+  label: string
+  mouldNo: string
+  wetSoilMassG: number
+  bulkDensityKgM3: number | null
+  dryDensityKgM3: number | null
+  relativeCompactionPct: number | null
+  swellDiffMm: number
+  swellPct: number
   loadAt25Kn: number | null
   loadAt50Kn: number | null
   cbr25Pct: number | null
@@ -264,6 +356,25 @@ export interface CbrResult {
   reportedCbrPct: number | null
   governingPenetrationMm: 2.5 | 5.0 | null
   curve: CbrCurvePoint[]
+}
+
+export interface CbrResult {
+  mode?: CbrMode
+  specimenId: string
+  standardRef25Kn: number
+  standardRef50Kn: number
+  provingRingFactor?: number
+  airDryMoisturePct?: number | null
+  beforeSoakingMoisturePct?: number | null
+  waterToBeAddedMl?: number | null
+  loadAt25Kn: number | null
+  loadAt50Kn: number | null
+  cbr25Pct: number | null
+  cbr50Pct: number | null
+  reportedCbrPct: number | null
+  governingPenetrationMm: 2.5 | 5.0 | null
+  curve: CbrCurvePoint[]
+  specimens?: CbrEffortSpecimenResult[]
 }
 
 export interface CubeSpecimenResult {

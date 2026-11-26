@@ -27,7 +27,7 @@ export function FieldTestCreateModal({
     [fixedProjectId]
   )
   const { data: standards, error: stdErr } = useAsync(
-    () => call<StandardEditionRecord[]>('field:standards'),
+    () => call<StandardEditionRecord[]>('field:standards', {}),
     []
   )
 

@@ -22,6 +22,7 @@ export const moistureInputSchema = z.object({
 
 export const sieveInputSchema = z.object({
   totalDryMassG: pos,
+  dryMassAfterWashingG: pos.nullable().optional().default(null),
   panMassG: nonNeg,
   washingUsed: z.boolean().default(false),
   sieves: z
@@ -35,7 +36,17 @@ export const sieveInputSchema = z.object({
     .max(40)
 })
 
+export const atterbergConeReadingSchema = z.object({
+  initialDialMm: nonNeg.max(60),
+  finalDialMm: nonNeg.max(60),
+  containerId: z.string().trim().max(40).default(''),
+  containerMassG: nonNeg,
+  wetSoilPlusContainerG: nonNeg,
+  drySoilPlusContainerG: nonNeg
+})
+
 export const atterbergInputSchema = z.object({
+  method: z.enum(['CONE_PENETROMETER', 'CASAGRANDE']).optional(),
   nonPlastic: z.boolean().default(false),
   llTrials: z
     .array(
@@ -43,15 +54,41 @@ export const atterbergInputSchema = z.object({
         blows: z.number().int().min(1, 'Blow count must be at least 1').max(200)
       })
     )
-    .max(15),
-  plTrials: z.array(moistureTrialSchema).max(15)
+    .max(15)
+    .default([]),
+  plTrials: z.array(moistureTrialSchema).max(15),
+  conePoints: z
+    .array(
+      z.object({
+        readings: z.array(atterbergConeReadingSchema).min(1).max(6)
+      })
+    )
+    .max(10)
+    .optional(),
+  pctPassing425Um: nonNeg.max(100).nullable().optional().default(null),
+  mouldNo: z.string().trim().max(40).default(''),
+  initialLengthMm: pos.max(1000).nullable().optional().default(null),
+  finalLengthMm: nonNeg.max(1000).nullable().optional().default(null)
+})
+
+export const cbrEffortSpecimenSchema = z.object({
+  label: z.string().trim().min(1).max(60),
+  mouldNo: z.string().trim().max(40).default(''),
+  mouldPlusWetSoilG: nonNeg.max(50_000),
+  mouldMassG: nonNeg.max(50_000),
+  mouldVolumeCm3: pos.max(20_000),
+  initialSwellDialMm: nonNeg.max(100),
+  finalSwellDialMm: nonNeg.max(100),
+  gaugeReadings: z.array(nonNeg).max(100)
 })
 
 export const cbrInputSchema = z.object({
+  mode: z.enum(['THREE_POINT', 'SINGLE']).optional(),
   specimenId: z.string().trim().max(50).default('CBR-1'),
   loadUnit: z.enum(['kN', 'N']).default('kN'),
   soaked: z.boolean().default(true),
   soakingHours: nonNeg.nullable().optional().default(null),
+  soakingDays: nonNeg.max(365).nullable().optional().default(null),
   swellPct: nonNeg.nullable().optional().default(null),
   applyConcavityCorrection: z.boolean().default(false),
   zeroOffsetMm: nonNeg.max(10).default(0),
@@ -62,8 +99,19 @@ export const cbrInputSchema = z.object({
         load: nonNeg
       })
     )
-    .min(2, 'At least two load-penetration readings are required')
     .max(100)
+    .default([]),
+  provingRingLabel: z.string().trim().max(40).default('30 KN'),
+  provingRingFactor: pos.max(100).optional(),
+  standardLoad25Kn: pos.max(100).nullable().optional().default(null),
+  standardLoad50Kn: pos.max(100).nullable().optional().default(null),
+  mddKgM3: pos.max(5000).nullable().optional().default(null),
+  omcPct: nonNeg.max(200).nullable().optional().default(null),
+  soilBatchMassG: nonNeg.max(100_000).nullable().optional().default(null),
+  airDryMoistureTrials: z.array(moistureTrialSchema).max(10).optional(),
+  beforeSoakingMoistureTrials: z.array(moistureTrialSchema).max(10).optional(),
+  penetrationsMm: z.array(nonNeg.max(50)).max(100).optional(),
+  specimens: z.array(cbrEffortSpecimenSchema).max(6).optional()
 })
 
 export const cubeCrushingInputSchema = z.object({
@@ -145,7 +193,7 @@ export const ucsInputSchema = z.object({
 
 export const labStandardsQuerySchema = z.object({
   testTypeCode: z.enum(LAB_TEST_TYPES).optional()
-})
+}).default({})
 
 export const labListSchema = z.object({
   projectId: id.optional(),
@@ -153,7 +201,7 @@ export const labListSchema = z.object({
   testTypeCode: z.enum(LAB_TEST_TYPES).optional(),
   status: z.enum(TEST_WORKFLOW_STATUSES).optional(),
   search: z.string().trim().max(100).optional()
-})
+}).default({})
 
 export const labIdSchema = z.object({ id })
 

@@ -228,17 +228,42 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     }
     case 'SIEVE_ANALYSIS': {
       const r = res as unknown as SieveResult
+      const gradingPass = r.gradingErrorPass ?? r.massLossPct < 1
       drawKeyValueGrid(doc, [
-        ['Total dry mass', `${r.totalDryMassG.toFixed(1)} g`],
-        ['Pan mass / Discrepancy', `${r.panMassG.toFixed(1)} g (${r.massLossPct.toFixed(2)}%)`],
+        ['Initial wt. before washing', `${r.totalDryMassG.toFixed(2)} g`],
+        ['Dry wt. after washing', r.dryMassAfterWashingG != null ? `${r.dryMassAfterWashingG.toFixed(2)} g` : '—'],
+        ['Wash loss / Total sieved', `${(r.washLossG ?? 0).toFixed(2)} g / ${r.sumMassG.toFixed(2)} g`],
+        ['% Grading Error (<1%)', `${r.massLossPct.toFixed(2)}% (${gradingPass ? 'TRUE / PASS' : 'FALSE / CHECK'})`],
+        [
+          'Gravel / Sand / Clay & Silt',
+          `${r.gravelPct != null ? `${r.gravelPct.toFixed(1)}%` : '—'} / ${r.sandPct != null ? `${r.sandPct.toFixed(1)}%` : '—'} / ${r.finesPct != null ? `${r.finesPct.toFixed(1)}%` : '—'}`
+        ],
+        [
+          'Grading Modulus / Fineness Modulus',
+          `${r.gradingModulus != null ? r.gradingModulus.toFixed(3) : '—'} / ${r.finenessModulus != null ? r.finenessModulus.toFixed(2) : '—'}`
+        ],
         ['D10 / D30 / D60', `${r.d10Mm ?? '—'} / ${r.d30Mm ?? '—'} / ${r.d60Mm ?? '—'} mm`],
         ['Cu / Cc', `${r.cu ?? '—'} / ${r.cc ?? '—'}`]
       ])
-      drawTable(
-        doc,
-        ['Sieve (mm)', 'Retained (g)', '% Retained', 'Cum. % Retained', '% Passing'],
-        r.rows.map((x) => [String(x.sieveSizeMm), x.massRetainedG.toFixed(2), `${x.pctRetained.toFixed(2)}%`, `${x.cumPctRetained.toFixed(2)}%`, `${x.pctPassing.toFixed(2)}%`])
-      )
+      const tableRows: string[][] = r.rows.map((x) => [
+        x.sieveSizeMm.toFixed(x.sieveSizeMm < 1 ? 3 : 2),
+        x.massRetainedG.toFixed(1),
+        (x.cumMassRetainedG ?? 0).toFixed(1),
+        `${x.cumPctRetained.toFixed(1)}%`,
+        `${x.pctPassing.toFixed(1)}%`
+      ])
+      tableRows.push([
+        'Pan',
+        r.panMassG.toFixed(1),
+        (r.panCumMassRetainedG ?? r.sumMassG).toFixed(1),
+        `${(r.panCumPctRetained ?? 0).toFixed(1)}%`,
+        `${(r.panPctPassing ?? 0).toFixed(1)}%`
+      ])
+      if ((r.washLossG ?? 0) > 0) {
+        tableRows.push(['Wash Loss', r.washLossG.toFixed(1), '—', '—', '—'])
+      }
+      tableRows.push(['Total', r.sumMassG.toFixed(1), '—', '—', gradingPass ? '<1% TRUE' : '>1% CHECK'])
+      drawTable(doc, ['Sieve (mm)', 'Partial Retained (g)', 'Cum. Retained (g)', 'Cum. Retained (%)', 'Passing (%)'], tableRows)
       if (r.curve.length >= 2) {
         ensureSpace(doc, 185)
         drawLineChart(doc, {
@@ -260,12 +285,57 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     case 'ATTERBERG_LIMITS': {
       const r = res as unknown as AtterbergResult
       drawKeyValueGrid(doc, [
+        ['Test Method', r.method === 'CONE_PENETROMETER' ? 'Cone Penetrometer (BS EN ISO 17892-12)' : 'Casagrande Percussion'],
         ['Liquid Limit (LL)', r.liquidLimitPct != null ? `${r.liquidLimitPct.toFixed(1)} %` : 'NP'],
         ['Plastic Limit (PL)', r.plasticLimitPct != null ? `${r.plasticLimitPct.toFixed(1)} %` : 'NP'],
         ['Plasticity Index (PI)', r.plasticityIndexPct != null ? `${r.plasticityIndexPct.toFixed(1)} %` : 'NP'],
+        ['Linear Shrinkage (LS)', r.linearShrinkagePct != null ? `${r.linearShrinkagePct.toFixed(1)} %` : '—'],
+        [
+          'Plastic Modulus / Shrinkage Product',
+          `${r.plasticModulus ?? '—'} / ${r.shrinkageProduct ?? '—'}`
+        ],
         ['Plasticity Chart / R²', `${r.uscsPlasticityClass ?? '—'} (R² = ${r.rSquared ?? '—'})`]
       ])
-      if (r.flowCurve.length >= 2) {
+      if (r.method === 'CONE_PENETROMETER' && r.conePoints && r.conePoints.length >= 2) {
+        drawTable(
+          doc,
+          ['Point', 'Containers', 'Avg Penetration (mm)', 'Avg Moisture (%)', 'Fitted Penetration (mm)'],
+          r.conePoints.map((pt) => [
+            String(pt.pointIndex),
+            pt.readings.map((x) => x.containerId).join(', '),
+            pt.avgPenetrationMm.toFixed(2),
+            pt.avgMoisturePct.toFixed(2),
+            pt.fittedPenetrationMm != null ? pt.fittedPenetrationMm.toFixed(2) : '—'
+          ])
+        )
+        ensureSpace(doc, 180)
+        drawLineChart(doc, {
+          x: 42,
+          y: doc.y,
+          width: doc.page.width - 84,
+          height: 165,
+          title: 'Cone Penetration vs Moisture Content',
+          xLabel: 'Moisture Content (%)',
+          yLabel: 'Penetration (mm)',
+          xScale: 'linear',
+          series: [
+            {
+              name: 'Regression',
+              color: '#245cb8',
+              points: r.conePoints
+                .filter((c) => c.fittedPenetrationMm != null)
+                .map((c) => ({ x: c.avgMoisturePct, y: c.fittedPenetrationMm! }))
+            },
+            {
+              name: 'Measured',
+              color: '#0f172a',
+              drawLine: false,
+              points: r.conePoints.map((c) => ({ x: c.avgMoisturePct, y: c.avgPenetrationMm }))
+            }
+          ]
+        })
+        doc.y += 174
+      } else if (r.flowCurve.length >= 2) {
         ensureSpace(doc, 180)
         drawLineChart(doc, {
           x: 42,
@@ -289,27 +359,70 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     case 'CBR': {
       const r = res as unknown as CbrResult
       const cbrIn = raw as CbrRawInput | undefined
-      drawKeyValueGrid(doc, [
-        ['Specimen ID', r.specimenId],
-        ['Condition', cbrIn?.soaked ? `Soaked (${cbrIn.soakingHours ?? '—'} h, swell ${cbrIn.swellPct ?? '—'}%)` : 'Unsoaked'],
-        ['CBR @ 2.5 mm', r.cbr25Pct != null ? `${r.cbr25Pct.toFixed(1)} %` : '—'],
-        ['CBR @ 5.0 mm', r.cbr50Pct != null ? `${r.cbr50Pct.toFixed(1)} %` : '—'],
-        ['Reported CBR', r.reportedCbrPct != null ? `${r.reportedCbrPct.toFixed(1)} % (at ${r.governingPenetrationMm} mm)` : '—']
-      ])
-      if (r.curve.length >= 2) {
-        ensureSpace(doc, 180)
-        drawLineChart(doc, {
-          x: 42,
-          y: doc.y,
-          width: doc.page.width - 84,
-          height: 165,
-          title: 'CBR Load-Penetration Curve',
-          xLabel: 'Corrected Penetration (mm)',
-          yLabel: 'Load (kN)',
-          referenceLinesX: [{ x: 2.5, label: '2.5' }, { x: 5.0, label: '5.0' }],
-          series: [{ name: 'Load', color: '#245cb8', points: r.curve.map((c) => ({ x: c.correctedPenetrationMm, y: c.loadKn })) }]
-        })
-        doc.y += 174
+      if (r.mode === 'THREE_POINT' && r.specimens && r.specimens.length > 0) {
+        drawKeyValueGrid(doc, [
+          ['Air-Dry / Before-Soaking MC', `${r.airDryMoisturePct ?? '—'}% / ${r.beforeSoakingMoisturePct ?? '—'}%`],
+          ['Standard Ref. Loads', `${r.standardRef25Kn} kN @ 2.5 mm · ${r.standardRef50Kn} kN @ 5.0 mm`],
+          ['Proving Ring Factor', r.provingRingFactor != null ? String(r.provingRingFactor) : '—'],
+          ['Water to Add', r.waterToBeAddedMl != null ? `${r.waterToBeAddedMl} ml` : '—']
+        ])
+        drawTable(
+          doc,
+          ['Effort', 'Mould', 'Dry Density (kg/m³)', 'Rel. Comp (%)', 'Swell (%)', 'CBR 2.5mm (%)', 'CBR 5.0mm (%)', 'Reported CBR (%)'],
+          r.specimens.map((sp) => [
+            sp.label,
+            sp.mouldNo || '—',
+            sp.dryDensityKgM3 != null ? String(sp.dryDensityKgM3) : '—',
+            sp.relativeCompactionPct != null ? `${sp.relativeCompactionPct}%` : '—',
+            `${sp.swellPct.toFixed(2)}%`,
+            sp.cbr25Pct != null ? sp.cbr25Pct.toFixed(1) : '—',
+            sp.cbr50Pct != null ? sp.cbr50Pct.toFixed(1) : '—',
+            sp.reportedCbrPct != null ? sp.reportedCbrPct.toFixed(1) : '—'
+          ])
+        )
+        const colors = ['#dc2626', '#245cb8', '#0f172a']
+        if (r.specimens.some((sp) => sp.curve.length >= 2)) {
+          ensureSpace(doc, 180)
+          drawLineChart(doc, {
+            x: 42,
+            y: doc.y,
+            width: doc.page.width - 84,
+            height: 165,
+            title: '3-Point CBR Force vs Penetration',
+            xLabel: 'Penetration (mm)',
+            yLabel: 'Load (kN)',
+            referenceLinesX: [{ x: 2.5, label: '2.5' }, { x: 5.0, label: '5.0' }],
+            series: r.specimens.map((sp, idx) => ({
+              name: sp.label,
+              color: colors[idx % colors.length],
+              points: sp.curve.map((c) => ({ x: c.correctedPenetrationMm, y: c.loadKn }))
+            }))
+          })
+          doc.y += 174
+        }
+      } else {
+        drawKeyValueGrid(doc, [
+          ['Specimen ID', r.specimenId],
+          ['Condition', cbrIn?.soaked ? `Soaked (${cbrIn.soakingHours ?? '—'} h, swell ${cbrIn.swellPct ?? '—'}%)` : 'Unsoaked'],
+          ['CBR @ 2.5 mm', r.cbr25Pct != null ? `${r.cbr25Pct.toFixed(1)} %` : '—'],
+          ['CBR @ 5.0 mm', r.cbr50Pct != null ? `${r.cbr50Pct.toFixed(1)} %` : '—'],
+          ['Reported CBR', r.reportedCbrPct != null ? `${r.reportedCbrPct.toFixed(1)} % (at ${r.governingPenetrationMm} mm)` : '—']
+        ])
+        if (r.curve.length >= 2) {
+          ensureSpace(doc, 180)
+          drawLineChart(doc, {
+            x: 42,
+            y: doc.y,
+            width: doc.page.width - 84,
+            height: 165,
+            title: 'CBR Load-Penetration Curve',
+            xLabel: 'Corrected Penetration (mm)',
+            yLabel: 'Load (kN)',
+            referenceLinesX: [{ x: 2.5, label: '2.5' }, { x: 5.0, label: '5.0' }],
+            series: [{ name: 'Load', color: '#245cb8', points: r.curve.map((c) => ({ x: c.correctedPenetrationMm, y: c.loadKn })) }]
+          })
+          doc.y += 174
+        }
       }
       break
     }

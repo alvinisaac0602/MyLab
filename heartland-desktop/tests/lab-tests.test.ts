@@ -49,6 +49,7 @@ describe('standards registry and seeding', () => {
     expect(all.length).toBeGreaterThanOrEqual(17)
     expect(listStandards(t.ctx.db, { testTypeCode: 'CBR' }).map((s) => s.standardCode).sort()).toEqual([
       'ASTM D1883',
+      'BS 1377-2',
       'BS 1377-4'
     ])
     const impl = t.ctx.db.prepare("SELECT code FROM test_types WHERE category = 'LABORATORY' AND is_implemented = 1").all() as {

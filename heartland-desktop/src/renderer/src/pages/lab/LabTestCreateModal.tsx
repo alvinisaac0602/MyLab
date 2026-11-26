@@ -26,7 +26,7 @@ export function LabTestCreateModal({
     [fixedProjectId]
   )
   const { data: standards, error: stdErr } = useAsync(
-    () => call<StandardEditionRecord[]>('lab:standards'),
+    () => call<StandardEditionRecord[]>('lab:standards', {}),
     []
   )
 

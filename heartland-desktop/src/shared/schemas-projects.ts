@@ -59,7 +59,7 @@ export const projectListSchema = z.object({
   dateFrom: dateStr.optional(),
   dateTo: dateStr.optional(),
   includeArchived: z.boolean().default(false)
-})
+}).default({ includeArchived: false })
 export const projectIdSchema = z.object({ id })
 export const projectActivitySchema = z.object({ projectId: id, limit: z.number().int().min(1).max(500).default(100), offset: z.number().int().min(0).default(0) })
 
@@ -112,7 +112,7 @@ export const sampleListSchema = z.object({
   projectId: id.optional(),
   search: z.string().trim().max(100).optional(),
   status: z.enum(SAMPLE_STATUSES).optional()
-})
+}).default({})
 
 export const idsInProjectSchema = z.object({ id, projectId: id })
 export const attachmentListSchema = z.object({ projectId: id })

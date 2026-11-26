@@ -21,7 +21,7 @@ export const verifyStandardEditionSchema = z.object({
 
 export const specLimitListSchema = z.object({
   projectId: id.nullable().optional()
-})
+}).default({})
 
 export const specLimitCreateSchema = z
   .object({
