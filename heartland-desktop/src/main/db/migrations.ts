@@ -1,5 +1,6 @@
 import type { Db } from './database'
 import { PERMISSIONS, ROLES, ROLE_DEFAULTS, ROLE_LABELS } from '@shared/permissions'
+import { LAB_TEST_LABELS, LAB_TEST_TYPES, IMPLEMENTED_LAB_TESTS } from '@shared/lab'
 
 export interface Migration {
   version: number
@@ -260,6 +261,94 @@ CREATE TABLE attachments (
 CREATE INDEX idx_attachments_project ON attachments(project_id);
 CREATE INDEX idx_attachments_entity ON attachments(entity_type, entity_id);
 `
+  },
+  {
+    version: 3,
+    name: 'laboratory testing: standards, standard_editions, test_types, laboratory_tests, test_measurements, test_results',
+    sql: `
+CREATE TABLE standards (
+  id          INTEGER PRIMARY KEY,
+  code        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  body        TEXT NOT NULL CHECK (body IN ('BS','ASTM','AASHTO','EN','PROJECT')),
+  title       TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE test_types (
+  id             INTEGER PRIMARY KEY,
+  code           TEXT NOT NULL UNIQUE,
+  name           TEXT NOT NULL,
+  category       TEXT NOT NULL CHECK (category IN ('LABORATORY','FIELD')),
+  is_implemented INTEGER NOT NULL DEFAULT 0 CHECK (is_implemented IN (0,1))
+);
+
+CREATE TABLE standard_editions (
+  id                  INTEGER PRIMARY KEY,
+  standard_id         INTEGER NOT NULL REFERENCES standards(id),
+  test_type_code      TEXT NOT NULL REFERENCES test_types(code),
+  edition_year        TEXT NOT NULL,
+  test_method         TEXT NOT NULL,
+  units_system        TEXT NOT NULL DEFAULT 'SI',
+  verification_status TEXT NOT NULL DEFAULT 'AWAITING_VERIFICATION'
+                      CHECK (verification_status IN ('VERIFIED','AWAITING_VERIFICATION')),
+  reference_notes     TEXT NOT NULL DEFAULT '',
+  is_active           INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  UNIQUE (standard_id, test_type_code, edition_year, test_method)
+);
+CREATE INDEX idx_std_editions_type ON standard_editions(test_type_code);
+
+CREATE TABLE laboratory_tests (
+  id                  INTEGER PRIMARY KEY,
+  project_id          INTEGER NOT NULL REFERENCES projects(id),
+  sample_id           INTEGER NOT NULL,
+  test_type_code      TEXT NOT NULL REFERENCES test_types(code),
+  standard_edition_id INTEGER NOT NULL REFERENCES standard_editions(id),
+  test_reference      TEXT NOT NULL COLLATE NOCASE,
+  test_date           TEXT,
+  technician_id       INTEGER REFERENCES users(id),
+  status              TEXT NOT NULL DEFAULT 'DRAFT'
+                      CHECK (status IN ('DRAFT','SUBMITTED','UNDER_REVIEW','CORRECTION_REQUESTED','APPROVED','RELEASED')),
+  notes               TEXT NOT NULL DEFAULT '',
+  created_by          INTEGER REFERENCES users(id),
+  created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (project_id, test_reference),
+  FOREIGN KEY (sample_id, project_id) REFERENCES samples(id, project_id)
+);
+CREATE INDEX idx_lab_tests_project ON laboratory_tests(project_id);
+CREATE INDEX idx_lab_tests_sample ON laboratory_tests(sample_id);
+CREATE INDEX idx_lab_tests_status ON laboratory_tests(status);
+
+-- Append-only raw measurement revisions.
+CREATE TABLE test_measurements (
+  id          INTEGER PRIMARY KEY,
+  lab_test_id INTEGER NOT NULL REFERENCES laboratory_tests(id),
+  revision_no INTEGER NOT NULL CHECK (revision_no >= 1),
+  raw_json    TEXT NOT NULL,
+  entered_by  INTEGER REFERENCES users(id),
+  entered_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (lab_test_id, revision_no)
+);
+CREATE INDEX idx_test_meas_test ON test_measurements(lab_test_id);
+
+-- Immutable calculation runs; previous runs are preserved with is_current = 0.
+CREATE TABLE test_results (
+  id                  INTEGER PRIMARY KEY,
+  lab_test_id         INTEGER NOT NULL REFERENCES laboratory_tests(id),
+  measurement_id      INTEGER NOT NULL REFERENCES test_measurements(id),
+  run_no              INTEGER NOT NULL CHECK (run_no >= 1),
+  calculation_version TEXT NOT NULL,
+  standard_edition_id INTEGER NOT NULL REFERENCES standard_editions(id),
+  results_json        TEXT NOT NULL,
+  units_json          TEXT NOT NULL,
+  validation_json     TEXT NOT NULL,
+  is_current          INTEGER NOT NULL DEFAULT 1 CHECK (is_current IN (0,1)),
+  calculated_by       INTEGER REFERENCES users(id),
+  calculated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (lab_test_id, run_no)
+);
+CREATE INDEX idx_test_res_test ON test_results(lab_test_id);
+`
   }
 ]
 
@@ -290,6 +379,52 @@ export function seedReferenceData(db: Db): void {
       db.prepare(
         "INSERT INTO application_settings (key, value) VALUES ('seed.rolePermissions', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
       ).run(marker)
+    }
+
+    // Seed laboratory test types & verified reference standards (schema v3+)
+    const hasLab = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='test_types'").get()
+    if (hasLab) {
+      const implementedSet = new Set<string>(IMPLEMENTED_LAB_TESTS)
+      const insType = db.prepare('INSERT OR IGNORE INTO test_types (code, name, category, is_implemented) VALUES (?, ?, ?, ?)')
+      for (const code of LAB_TEST_TYPES) {
+        insType.run(code, LAB_TEST_LABELS[code], 'LABORATORY', implementedSet.has(code) ? 1 : 0)
+      }
+
+      const standards: [string, 'BS' | 'ASTM' | 'AASHTO' | 'EN' | 'PROJECT', string][] = [
+        ['BS 1377-2', 'BS', 'Methods of test for soils for civil engineering purposes — Classification tests'],
+        ['ASTM D2216', 'ASTM', 'Standard Test Methods for Laboratory Determination of Water (Moisture) Content of Soil and Rock by Mass'],
+        ['ASTM D6913', 'ASTM', 'Standard Test Methods for Particle-Size Distribution (Gradation) of Soils Using Sieve Analysis'],
+        ['ASTM D4318', 'ASTM', 'Standard Test Methods for Liquid Limit, Plastic Limit, and Plasticity Index of Soils'],
+        ['BS 1377-4', 'BS', 'Methods of test for soils for civil engineering purposes — Compaction-related tests'],
+        ['ASTM D1883', 'ASTM', 'Standard Test Method for California Bearing Ratio (CBR) of Laboratory-Compacted Soils'],
+        ['BS EN 12390-3', 'EN', 'Testing hardened concrete — Compressive strength of test specimens'],
+        ['BS 1881-116', 'BS', 'Testing concrete — Method for determination of compressive strength of concrete cubes']
+      ]
+      const insStd = db.prepare('INSERT OR IGNORE INTO standards (code, body, title) VALUES (?, ?, ?)')
+      for (const [code, body, title] of standards) insStd.run(code, body, title)
+
+      const stdId = db.prepare('SELECT id FROM standards WHERE code = ?')
+      const insEd = db.prepare(
+        `INSERT OR IGNORE INTO standard_editions
+         (standard_id, test_type_code, edition_year, test_method, units_system, verification_status, reference_notes)
+         VALUES (?, ?, ?, ?, 'SI', 'VERIFIED', ?)`
+      )
+      const editions: [string, string, string, string, string][] = [
+        ['BS 1377-2', 'MOISTURE_CONTENT', '1990', 'Oven-drying method (105–110 °C)', 'w = (m2 - m3) / (m3 - m1) * 100'],
+        ['ASTM D2216', 'MOISTURE_CONTENT', '2019', 'Oven-drying method (110 ± 5 °C)', 'w = (Mcws - Mcds) / (Mcds - Mc) * 100'],
+        ['BS 1377-2', 'SIEVE_ANALYSIS', '1990', 'Dry / wet sieving method', 'Percentage retained and passing by dry mass'],
+        ['ASTM D6913', 'SIEVE_ANALYSIS', '2017', 'Mechanical sieve analysis', 'Composite/single-set sieve gradation'],
+        ['BS 1377-2', 'ATTERBERG_LIMITS', '1990', 'Casagrande percussion & thread rolling', '4-point flow curve at N = 25 blows'],
+        ['ASTM D4318', 'ATTERBERG_LIMITS', '2017e1', 'Multipoint liquid limit & plastic limit', 'Flow curve log-linear regression at N = 25 blows'],
+        ['BS 1377-4', 'CBR', '1990', 'Standard plunger (13.2 kN / 20.0 kN)', 'Reference loads: 13.2 kN at 2.5 mm, 20.0 kN at 5.0 mm'],
+        ['ASTM D1883', 'CBR', '2021', 'Standard plunger (13.34 kN / 20.02 kN)', 'Reference loads: 13.34 kN (6.9 MPa) at 2.54 mm / 20.02 kN (10.3 MPa) at 5.08 mm'],
+        ['BS EN 12390-3', 'CUBE_CRUSHING', '2019', 'Compressive strength of hardened concrete cubes', 'fc = F / Ac (MPa)'],
+        ['BS 1881-116', 'CUBE_CRUSHING', '1983', 'Determination of compressive strength of concrete cubes', 'fc = F / Ac (MPa)']
+      ]
+      for (const [code, testType, year, method, notes] of editions) {
+        const sid = (stdId.get(code) as { id: number }).id
+        insEd.run(sid, testType, year, method, notes)
+      }
     }
     db.exec('COMMIT')
   } catch (e) {

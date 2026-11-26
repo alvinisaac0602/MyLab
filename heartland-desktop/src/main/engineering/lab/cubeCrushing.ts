@@ -1,0 +1,89 @@
+import type {
+  CalculationOutput,
+  CubeCrushingRawInput,
+  CubeCrushingResult,
+  CubeSpecimenResult,
+  ValidationIssue
+} from '@shared/lab'
+import { round } from './moisture'
+
+export function calculateCubeCrushing(
+  input: CubeCrushingRawInput,
+  engineVersion: string
+): CalculationOutput<CubeCrushingResult> {
+  const validation: ValidationIssue[] = []
+  const ageMs = Date.parse(input.testingDate) - Date.parse(input.castingDate)
+  const ageDays = Number.isFinite(ageMs) ? Math.round(ageMs / 86_400_000) : null
+
+  if (ageDays != null && ageDays < 0) {
+    validation.push({ severity: 'error', field: 'testingDate', message: 'Testing date cannot be before casting date' })
+  }
+
+  const rawStrengths: number[] = []
+  const specimens: CubeSpecimenResult[] = input.specimens.map((s) => {
+    const loadedAreaMm2 = round(s.lengthMm * s.widthMm, 1)
+    const strength = (s.failureLoadKn * 1000) / (s.lengthMm * s.widthMm)
+    rawStrengths.push(strength)
+
+    let densityKgM3: number | null = null
+    if (s.massG != null) {
+      const volM3 = (s.lengthMm / 1000) * (s.widthMm / 1000) * (s.heightMm / 1000)
+      densityKgM3 = volM3 > 0 ? Math.round((s.massG / 1000) / volM3) : null
+    }
+
+    return {
+      cubeId: s.cubeId,
+      loadedAreaMm2,
+      failureLoadKn: round(s.failureLoadKn, 2),
+      compressiveStrengthMpa: round(strength, 2),
+      densityKgM3,
+      failureMode: s.failureMode
+    }
+  })
+
+  const hasErrors = validation.some((v) => v.severity === 'error')
+  const avgRaw = rawStrengths.reduce((a, b) => a + b, 0) / rawStrengths.length
+  const averageStrengthMpa = !hasErrors ? round(avgRaw, 2) : null
+  const minStrengthMpa = !hasErrors ? round(Math.min(...rawStrengths), 2) : null
+  const maxStrengthMpa = !hasErrors ? round(Math.max(...rawStrengths), 2) : null
+  const spreadPct =
+    !hasErrors && specimens.length > 1 && avgRaw > 0
+      ? round(((Math.max(...rawStrengths) - Math.min(...rawStrengths)) / avgRaw) * 100, 1)
+      : null
+
+  if (spreadPct != null && spreadPct > 15) {
+    validation.push({
+      severity: 'warning',
+      field: 'specimens',
+      message: `Strength spread across specimens is ${spreadPct}% (> 15%); review individual specimen failures`
+    })
+  }
+
+  const meetsTarget =
+    !hasErrors && input.targetStrengthMpa != null && averageStrengthMpa != null
+      ? averageStrengthMpa >= input.targetStrengthMpa
+      : null
+
+  return {
+    engineVersion,
+    results: {
+      concreteGrade: input.concreteGrade,
+      ageDays,
+      specimens,
+      averageStrengthMpa,
+      minStrengthMpa,
+      maxStrengthMpa,
+      spreadPct,
+      meetsTarget
+    },
+    units: {
+      ageDays: 'days',
+      loadedAreaMm2: 'mm²',
+      failureLoadKn: 'kN',
+      compressiveStrengthMpa: 'MPa',
+      densityKgM3: 'kg/m³',
+      averageStrengthMpa: 'MPa'
+    },
+    validation
+  }
+}

@@ -24,6 +24,16 @@ import * as projects from './services/projects'
 import * as sitedata from './services/sitedata'
 import * as samples from './services/samples'
 import * as attachments from './services/attachments'
+import * as labTests from './services/labTests'
+import {
+  labStandardsQuerySchema,
+  labListSchema,
+  labIdSchema,
+  labCreateSchema,
+  labSaveMeasurementsSchema,
+  labCalculateSchema,
+  labSubmitSchema
+} from '@shared/schemas-lab'
 import { ATTACHMENT_EXTENSIONS } from '@shared/projects'
 import {
   clientSchema,
@@ -261,4 +271,16 @@ export function registerIpc(ctx: AppContext): void {
       if (err) throw new AppError('INTERNAL', `Could not open file: ${err}`)
     }
   })
+
+  /* ----------------------------- Phase 3: laboratory testing ----------------------------- */
+  define('lab:standards', { schema: labStandardsQuerySchema, run: ({ ctx }, i) => labTests.listStandards(ctx.db, i) })
+  define('lab:list', { schema: labListSchema, run: ({ ctx, user }, i) => labTests.listLabTests(ctx.db, user, i) })
+  define('lab:get', { schema: labIdSchema, run: ({ ctx, user }, i) => labTests.getLabTest(ctx.db, user, i.id) })
+  define('lab:create', { schema: labCreateSchema, run: ({ ctx, user }, i) => labTests.createLabTest(ctx.db, user, i) })
+  define('lab:saveMeasurements', {
+    schema: labSaveMeasurementsSchema,
+    run: ({ ctx, user }, i) => labTests.saveLabMeasurements(ctx.db, user, i)
+  })
+  define('lab:calculate', { schema: labCalculateSchema, run: ({ ctx, user }, i) => labTests.calculateLabTest(ctx.db, user, i) })
+  define('lab:submit', { schema: labSubmitSchema, run: ({ ctx, user }, i) => labTests.submitLabTest(ctx.db, user, i) })
 }

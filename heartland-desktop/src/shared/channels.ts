@@ -47,7 +47,14 @@ export const IPC_CHANNELS = [
   'attachments:list',
   'attachments:add',
   'attachments:remove',
-  'attachments:open'
+  'attachments:open',
+  'lab:standards',
+  'lab:list',
+  'lab:get',
+  'lab:create',
+  'lab:saveMeasurements',
+  'lab:calculate',
+  'lab:submit'
 ] as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]
