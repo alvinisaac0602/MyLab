@@ -6,6 +6,7 @@ import type {
   LabRawInput,
   LabResultRecord,
   LabTestDetail,
+  LabTestSubCategory,
   LabTestSummary,
   LabTestTypeCode,
   StandardEditionRecord,
@@ -14,9 +15,18 @@ import type {
 } from '@shared/lab'
 import type { SessionUser } from '@shared/types'
 import {
+  acvInputSchema,
+  aggregateSieveInputSchema,
+  aivInputSchema,
   atterbergInputSchema,
+  bulkDensityVoidsInputSchema,
   cbrInputSchema,
+  coarseAggSgInputSchema,
   cubeCrushingInputSchema,
+  elongationInputSchema,
+  fineAggSgInputSchema,
+  flakinessInputSchema,
+  laAbrasionInputSchema,
   labCalculateSchema,
   labCreateSchema,
   labListSchema,
@@ -24,8 +34,11 @@ import {
   labStandardsQuerySchema,
   labSubmitSchema,
   moistureInputSchema,
+  organicImpuritiesInputSchema,
   proctorInputSchema,
+  sandBulkingInputSchema,
   sieveInputSchema,
+  siltClayInputSchema,
   specificGravityInputSchema,
   ucsInputSchema
 } from '@shared/schemas-lab'
@@ -48,6 +61,8 @@ interface StdRow {
   units_system: string
   verification_status: StandardEditionRecord['verificationStatus']
   reference_notes: string
+  apparatus_notes?: string
+  specimen_prep_notes?: string
 }
 
 const toStd = (r: StdRow): StandardEditionRecord => ({
@@ -61,7 +76,9 @@ const toStd = (r: StdRow): StandardEditionRecord => ({
   testMethod: r.test_method,
   unitsSystem: r.units_system,
   verificationStatus: r.verification_status,
-  referenceNotes: r.reference_notes
+  referenceNotes: r.reference_notes,
+  apparatusNotes: r.apparatus_notes ?? '',
+  specimenPrepNotes: r.specimen_prep_notes ?? ''
 })
 
 export function listStandards(db: Db, input: z.input<typeof labStandardsQuerySchema> = {}): StandardEditionRecord[] {
@@ -86,6 +103,7 @@ interface SummaryRow {
   sample_id: number
   sample_reference: string
   test_type_code: LabTestTypeCode
+  sub_category?: LabTestSubCategory
   test_type_name: string
   standard_edition_id: number
   standard_code: string
@@ -109,6 +127,7 @@ SELECT lt.*,
   p.status AS project_status,
   s.reference AS sample_reference,
   tt.name AS test_type_name,
+  tt.sub_category AS sub_category,
   st.code AS standard_code,
   se.edition_year,
   se.test_method,
@@ -130,6 +149,7 @@ const toSummary = (r: SummaryRow): LabTestSummary => ({
   sampleId: r.sample_id,
   sampleReference: r.sample_reference,
   testTypeCode: r.test_type_code,
+  subCategory: r.sub_category,
   testTypeName: r.test_type_name,
   standardEditionId: r.standard_edition_id,
   standardCode: r.standard_code,
@@ -158,6 +178,10 @@ export function listLabTests(db: Db, user: SessionUser, input: z.input<typeof la
   if (f.sampleId) {
     where.push('lt.sample_id = ?')
     params.push(f.sampleId)
+  }
+  if (f.subCategory) {
+    where.push('tt.sub_category = ?')
+    params.push(f.subCategory)
   }
   if (f.testTypeCode) {
     where.push('lt.test_type_code = ?')
@@ -271,6 +295,8 @@ function nextTestReference(db: Db, projectId: number): string {
 function validateRawInput(type: ImplementedLabTestCode, rawInput: unknown): LabRawInput {
   switch (type) {
     case 'MOISTURE_CONTENT':
+    case 'FA_MOISTURE_CONTENT':
+    case 'CA_MOISTURE_CONTENT':
       return moistureInputSchema.parse(rawInput)
     case 'SIEVE_ANALYSIS':
       return sieveInputSchema.parse(rawInput)
@@ -286,6 +312,31 @@ function validateRawInput(type: ImplementedLabTestCode, rawInput: unknown): LabR
       return specificGravityInputSchema.parse(rawInput)
     case 'UCS':
       return ucsInputSchema.parse(rawInput)
+    case 'FA_SIEVE_ANALYSIS':
+    case 'CA_SIEVE_ANALYSIS':
+      return aggregateSieveInputSchema.parse(rawInput)
+    case 'FA_SPECIFIC_GRAVITY':
+      return fineAggSgInputSchema.parse(rawInput)
+    case 'CA_SPECIFIC_GRAVITY':
+      return coarseAggSgInputSchema.parse(rawInput)
+    case 'FA_SILT_CLAY':
+      return siltClayInputSchema.parse(rawInput)
+    case 'FA_BULKING':
+      return sandBulkingInputSchema.parse(rawInput)
+    case 'FA_ORGANIC_IMPURITIES':
+      return organicImpuritiesInputSchema.parse(rawInput)
+    case 'CA_ACV':
+      return acvInputSchema.parse(rawInput)
+    case 'CA_AIV':
+      return aivInputSchema.parse(rawInput)
+    case 'CA_FLAKINESS':
+      return flakinessInputSchema.parse(rawInput)
+    case 'CA_ELONGATION':
+      return elongationInputSchema.parse(rawInput)
+    case 'CA_LA_ABRASION':
+      return laAbrasionInputSchema.parse(rawInput)
+    case 'CA_BULK_DENSITY_VOIDS':
+      return bulkDensityVoidsInputSchema.parse(rawInput)
   }
 }
 

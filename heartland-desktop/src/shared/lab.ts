@@ -1,3 +1,7 @@
+export * from './aggregates'
+
+export type LabTestSubCategory = 'SOIL_CONCRETE' | 'FINE_AGGREGATE' | 'COARSE_AGGREGATE'
+
 export const LAB_TEST_TYPES = [
   'SIEVE_ANALYSIS',
   'ATTERBERG_LIMITS',
@@ -6,21 +10,27 @@ export const LAB_TEST_TYPES = [
   'MOISTURE_CONTENT',
   'PROCTOR',
   'SPECIFIC_GRAVITY',
-  'UCS'
+  'UCS',
+  'FA_SIEVE_ANALYSIS',
+  'FA_SPECIFIC_GRAVITY',
+  'FA_MOISTURE_CONTENT',
+  'FA_SILT_CLAY',
+  'FA_BULKING',
+  'FA_ORGANIC_IMPURITIES',
+  'CA_SIEVE_ANALYSIS',
+  'CA_SPECIFIC_GRAVITY',
+  'CA_ACV',
+  'CA_AIV',
+  'CA_FLAKINESS',
+  'CA_ELONGATION',
+  'CA_LA_ABRASION',
+  'CA_MOISTURE_CONTENT',
+  'CA_BULK_DENSITY_VOIDS'
 ] as const
 
 export type LabTestTypeCode = (typeof LAB_TEST_TYPES)[number]
 
-export const IMPLEMENTED_LAB_TESTS = [
-  'SIEVE_ANALYSIS',
-  'ATTERBERG_LIMITS',
-  'CBR',
-  'CUBE_CRUSHING',
-  'MOISTURE_CONTENT',
-  'PROCTOR',
-  'SPECIFIC_GRAVITY',
-  'UCS'
-] as const
+export const IMPLEMENTED_LAB_TESTS = LAB_TEST_TYPES
 
 export type ImplementedLabTestCode = (typeof IMPLEMENTED_LAB_TESTS)[number]
 
@@ -32,7 +42,54 @@ export const LAB_TEST_LABELS: Record<LabTestTypeCode, string> = {
   MOISTURE_CONTENT: 'Moisture Content',
   PROCTOR: 'Proctor Compaction',
   SPECIFIC_GRAVITY: 'Specific Gravity',
-  UCS: 'Unconfined Compressive Strength'
+  UCS: 'Unconfined Compressive Strength',
+  FA_SIEVE_ANALYSIS: 'Fine Aggregate — Sieve Analysis (PSD)',
+  FA_SPECIFIC_GRAVITY: 'Fine Aggregate — Specific Gravity & Water Absorption',
+  FA_MOISTURE_CONTENT: 'Fine Aggregate — Moisture Content',
+  FA_SILT_CLAY: 'Fine Aggregate — Silt & Clay (< 75 µm)',
+  FA_BULKING: 'Fine Aggregate — Bulking of Sand',
+  FA_ORGANIC_IMPURITIES: 'Fine Aggregate — Organic Impurities',
+  CA_SIEVE_ANALYSIS: 'Coarse Aggregate — Sieve Analysis (PSD)',
+  CA_SPECIFIC_GRAVITY: 'Coarse Aggregate — Specific Gravity & Water Absorption',
+  CA_ACV: 'Coarse Aggregate — Aggregate Crushing Value (ACV)',
+  CA_AIV: 'Coarse Aggregate — Aggregate Impact Value (AIV)',
+  CA_FLAKINESS: 'Coarse Aggregate — Flakiness Index',
+  CA_ELONGATION: 'Coarse Aggregate — Elongation Index',
+  CA_LA_ABRASION: 'Coarse Aggregate — Los Angeles Abrasion',
+  CA_MOISTURE_CONTENT: 'Coarse Aggregate — Moisture Content',
+  CA_BULK_DENSITY_VOIDS: 'Coarse Aggregate — Bulk Density & Voids'
+}
+
+export const LAB_TEST_SUBCATEGORIES: Record<LabTestTypeCode, LabTestSubCategory> = {
+  SIEVE_ANALYSIS: 'SOIL_CONCRETE',
+  ATTERBERG_LIMITS: 'SOIL_CONCRETE',
+  CBR: 'SOIL_CONCRETE',
+  CUBE_CRUSHING: 'SOIL_CONCRETE',
+  MOISTURE_CONTENT: 'SOIL_CONCRETE',
+  PROCTOR: 'SOIL_CONCRETE',
+  SPECIFIC_GRAVITY: 'SOIL_CONCRETE',
+  UCS: 'SOIL_CONCRETE',
+  FA_SIEVE_ANALYSIS: 'FINE_AGGREGATE',
+  FA_SPECIFIC_GRAVITY: 'FINE_AGGREGATE',
+  FA_MOISTURE_CONTENT: 'FINE_AGGREGATE',
+  FA_SILT_CLAY: 'FINE_AGGREGATE',
+  FA_BULKING: 'FINE_AGGREGATE',
+  FA_ORGANIC_IMPURITIES: 'FINE_AGGREGATE',
+  CA_SIEVE_ANALYSIS: 'COARSE_AGGREGATE',
+  CA_SPECIFIC_GRAVITY: 'COARSE_AGGREGATE',
+  CA_ACV: 'COARSE_AGGREGATE',
+  CA_AIV: 'COARSE_AGGREGATE',
+  CA_FLAKINESS: 'COARSE_AGGREGATE',
+  CA_ELONGATION: 'COARSE_AGGREGATE',
+  CA_LA_ABRASION: 'COARSE_AGGREGATE',
+  CA_MOISTURE_CONTENT: 'COARSE_AGGREGATE',
+  CA_BULK_DENSITY_VOIDS: 'COARSE_AGGREGATE'
+}
+
+export const LAB_SUBCATEGORY_LABELS: Record<LabTestSubCategory, string> = {
+  SOIL_CONCRETE: 'Soil & Concrete',
+  FINE_AGGREGATE: 'Fine Aggregates',
+  COARSE_AGGREGATE: 'Coarse Aggregates'
 }
 
 export const TEST_WORKFLOW_STATUSES = [
@@ -231,6 +288,22 @@ export interface UcsRawInput {
   readings: UcsReadingInput[]
 }
 
+import type {
+  AggregateAcvRawInput,
+  AggregateAivRawInput,
+  AggregateMoistureRawInput,
+  AggregateSieveRawInput,
+  BulkDensityVoidsRawInput,
+  CoarseAggSgRawInput,
+  ElongationRawInput,
+  FineAggSgRawInput,
+  FlakinessRawInput,
+  LaAbrasionRawInput,
+  OrganicImpuritiesRawInput,
+  SandBulkingRawInput,
+  SiltClayRawInput
+} from './aggregates'
+
 export type LabRawInput =
   | MoistureRawInput
   | SieveRawInput
@@ -240,6 +313,19 @@ export type LabRawInput =
   | ProctorRawInput
   | SpecificGravityRawInput
   | UcsRawInput
+  | AggregateSieveRawInput
+  | FineAggSgRawInput
+  | CoarseAggSgRawInput
+  | AggregateMoistureRawInput
+  | SiltClayRawInput
+  | SandBulkingRawInput
+  | OrganicImpuritiesRawInput
+  | AggregateAcvRawInput
+  | AggregateAivRawInput
+  | FlakinessRawInput
+  | ElongationRawInput
+  | LaAbrasionRawInput
+  | BulkDensityVoidsRawInput
 
 /* ----------------------------- Calculated Results ----------------------------- */
 
@@ -475,6 +561,8 @@ export interface StandardEditionRecord {
   unitsSystem: string
   verificationStatus: 'VERIFIED' | 'AWAITING_VERIFICATION'
   referenceNotes: string
+  apparatusNotes?: string
+  specimenPrepNotes?: string
 }
 
 export interface LabTestSummary {
@@ -485,6 +573,7 @@ export interface LabTestSummary {
   sampleId: number
   sampleReference: string
   testTypeCode: LabTestTypeCode
+  subCategory?: LabTestSubCategory
   testTypeName: string
   standardEditionId: number
   standardCode: string

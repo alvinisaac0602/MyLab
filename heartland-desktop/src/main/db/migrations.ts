@@ -1,6 +1,6 @@
 import type { Db } from './database'
 import { PERMISSIONS, ROLES, ROLE_DEFAULTS, ROLE_LABELS } from '@shared/permissions'
-import { LAB_TEST_LABELS, LAB_TEST_TYPES, IMPLEMENTED_LAB_TESTS } from '@shared/lab'
+import { IMPLEMENTED_LAB_TESTS, LAB_TEST_LABELS, LAB_TEST_SUBCATEGORIES, LAB_TEST_TYPES } from '@shared/lab'
 import { FIELD_TEST_LABELS, FIELD_TEST_TYPES } from '@shared/field'
 
 export interface Migration {
@@ -522,6 +522,16 @@ CREATE INDEX idx_report_rev_report ON report_revisions(report_id);
 CREATE TRIGGER report_revisions_no_delete BEFORE DELETE ON report_revisions
 BEGIN SELECT RAISE(ABORT, 'report_revisions cannot be deleted'); END;
 `
+  },
+  {
+    version: 8,
+    name: 'aggregate testing sub-categories and standard metadata',
+    sql: `
+ALTER TABLE test_types ADD COLUMN sub_category TEXT NOT NULL DEFAULT 'SOIL_CONCRETE'
+  CHECK (sub_category IN ('SOIL_CONCRETE','FINE_AGGREGATE','COARSE_AGGREGATE','FIELD'));
+ALTER TABLE standard_editions ADD COLUMN apparatus_notes TEXT NOT NULL DEFAULT '';
+ALTER TABLE standard_editions ADD COLUMN specimen_prep_notes TEXT NOT NULL DEFAULT '';
+`
   }
 ]
 
@@ -557,16 +567,34 @@ export function seedReferenceData(db: Db): void {
     // Seed laboratory test types & verified reference standards (schema v3+)
     const hasLab = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='test_types'").get()
     if (hasLab) {
+      const hasSubCat = (
+        db.prepare("SELECT 1 AS ok FROM pragma_table_info('test_types') WHERE name = 'sub_category'").get() as
+          | { ok: number }
+          | undefined
+      )?.ok
       const implementedSet = new Set<string>(IMPLEMENTED_LAB_TESTS)
-      const insType = db.prepare(
-        `INSERT INTO test_types (code, name, category, is_implemented) VALUES (?, ?, ?, ?)
-         ON CONFLICT(code) DO UPDATE SET is_implemented = excluded.is_implemented`
-      )
-      for (const code of LAB_TEST_TYPES) {
-        insType.run(code, LAB_TEST_LABELS[code], 'LABORATORY', implementedSet.has(code) ? 1 : 0)
-      }
-      for (const code of FIELD_TEST_TYPES) {
-        insType.run(code, FIELD_TEST_LABELS[code], 'FIELD', 1)
+      if (hasSubCat) {
+        const insType = db.prepare(
+          `INSERT INTO test_types (code, name, category, sub_category, is_implemented) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(code) DO UPDATE SET name = excluded.name, sub_category = excluded.sub_category, is_implemented = excluded.is_implemented`
+        )
+        for (const code of LAB_TEST_TYPES) {
+          insType.run(code, LAB_TEST_LABELS[code], 'LABORATORY', LAB_TEST_SUBCATEGORIES[code], implementedSet.has(code) ? 1 : 0)
+        }
+        for (const code of FIELD_TEST_TYPES) {
+          insType.run(code, FIELD_TEST_LABELS[code], 'FIELD', 'FIELD', 1)
+        }
+      } else {
+        const insType = db.prepare(
+          `INSERT INTO test_types (code, name, category, is_implemented) VALUES (?, ?, ?, ?)
+           ON CONFLICT(code) DO UPDATE SET is_implemented = excluded.is_implemented`
+        )
+        for (const code of LAB_TEST_TYPES) {
+          insType.run(code, LAB_TEST_LABELS[code], 'LABORATORY', implementedSet.has(code) ? 1 : 0)
+        }
+        for (const code of FIELD_TEST_TYPES) {
+          insType.run(code, FIELD_TEST_LABELS[code], 'FIELD', 1)
+        }
       }
 
       const standards: [string, 'BS' | 'ASTM' | 'AASHTO' | 'EN' | 'PROJECT', string][] = [
@@ -592,18 +620,54 @@ export function seedReferenceData(db: Db): void {
         ['TRL ORN 8', 'PROJECT', 'TRL Overseas Road Note 8 — A User\'s Manual for a Program to Analyse Dynamic Cone Penetrometer Data'],
         ['ASTM D1556', 'ASTM', 'Standard Test Method for Density and Unit Weight of Soil in Place by Sand-Cone Method'],
         ['BS EN 12504-2', 'EN', 'Testing concrete in structures — Non-destructive testing — Determination of rebound number'],
-        ['ASTM C805', 'ASTM', 'Standard Test Method for Rebound Number of Hardened Concrete']
+        ['ASTM C805', 'ASTM', 'Standard Test Method for Rebound Number of Hardened Concrete'],
+        ['BS 812-103.1', 'BS', 'Testing aggregates — Method for determination of particle size distribution (sieve tests)'],
+        ['BS 812-105.1', 'BS', 'Testing aggregates — Methods for determination of particle shape — Flakiness index'],
+        ['BS 812-105.2', 'BS', 'Testing aggregates — Methods for determination of particle shape — Elongation index'],
+        ['BS 812-110', 'BS', 'Testing aggregates — Methods for determination of aggregate crushing value (ACV)'],
+        ['BS 812-112', 'BS', 'Testing aggregates — Methods for determination of aggregate impact value (AIV)'],
+        ['BS EN 933-1', 'EN', 'Tests for geometrical properties of aggregates — Determination of particle size distribution — Sieving method'],
+        ['BS EN 933-3', 'EN', 'Tests for geometrical properties of aggregates — Determination of particle shape — Flakiness index'],
+        ['BS EN 1097-2', 'EN', 'Tests for mechanical and physical properties of aggregates — Methods for the determination of resistance to fragmentation'],
+        ['BS EN 1097-3', 'EN', 'Tests for mechanical and physical properties of aggregates — Determination of loose bulk density and voids'],
+        ['BS EN 1097-5', 'EN', 'Tests for mechanical and physical properties of aggregates — Determination of water content by drying in a ventilated oven'],
+        ['BS EN 1097-6', 'EN', 'Tests for mechanical and physical properties of aggregates — Determination of particle density and water absorption'],
+        ['ASTM C136', 'ASTM', 'Standard Test Method for Sieve Analysis of Fine and Coarse Aggregates'],
+        ['ASTM C117', 'ASTM', 'Standard Test Method for Materials Finer than 75-µm (No. 200) Sieve in Mineral Aggregates by Washing'],
+        ['ASTM C127', 'ASTM', 'Standard Test Method for Relative Density (Specific Gravity) and Absorption of Coarse Aggregate'],
+        ['ASTM C128', 'ASTM', 'Standard Test Method for Relative Density (Specific Gravity) and Absorption of Fine Aggregate'],
+        ['ASTM C29', 'ASTM', 'Standard Test Method for Bulk Density ("Unit Weight") and Voids in Aggregate'],
+        ['ASTM C131', 'ASTM', 'Standard Test Method for Resistance to Degradation of Small-Size Coarse Aggregate by Abrasion and Impact in the Los Angeles Machine'],
+        ['ASTM C535', 'ASTM', 'Standard Test Method for Resistance to Degradation of Large-Size Coarse Aggregate by Abrasion and Impact in the Los Angeles Machine'],
+        ['ASTM C566', 'ASTM', 'Standard Test Method for Total Evaporable Moisture Content of Aggregate by Drying'],
+        ['ASTM C40', 'ASTM', 'Standard Test Method for Organic Impurities in Fine Aggregates for Concrete'],
+        ['IS 2386-3', 'PROJECT', 'Methods of test for aggregates for concrete — Part 3: Specific gravity, density, voids, absorption and bulking']
       ]
       const insStd = db.prepare('INSERT OR IGNORE INTO standards (code, body, title) VALUES (?, ?, ?)')
       for (const [code, body, title] of standards) insStd.run(code, body, title)
 
       const stdId = db.prepare('SELECT id FROM standards WHERE code = ?')
-      const insEd = db.prepare(
-        `INSERT OR IGNORE INTO standard_editions
-         (standard_id, test_type_code, edition_year, test_method, units_system, verification_status, reference_notes)
-         VALUES (?, ?, ?, ?, 'SI', 'VERIFIED', ?)`
-      )
-      const editions: [string, string, string, string, string][] = [
+      const hasAppCols = (
+        db.prepare("SELECT 1 AS ok FROM pragma_table_info('standard_editions') WHERE name = 'apparatus_notes'").get() as
+          | { ok: number }
+          | undefined
+      )?.ok
+      const insEd = hasAppCols
+        ? db.prepare(
+            `INSERT INTO standard_editions
+             (standard_id, test_type_code, edition_year, test_method, units_system, verification_status, reference_notes, apparatus_notes, specimen_prep_notes)
+             VALUES (?, ?, ?, ?, 'SI', 'VERIFIED', ?, ?, ?)
+             ON CONFLICT(standard_id, test_type_code, edition_year, test_method) DO UPDATE SET
+               apparatus_notes = CASE WHEN apparatus_notes = '' THEN excluded.apparatus_notes ELSE apparatus_notes END,
+               specimen_prep_notes = CASE WHEN specimen_prep_notes = '' THEN excluded.specimen_prep_notes ELSE specimen_prep_notes END`
+          )
+        : db.prepare(
+            `INSERT OR IGNORE INTO standard_editions
+             (standard_id, test_type_code, edition_year, test_method, units_system, verification_status, reference_notes)
+             VALUES (?, ?, ?, ?, 'SI', 'VERIFIED', ?)`
+          )
+
+      const editions: [string, string, string, string, string, string?, string?][] = [
         ['BS 1377-2', 'MOISTURE_CONTENT', '2022', 'Determination of natural moisture content (oven-drying)', 'w = (m2 - m3) / (m3 - m1) * 100'],
         ['BS 1377-2', 'MOISTURE_CONTENT', '1990', 'Oven-drying method (105–110 °C)', 'w = (m2 - m3) / (m3 - m1) * 100'],
         ['ASTM D2216', 'MOISTURE_CONTENT', '2019', 'Oven-drying method (110 ± 5 °C)', 'w = (Mcws - Mcds) / (Mcds - Mc) * 100'],
@@ -634,11 +698,41 @@ export function seedReferenceData(db: Db): void {
         ['BS 1377-9', 'FDT', '1990', 'Sand replacement method (pouring cylinder)', 'In-situ dry density and % compaction relative to MDD'],
         ['ASTM D1556', 'FDT', '2015', 'Sand-cone method', 'In-situ wet/dry density using calibrated dry sand'],
         ['BS EN 12504-2', 'REBOUND_HAMMER', '2021', 'Rebound number determination', 'Median rebound number; surface hardness index only'],
-        ['ASTM C805', 'REBOUND_HAMMER', '2018', 'Rebound number of hardened concrete', 'Mean rebound number with +/-6 unit outlier check; surface index only']
+        ['ASTM C805', 'REBOUND_HAMMER', '2018', 'Rebound number of hardened concrete', 'Mean rebound number with +/-6 unit outlier check; surface index only'],
+        // Fine Aggregate Tests
+        ['ASTM C136', 'FA_SIEVE_ANALYSIS', '2019', 'Sieve analysis of fine aggregate', 'FM = sum(cum % retained on 4.75..0.150 mm) / 100', 'Standard 4.75–0.075 mm sieve stack, shaker, balance (0.1 g)', 'Oven-dry at 110 ± 5 °C to constant mass; quarter sample'],
+        ['BS EN 933-1', 'FA_SIEVE_ANALYSIS', '2012', 'Washing and dry sieving for fine aggregate', '% retained, cumulative % passing, % passing 0.075 mm', 'Test sieves 4.75–0.075 mm, balance, drying oven', 'Wash if fines present, oven-dry at 110 ± 5 °C'],
+        ['BS 812-103.1', 'FA_SIEVE_ANALYSIS', '1985', 'Sieve test for fine aggregate', '% retained and % passing by dry mass', 'BS test sieves, mechanical shaker, balance', 'Quarter and dry test portion at 105 ± 5 °C'],
+        ['ASTM C128', 'FA_SPECIFIC_GRAVITY', '2022', 'Pycnometer relative density & absorption (fine)', 'Bulk OD = A/(B+C-D); SSD = B/(B+C-D); App = A/(A+C-D); Abs = ((B-A)/A)*100', 'Pycnometer (500 ml), conical mould & tamper, balance (0.1 g)', 'Soak sample 24 h; bring to SSD cone slump state'],
+        ['BS EN 1097-6', 'FA_SPECIFIC_GRAVITY', '2022', 'Pycnometer particle density & water absorption (0.063–4 mm)', 'Pycnometer oven-dry, SSD and apparent density/SG + water absorption', 'Pycnometer, fan/cone mould, balance (0.1 g)', 'Soak 24 h in water; air-dry gently to SSD'],
+        ['ASTM C566', 'FA_MOISTURE_CONTENT', '2019', 'Total evaporable moisture content of fine aggregate', 'w = ((W_wet - W_dry) / W_dry) * 100', 'Drying oven (110 ± 5 °C), metal containers, balance', 'Representative damp sample weighed immediately'],
+        ['BS EN 1097-5', 'FA_MOISTURE_CONTENT', '2008', 'Oven drying moisture content of fine aggregate', 'w = ((m_wet - m_dry) / m_dry) * 100', 'Ventilated drying oven (110 ± 5 °C), balance', 'Minimum test portion mass per nominal size'],
+        ['ASTM C117', 'FA_SILT_CLAY', '2023', 'Material finer than 75 µm by washing', '% finer than 75 µm = ((Initial - Final) / Initial) * 100', '75 µm & 1.18 mm nested sieves, wash container, oven (110 ± 5 °C)', 'Oven-dry initial sample; agitate and decant over 75 µm sieve until clear'],
+        ['IS 2386-3', 'FA_BULKING', '1963', 'Bulking of fine aggregate (saturated volume method)', 'Bulking (%) = ((V_wet - V_sat) / V_sat) * 100', 'Graduated glass cylinder (250/500 ml), stirring rod', 'Pour loose damp sand into cylinder, saturate with water & settle'],
+        ['ASTM C40', 'FA_ORGANIC_IMPURITIES', '2020', 'NaOH colorimetric organic impurities test', 'Qualitative colour comparison against Gardner/Organic Plate No. 3', '3% NaOH solution, clear graduated glass bottle, standard colour chart', 'Allow undisturbed 24 h reaction before comparing colour'],
+        // Coarse Aggregate Tests
+        ['ASTM C136', 'CA_SIEVE_ANALYSIS', '2019', 'Sieve analysis of coarse aggregate', 'Configurable coarse sieve series, % retained, % passing, mass recovery', 'Coarse sieve series (75–0.075 mm), heavy balance', 'Oven-dry at 110 ± 5 °C to constant mass'],
+        ['BS EN 933-1', 'CA_SIEVE_ANALYSIS', '2012', 'Washing and dry sieving for coarse aggregate', '% retained, cumulative % passing, mass loss check', 'ISO test sieves (63–0.075 mm), balance', 'Riffle-split representative coarse sample and dry to constant mass'],
+        ['BS 812-103.1', 'CA_SIEVE_ANALYSIS', '1985', 'Sieve test for coarse aggregate', '% retained and % passing by dry mass', 'BS test sieves, mechanical shaker, balance', 'Dry at 105 ± 5 °C before sieving'],
+        ['ASTM C127', 'CA_SPECIFIC_GRAVITY', '2015', 'Wire basket relative density & absorption (coarse)', 'Bulk OD = A/(B-C); SSD = B/(B-C); App = A/(A-C); Abs = ((B-A)/A)*100', 'Wire mesh basket, water tank, balance (0.5 g)', 'Soak 24 h; towel-dry to SSD then weigh submerged'],
+        ['BS EN 1097-6', 'CA_SPECIFIC_GRAVITY', '2022', 'Wire basket particle density & absorption (4–31.5 mm)', 'Bulk OD, SSD, apparent SG and 24 h water absorption', 'Perforated wire basket, immersion tank, balance', 'Wash, soak 24 h, blot dry to SSD'],
+        ['BS 812-110', 'CA_ACV', '1990', 'Aggregate Crushing Value (10–14 mm fraction, 400 kN)', 'ACV (%) = (Mass passing 2.36 mm / Original dry mass) * 100', '150 mm steel cylinder & plunger, compression machine (400 kN), 2.36 mm sieve', '10–14 mm surface-dry aggregate compacted in 3 layers (25 tamps each)'],
+        ['BS 812-112', 'CA_AIV', '1990', 'Aggregate Impact Value (10–14 mm fraction, 15 blows)', 'AIV (%) = (Mass passing 2.36 mm / Original dry mass) * 100', 'AIV impact apparatus (13.5–14.0 kg hammer, 380 mm drop), 2.36 mm sieve', '10–14 mm oven-dry aggregate compacted in 3 layers (25 tamps each)'],
+        ['BS EN 933-3', 'CA_FLAKINESS', '2012', 'Flakiness Index using bar sieves', 'FI (%) = (Total mass passing bar/slot gauges / Total tested mass) * 100', 'Standard test sieves & bar slot gauges per size fraction', 'Wash and oven-dry; discard >63 mm and <4 mm before fractioning'],
+        ['BS 812-105.1', 'CA_FLAKINESS', '1989', 'Flakiness Index using thickness gauge', 'FI (%) = (Total mass passing thickness gauge / Total mass tested) * 100', 'BS sieves and metal thickness gauge', 'Divide sample into BS size fractions (6.3–63 mm)'],
+        ['BS 812-105.2', 'CA_ELONGATION', '1990', 'Elongation Index using length gauge', 'EI (%) = (Total mass retained on length gauge / Total mass tested) * 100', 'BS sieves and metal length gauge', 'Gauge individual particles in each fraction (6.3–50 mm)'],
+        ['ASTM C131', 'CA_LA_ABRASION', '2020', 'Los Angeles abrasion (Gradings A–D, 500 revolutions)', 'LA Loss (%) = ((Initial - Retained 1.70 mm) / Initial) * 100', 'Los Angeles drum, steel spheres (6–12), 1.70 mm sieve', 'Wash & oven-dry graded 5000 g charge per Grading A/B/C/D'],
+        ['ASTM C535', 'CA_LA_ABRASION', '2016', 'Los Angeles abrasion large-size coarse aggregate (Gradings 1–3, 1000 rev)', 'LA Loss (%) = ((Initial - Retained 1.70 mm) / Initial) * 100', 'Los Angeles drum, 12 steel spheres (~5000 g), 1.70 mm sieve', 'Wash & oven-dry 10000 g charge per Grading 1/2/3'],
+        ['BS EN 1097-2', 'CA_LA_ABRASION', '2020', 'Resistance to fragmentation (Los Angeles test)', 'LA coefficient = ((Initial - Retained 1.6 mm) / Initial) * 100', 'Los Angeles drum, 500 revolutions, 1.6 mm sieve', '10–14 mm oven-dry test portion'],
+        ['ASTM C566', 'CA_MOISTURE_CONTENT', '2019', 'Total evaporable moisture content of coarse aggregate', 'w = ((W_wet - W_dry) / W_dry) * 100', 'Drying oven (110 ± 5 °C), sample trays, balance', 'Weigh wet mass immediately, dry to constant mass'],
+        ['BS EN 1097-5', 'CA_MOISTURE_CONTENT', '2008', 'Oven drying moisture content of coarse aggregate', 'w = ((m_wet - m_dry) / m_dry) * 100', 'Ventilated drying oven (110 ± 5 °C), balance', 'Representative sample per nominal aggregate size'],
+        ['ASTM C29', 'CA_BULK_DENSITY_VOIDS', '2023', 'Loose shoveling & rodded bulk density and voids', 'M = (G - T) / V; Voids (%) = (1 - M / (S * rho_w)) * 100', 'Calibrated cylindrical metal measure, tamping rod (16 mm), balance', 'Fill measure in 3 equal layers (25 strokes/layer) for compacted or shovel loose'],
+        ['BS EN 1097-3', 'CA_BULK_DENSITY_VOIDS', '1998', 'Loose bulk density and voids of aggregate', 'rho_b = (m2 - m1) / V; % voids using particle density', 'Calibrated container, straightedge, balance', 'Oven-dry test portion; pour steadily without segregation']
       ]
-      for (const [code, testType, year, method, notes] of editions) {
+      for (const [code, testType, year, method, notes, apparatus, prep] of editions) {
         const sid = (stdId.get(code) as { id: number }).id
-        insEd.run(sid, testType, year, method, notes)
+        if (hasAppCols) insEd.run(sid, testType, year, method, notes, apparatus ?? '', prep ?? '')
+        else insEd.run(sid, testType, year, method, notes)
       }
 
       const hasCalcVer = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='calculation_versions'").get()
@@ -647,7 +741,11 @@ export function seedReferenceData(db: Db): void {
           `INSERT INTO calculation_versions (module_code, version, description) VALUES (?, ?, ?)
            ON CONFLICT(module_code) DO UPDATE SET version = excluded.version, description = excluded.description`
         )
-        insCv.run('lab-engine', '1.0.0', 'Sieve, Atterberg, CBR, Proctor, Moisture, Specific Gravity, UCS, Cube Crushing')
+        insCv.run(
+          'lab-engine',
+          '1.1.0',
+          'Soil & Concrete (8 tests) + Fine Aggregate (6 tests) + Coarse Aggregate (9 tests)'
+        )
         insCv.run('field-engine', '1.0.0', 'SPT, DCP, Sand Replacement FDT, Rebound Hammer')
         insCv.run('uscs-classifier', '1.0.0', 'ASTM D2487 combined Sieve Analysis + Atterberg Limits USCS classification')
       }

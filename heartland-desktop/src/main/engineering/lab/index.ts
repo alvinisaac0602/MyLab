@@ -1,15 +1,41 @@
 import type {
+  AggregateAcvRawInput,
+  AggregateAivRawInput,
+  AggregateSieveRawInput,
   AtterbergRawInput,
+  BulkDensityVoidsRawInput,
   CalculationOutput,
   CbrRawInput,
+  CoarseAggSgRawInput,
   CubeCrushingRawInput,
+  ElongationRawInput,
+  FineAggSgRawInput,
+  FlakinessRawInput,
   ImplementedLabTestCode,
+  LaAbrasionRawInput,
   MoistureRawInput,
+  OrganicImpuritiesRawInput,
   ProctorRawInput,
+  SandBulkingRawInput,
   SieveRawInput,
+  SiltClayRawInput,
   SpecificGravityRawInput,
   UcsRawInput
 } from '@shared/lab'
+import {
+  calculateAcv,
+  calculateAggregateSieve,
+  calculateAiv,
+  calculateBulkDensityVoids,
+  calculateCoarseAggregateSg,
+  calculateElongation,
+  calculateFineAggregateSg,
+  calculateFlakiness,
+  calculateLaAbrasion,
+  calculateOrganicImpurities,
+  calculateSandBulking,
+  calculateSiltClay
+} from './aggregates'
 import { calculateAtterbergLimits } from './atterberg'
 import { calculateCbr } from './cbr'
 import { calculateCubeCrushing } from './cubeCrushing'
@@ -19,7 +45,7 @@ import { calculateSieveAnalysis } from './sieve'
 import { calculateSpecificGravity } from './specificGravity'
 import { calculateUcs } from './ucs'
 
-export const CALCULATION_ENGINE_VERSION = '1.0.0'
+export const CALCULATION_ENGINE_VERSION = '1.1.0'
 
 export function runLabCalculation(
   testTypeCode: ImplementedLabTestCode,
@@ -28,6 +54,8 @@ export function runLabCalculation(
 ): CalculationOutput {
   switch (testTypeCode) {
     case 'MOISTURE_CONTENT':
+    case 'FA_MOISTURE_CONTENT':
+    case 'CA_MOISTURE_CONTENT':
       return calculateMoistureContent(rawInput as MoistureRawInput, CALCULATION_ENGINE_VERSION)
     case 'SIEVE_ANALYSIS':
       return calculateSieveAnalysis(rawInput as SieveRawInput, CALCULATION_ENGINE_VERSION)
@@ -43,5 +71,31 @@ export function runLabCalculation(
       return calculateSpecificGravity(rawInput as SpecificGravityRawInput, CALCULATION_ENGINE_VERSION)
     case 'UCS':
       return calculateUcs(rawInput as UcsRawInput, CALCULATION_ENGINE_VERSION)
+    case 'FA_SIEVE_ANALYSIS':
+      return calculateAggregateSieve(rawInput as AggregateSieveRawInput, 'FINE', CALCULATION_ENGINE_VERSION)
+    case 'CA_SIEVE_ANALYSIS':
+      return calculateAggregateSieve(rawInput as AggregateSieveRawInput, 'COARSE', CALCULATION_ENGINE_VERSION)
+    case 'FA_SPECIFIC_GRAVITY':
+      return calculateFineAggregateSg(rawInput as FineAggSgRawInput, CALCULATION_ENGINE_VERSION)
+    case 'CA_SPECIFIC_GRAVITY':
+      return calculateCoarseAggregateSg(rawInput as CoarseAggSgRawInput, CALCULATION_ENGINE_VERSION)
+    case 'FA_SILT_CLAY':
+      return calculateSiltClay(rawInput as SiltClayRawInput, CALCULATION_ENGINE_VERSION)
+    case 'FA_BULKING':
+      return calculateSandBulking(rawInput as SandBulkingRawInput, CALCULATION_ENGINE_VERSION)
+    case 'FA_ORGANIC_IMPURITIES':
+      return calculateOrganicImpurities(rawInput as OrganicImpuritiesRawInput, CALCULATION_ENGINE_VERSION)
+    case 'CA_ACV':
+      return calculateAcv(rawInput as AggregateAcvRawInput, CALCULATION_ENGINE_VERSION)
+    case 'CA_AIV':
+      return calculateAiv(rawInput as AggregateAivRawInput, CALCULATION_ENGINE_VERSION)
+    case 'CA_FLAKINESS':
+      return calculateFlakiness(rawInput as FlakinessRawInput, CALCULATION_ENGINE_VERSION)
+    case 'CA_ELONGATION':
+      return calculateElongation(rawInput as ElongationRawInput, CALCULATION_ENGINE_VERSION)
+    case 'CA_LA_ABRASION':
+      return calculateLaAbrasion(rawInput as LaAbrasionRawInput, CALCULATION_ENGINE_VERSION)
+    case 'CA_BULK_DENSITY_VOIDS':
+      return calculateBulkDensityVoids(rawInput as BulkDensityVoidsRawInput, CALCULATION_ENGINE_VERSION)
   }
 }

@@ -1,18 +1,27 @@
 import PDFDocument from 'pdfkit'
 import type {
+  AcvAivResult,
+  AggregateSgResult,
+  AggregateSieveResult,
   AtterbergRawInput,
   AtterbergResult,
+  BulkDensityVoidsResult,
   CbrRawInput,
   CbrResult,
   CubeCrushingRawInput,
   CubeCrushingResult,
+  LaAbrasionResult,
   LabTestDetail,
   MoistureRawInput,
   MoistureResult,
+  OrganicImpuritiesResult,
   ProctorRawInput,
   ProctorResult,
+  SandBulkingResult,
+  ShapeIndexResult,
   SieveRawInput,
   SieveResult,
+  SiltClayResult,
   SpecificGravityRawInput,
   SpecificGravityResult,
   UcsRawInput,
@@ -516,6 +525,153 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
         })
         doc.y += 174
       }
+      break
+    }
+    case 'FA_MOISTURE_CONTENT':
+    case 'CA_MOISTURE_CONTENT': {
+      const r = res as unknown as MoistureResult
+      drawKeyValueGrid(doc, [['Average moisture content', r.averageMoisturePct != null ? `${r.averageMoisturePct.toFixed(1)} %` : '—']])
+      drawTable(
+        doc,
+        ['Container', 'Water mass (g)', 'Dry soil mass (g)', 'Moisture (%)'],
+        r.trials.map((t) => [t.containerId, t.waterMassG.toFixed(2), t.drySoilMassG.toFixed(2), t.moisturePct.toFixed(1)])
+      )
+      break
+    }
+    case 'FA_SIEVE_ANALYSIS':
+    case 'CA_SIEVE_ANALYSIS': {
+      const r = res as unknown as AggregateSieveResult
+      drawKeyValueGrid(doc, [
+        ['Aggregate type', r.kind === 'FINE' ? 'Fine Aggregate' : 'Coarse Aggregate'],
+        ['Initial dry mass / Recovered', `${r.totalDryMassG.toFixed(1)} g / ${r.sumMassRecoveredG.toFixed(1)} g (${r.massLossPct.toFixed(2)}% loss)`],
+        ['Total % retained / % < 75 µm', `${r.totalPctRetained.toFixed(2)}% / ${r.pctPassing75Um != null ? `${r.pctPassing75Um.toFixed(2)}%` : '—'}`],
+        ['Fineness Modulus / D10-D30-D60', `${r.finenessModulus ?? '—'} / ${r.d10Mm ?? '—'}-${r.d30Mm ?? '—'}-${r.d60Mm ?? '—'} mm`]
+      ])
+      drawTable(
+        doc,
+        ['Sieve (mm)', 'Retained (g)', '% Retained', 'Cum. (g)', 'Cum. % Retained', '% Passing'],
+        r.rows.map((x) => [String(x.sieveSizeMm), x.massRetainedG.toFixed(1), `${x.pctRetained.toFixed(2)}%`, x.cumMassRetainedG.toFixed(1), `${x.cumPctRetained.toFixed(2)}%`, `${x.pctPassing.toFixed(2)}%`])
+      )
+      if (r.curve.length >= 2) {
+        ensureSpace(doc, 180)
+        drawLineChart(doc, {
+          x: 42,
+          y: doc.y,
+          width: doc.page.width - 84,
+          height: 165,
+          title: `${r.kind === 'FINE' ? 'Fine' : 'Coarse'} Aggregate Particle-Size Distribution Curve`,
+          xLabel: 'Particle Diameter (mm, log scale)',
+          yLabel: '% Passing',
+          xScale: 'log',
+          yDomain: [0, 100],
+          series: [{ name: '% Passing', color: '#245cb8', points: r.curve.map((c) => ({ x: c.sieveSizeMm, y: c.pctPassing })) }]
+        })
+        doc.y += 174
+      }
+      break
+    }
+    case 'FA_SPECIFIC_GRAVITY':
+    case 'CA_SPECIFIC_GRAVITY': {
+      const r = res as unknown as AggregateSgResult
+      drawKeyValueGrid(doc, [
+        ['Bulk SG (Oven Dry)', r.averageBulkSgOd != null ? r.averageBulkSgOd.toFixed(3) : '—'],
+        ['Bulk SG (SSD)', r.averageBulkSgSsd != null ? r.averageBulkSgSsd.toFixed(3) : '—'],
+        ['Apparent SG', r.averageApparentSg != null ? r.averageApparentSg.toFixed(3) : '—'],
+        ['Water Absorption', r.averageWaterAbsorptionPct != null ? `${r.averageWaterAbsorptionPct.toFixed(2)} %` : '—']
+      ])
+      drawTable(
+        doc,
+        ['Trial', 'Bulk SG (OD)', 'Bulk SG (SSD)', 'Apparent SG', 'Water Absorption (%)'],
+        r.trials.map((t) => [t.trialId, t.bulkSgOd.toFixed(3), t.bulkSgSsd.toFixed(3), t.apparentSg.toFixed(3), `${t.waterAbsorptionPct.toFixed(2)}%`])
+      )
+      break
+    }
+    case 'FA_SILT_CLAY': {
+      const r = res as unknown as SiltClayResult
+      drawKeyValueGrid(doc, [
+        ['Washing method', r.washingMethod],
+        ['Average material < 75 µm', r.averagePctFiner75Um != null ? `${r.averagePctFiner75Um.toFixed(2)} %` : '—']
+      ])
+      drawTable(
+        doc,
+        ['Trial', 'Initial dry (g)', 'Washed dry (g)', 'Loss (g)', '% Finer than 75 µm'],
+        r.trials.map((t) => [t.trialId, t.initialDryMassG.toFixed(1), t.finalDryMassG.toFixed(1), t.lossMassG.toFixed(1), `${t.pctFiner75Um.toFixed(2)}%`])
+      )
+      break
+    }
+    case 'FA_BULKING': {
+      const r = res as unknown as SandBulkingResult
+      drawKeyValueGrid(doc, [
+        ['Moisture condition', r.moistureCondition],
+        ['Average Bulking', r.averageBulkingPct != null ? `${r.averageBulkingPct.toFixed(1)} %` : '—']
+      ])
+      drawTable(
+        doc,
+        ['Trial', 'Initial wet vol (ml)', 'Saturated vol (ml)', 'Bulking (%)'],
+        r.trials.map((t) => [t.trialId, t.initialWetVolumeMl.toFixed(1), t.saturatedVolumeMl.toFixed(1), `${t.bulkingPct.toFixed(1)}%`])
+      )
+      break
+    }
+    case 'FA_ORGANIC_IMPURITIES': {
+      const r = res as unknown as OrganicImpuritiesResult
+      drawKeyValueGrid(doc, [
+        ['Preparation', r.preparationMethod],
+        ['Standard reference', r.standardReference],
+        ['Colour observed', r.colourObserved],
+        ['Conclusion', r.conclusion],
+        ['Qualitative assessment', r.qualitativeSummary]
+      ])
+      break
+    }
+    case 'CA_ACV':
+    case 'CA_AIV': {
+      const r = res as unknown as AcvAivResult
+      drawKeyValueGrid(doc, [
+        [`Average ${r.testKind}`, r.averagePct != null ? `${r.averagePct.toFixed(1)} %` : '—'],
+        ['Replicate spread', r.spreadPct != null ? `${r.spreadPct.toFixed(1)} %` : '—']
+      ])
+      drawTable(
+        doc,
+        ['Trial', 'Fraction', 'Test sieve (mm)', 'Initial (g)', 'Passing (g)', `${r.testKind} (%)`],
+        r.trials.map((t) => [t.trialId, t.aggregateFraction, String(t.testSieveMm), t.initialMassG.toFixed(1), t.passingMassG.toFixed(1), `${t.valuePct.toFixed(1)}%`])
+      )
+      break
+    }
+    case 'CA_FLAKINESS':
+    case 'CA_ELONGATION': {
+      const r = res as unknown as ShapeIndexResult
+      drawKeyValueGrid(doc, [
+        [r.indexKind === 'FLAKINESS' ? 'Flakiness Index' : 'Elongation Index', r.indexPct != null ? `${r.indexPct.toFixed(1)} %` : '—'],
+        ['Total tested / gauged', `${r.totalTestedMassG.toFixed(1)} g / ${r.totalGaugeMassG.toFixed(1)} g`]
+      ])
+      drawTable(
+        doc,
+        ['Fraction', 'Sieve range', 'Fraction mass (g)', 'Gauge mass (g)', '% in fraction'],
+        r.fractions.map((f) => [f.fractionLabel, f.sieveRangeMm || '—', f.fractionMassG.toFixed(1), f.gaugeMassG.toFixed(1), `${f.pctInFraction.toFixed(1)}%`])
+      )
+      break
+    }
+    case 'CA_LA_ABRASION': {
+      const r = res as unknown as LaAbrasionResult
+      drawKeyValueGrid(doc, [
+        ['Grading / Revolutions / Balls', `Grading ${r.grading} · ${r.revolutions} rev · ${r.steelBallCount} steel balls`],
+        ['Initial / Final retained', `${r.initialMassG.toFixed(1)} g / ${r.finalRetainedMassG.toFixed(1)} g (sieve ${r.testSieveMm} mm)`],
+        ['LA Abrasion Loss', r.abrasionLossPct != null ? `${r.abrasionLossPct.toFixed(1)} %` : '—']
+      ])
+      break
+    }
+    case 'CA_BULK_DENSITY_VOIDS': {
+      const r = res as unknown as BulkDensityVoidsResult
+      drawKeyValueGrid(doc, [
+        ['Compaction method', r.compactionMethod],
+        ['Average Bulk Density', r.averageBulkDensityKgM3 != null ? `${r.averageBulkDensityKgM3} kg/m³ (${r.averageBulkDensityMgM3?.toFixed(3)} Mg/m³)` : '—'],
+        ['Average Voids', r.averageVoidsPct != null ? `${r.averageVoidsPct.toFixed(1)} %` : '—']
+      ])
+      drawTable(
+        doc,
+        ['Trial', 'Net mass (g)', 'Volume (L)', 'Bulk density (kg/m³)', 'Bulk density (Mg/m³)', 'Voids (%)'],
+        r.trials.map((t) => [t.trialId, t.netAggregateMassG.toFixed(1), t.measureVolumeL.toFixed(3), String(t.bulkDensityKgM3), t.bulkDensityMgM3.toFixed(3), t.voidsPct != null ? `${t.voidsPct.toFixed(1)}%` : '—'])
+      )
       break
     }
   }

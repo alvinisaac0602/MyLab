@@ -51,6 +51,8 @@ export function listAllStandards(db: Db): {
       units_system: string
       verification_status: StandardEditionRecord['verificationStatus']
       reference_notes: string
+      apparatus_notes?: string
+      specimen_prep_notes?: string
     }[]
 
   const cvRows = db
@@ -75,7 +77,9 @@ export function listAllStandards(db: Db): {
       testMethod: r.test_method,
       unitsSystem: r.units_system,
       verificationStatus: r.verification_status,
-      referenceNotes: r.reference_notes
+      referenceNotes: r.reference_notes,
+      apparatusNotes: r.apparatus_notes ?? '',
+      specimenPrepNotes: r.specimen_prep_notes ?? ''
     })),
     calculationVersions: cvRows.map((c) => ({
       id: c.id,

@@ -193,6 +193,8 @@ export const ucsInputSchema = z.object({
     .max(200)
 })
 
+export * from './schemas-aggregates'
+
 export const labStandardsQuerySchema = z.object({
   testTypeCode: z.enum(LAB_TEST_TYPES).optional()
 }).default({})
@@ -200,6 +202,7 @@ export const labStandardsQuerySchema = z.object({
 export const labListSchema = z.object({
   projectId: id.optional(),
   sampleId: id.optional(),
+  subCategory: z.enum(['SOIL_CONCRETE', 'FINE_AGGREGATE', 'COARSE_AGGREGATE']).optional(),
   testTypeCode: z.enum(LAB_TEST_TYPES).optional(),
   status: z.enum(TEST_WORKFLOW_STATUSES).optional(),
   search: z.string().trim().max(100).optional()

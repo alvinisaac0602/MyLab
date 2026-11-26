@@ -1,8 +1,15 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
-import type { LabTestSummary, LabTestTypeCode, TestWorkflowStatus } from '@shared/lab'
-import { IMPLEMENTED_LAB_TESTS, LAB_TEST_LABELS, TEST_WORKFLOW_LABELS, TEST_WORKFLOW_STATUSES } from '@shared/lab'
+import type { LabTestSubCategory, LabTestSummary, LabTestTypeCode, TestWorkflowStatus } from '@shared/lab'
+import {
+  IMPLEMENTED_LAB_TESTS,
+  LAB_SUBCATEGORY_LABELS,
+  LAB_TEST_LABELS,
+  LAB_TEST_SUBCATEGORIES,
+  TEST_WORKFLOW_LABELS,
+  TEST_WORKFLOW_STATUSES
+} from '@shared/lab'
 import { call } from '../api'
 import { useAuth } from '../auth'
 import { useAsync } from '../hooks'
@@ -15,18 +22,37 @@ export function LaboratoryTestsPage() {
   const { can } = useAuth()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
+  const [subCategory, setSubCategory] = useState<'' | LabTestSubCategory>('')
   const [testTypeCode, setTestTypeCode] = useState('')
   const [status, setStatus] = useState('')
+  const [workflowBucket, setWorkflowBucket] = useState<'ALL' | 'IN_PROGRESS' | 'AWAITING_APPROVAL' | 'APPROVED'>('ALL')
   const [creating, setCreating] = useState(false)
 
+  const visibleTestTypes = subCategory
+    ? IMPLEMENTED_LAB_TESTS.filter((t) => LAB_TEST_SUBCATEGORIES[t] === subCategory)
+    : IMPLEMENTED_LAB_TESTS
+
   const { data, error, loading, reload } = useAsync(
-    () =>
-      call<LabTestSummary[]>('lab:list', {
+    async () => {
+      const effectiveStatus =
+        workflowBucket === 'APPROVED'
+          ? ('APPROVED' as TestWorkflowStatus)
+          : (status as TestWorkflowStatus) || undefined
+      const rows = await call<LabTestSummary[]>('lab:list', {
         search: search.trim() || undefined,
+        subCategory: subCategory || undefined,
         testTypeCode: (testTypeCode as LabTestTypeCode) || undefined,
-        status: (status as TestWorkflowStatus) || undefined
-      }),
-    [search, testTypeCode, status]
+        status: effectiveStatus
+      })
+      if (workflowBucket === 'IN_PROGRESS') {
+        return rows.filter((r) => r.status === 'DRAFT' || r.status === 'CORRECTION_REQUESTED')
+      }
+      if (workflowBucket === 'AWAITING_APPROVAL') {
+        return rows.filter((r) => r.status === 'SUBMITTED' || r.status === 'UNDER_REVIEW')
+      }
+      return rows
+    },
+    [search, subCategory, testTypeCode, status, workflowBucket]
   )
 
   return (
@@ -43,6 +69,60 @@ export function LaboratoryTestsPage() {
         }
       />
 
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {([
+            ['', 'All Categories'],
+            ['SOIL_CONCRETE', LAB_SUBCATEGORY_LABELS.SOIL_CONCRETE],
+            ['FINE_AGGREGATE', LAB_SUBCATEGORY_LABELS.FINE_AGGREGATE],
+            ['COARSE_AGGREGATE', LAB_SUBCATEGORY_LABELS.COARSE_AGGREGATE]
+          ] as Array<['' | LabTestSubCategory, string]>).map(([cat, label]) => (
+            <button
+              key={cat || 'ALL'}
+              type="button"
+              onClick={() => {
+                setSubCategory(cat)
+                if (cat && testTypeCode && LAB_TEST_SUBCATEGORIES[testTypeCode as LabTestTypeCode] !== cat) {
+                  setTestTypeCode('')
+                }
+              }}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                subCategory === cat
+                  ? 'bg-brand-600 text-white shadow-sm'
+                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {([
+            ['ALL', 'All Statuses'],
+            ['IN_PROGRESS', 'In Progress'],
+            ['AWAITING_APPROVAL', 'Awaiting Approval'],
+            ['APPROVED', 'Approved Results']
+          ] as const).map(([bucket, label]) => (
+            <button
+              key={bucket}
+              type="button"
+              onClick={() => {
+                setWorkflowBucket(bucket)
+                if (bucket !== 'ALL') setStatus('')
+              }}
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                workflowBucket === bucket
+                  ? 'bg-slate-800 text-white'
+                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="card mb-4 flex flex-wrap items-end gap-3 p-3.5">
         <div className="min-w-[220px] flex-1">
           <label className="label">Search</label>
@@ -58,9 +138,9 @@ export function LaboratoryTestsPage() {
         </div>
         <div>
           <label className="label">Test type</label>
-          <select className="input w-52" value={testTypeCode} onChange={(e) => setTestTypeCode(e.target.value)}>
+          <select className="input w-64" value={testTypeCode} onChange={(e) => setTestTypeCode(e.target.value)}>
             <option value="">All test types</option>
-            {IMPLEMENTED_LAB_TESTS.map((t) => (
+            {visibleTestTypes.map((t) => (
               <option key={t} value={t}>
                 {LAB_TEST_LABELS[t]}
               </option>

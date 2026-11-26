@@ -36,6 +36,33 @@ import { CubeCrushingPanel } from './lab/CubeCrushingPanel'
 import { ProctorTestPanel } from './lab/ProctorTestPanel'
 import { SpecificGravityPanel } from './lab/SpecificGravityPanel'
 import { UcsTestPanel } from './lab/UcsTestPanel'
+import { AggregateSievePanel } from './lab/AggregateSievePanel'
+import { AggregateSgAbsorptionPanel } from './lab/AggregateSgAbsorptionPanel'
+import { BulkDensityVoidsPanel, OrganicImpuritiesPanel, SandBulkingPanel, SiltClayPanel } from './lab/AggregatePhysicalPanel'
+import { AcvAivPanel, LaAbrasionPanel, ShapeIndexPanel } from './lab/AggregateMechanicalPanel'
+import type {
+  AcvAivResult,
+  AggregateAcvRawInput,
+  AggregateAivRawInput,
+  AggregateSieveRawInput,
+  AggregateSieveResult,
+  AggregateSgResult,
+  BulkDensityVoidsRawInput,
+  BulkDensityVoidsResult,
+  CoarseAggSgRawInput,
+  ElongationRawInput,
+  FineAggSgRawInput,
+  FlakinessRawInput,
+  LaAbrasionRawInput,
+  LaAbrasionResult,
+  OrganicImpuritiesRawInput,
+  OrganicImpuritiesResult,
+  SandBulkingRawInput,
+  SandBulkingResult,
+  ShapeIndexResult,
+  SiltClayRawInput,
+  SiltClayResult
+} from '@shared/lab'
 
 export const WORKFLOW_TONE: Record<TestWorkflowStatus, 'slate' | 'blue' | 'amber' | 'red' | 'green'> = {
   DRAFT: 'slate',
@@ -261,6 +288,120 @@ export function LabTestDetailPage() {
           key={`${test.id}-${latestMeas?.id ?? 0}`}
           initialInput={(latestMeas?.rawInput as UcsRawInput | undefined) ?? null}
           result={(activeRun?.results as UcsResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {(test.testTypeCode === 'FA_SIEVE_ANALYSIS' || test.testTypeCode === 'CA_SIEVE_ANALYSIS') && (
+        <AggregateSievePanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          kind={test.testTypeCode === 'FA_SIEVE_ANALYSIS' ? 'FINE' : 'COARSE'}
+          initialInput={(latestMeas?.rawInput as AggregateSieveRawInput | undefined) ?? null}
+          result={(activeRun?.results as AggregateSieveResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {(test.testTypeCode === 'FA_SPECIFIC_GRAVITY' || test.testTypeCode === 'CA_SPECIFIC_GRAVITY') && (
+        <AggregateSgAbsorptionPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          kind={test.testTypeCode === 'FA_SPECIFIC_GRAVITY' ? 'FINE' : 'COARSE'}
+          initialInput={(latestMeas?.rawInput as FineAggSgRawInput | CoarseAggSgRawInput | undefined) ?? null}
+          result={(activeRun?.results as AggregateSgResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {(test.testTypeCode === 'FA_MOISTURE_CONTENT' || test.testTypeCode === 'CA_MOISTURE_CONTENT') && (
+        <MoistureTestPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as MoistureRawInput | undefined) ?? null}
+          result={(activeRun?.results as MoistureResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {test.testTypeCode === 'FA_SILT_CLAY' && (
+        <SiltClayPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as SiltClayRawInput | undefined) ?? null}
+          result={(activeRun?.results as SiltClayResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {test.testTypeCode === 'FA_BULKING' && (
+        <SandBulkingPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as SandBulkingRawInput | undefined) ?? null}
+          result={(activeRun?.results as SandBulkingResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {test.testTypeCode === 'FA_ORGANIC_IMPURITIES' && (
+        <OrganicImpuritiesPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as OrganicImpuritiesRawInput | undefined) ?? null}
+          result={(activeRun?.results as OrganicImpuritiesResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {(test.testTypeCode === 'CA_ACV' || test.testTypeCode === 'CA_AIV') && (
+        <AcvAivPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          kind={test.testTypeCode === 'CA_ACV' ? 'ACV' : 'AIV'}
+          initialInput={(latestMeas?.rawInput as AggregateAcvRawInput | AggregateAivRawInput | undefined) ?? null}
+          result={(activeRun?.results as AcvAivResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {(test.testTypeCode === 'CA_FLAKINESS' || test.testTypeCode === 'CA_ELONGATION') && (
+        <ShapeIndexPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          kind={test.testTypeCode === 'CA_FLAKINESS' ? 'FLAKINESS' : 'ELONGATION'}
+          initialInput={(latestMeas?.rawInput as FlakinessRawInput | ElongationRawInput | undefined) ?? null}
+          result={(activeRun?.results as ShapeIndexResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {test.testTypeCode === 'CA_LA_ABRASION' && (
+        <LaAbrasionPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as LaAbrasionRawInput | undefined) ?? null}
+          result={(activeRun?.results as LaAbrasionResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {test.testTypeCode === 'CA_BULK_DENSITY_VOIDS' && (
+        <BulkDensityVoidsPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          initialInput={(latestMeas?.rawInput as BulkDensityVoidsRawInput | undefined) ?? null}
+          result={(activeRun?.results as BulkDensityVoidsResult | undefined) ?? null}
           canEdit={canEdit}
           busy={busy}
           onSave={handleSave}

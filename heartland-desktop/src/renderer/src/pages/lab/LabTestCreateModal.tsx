@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { ImplementedLabTestCode, LabTestDetail, StandardEditionRecord } from '@shared/lab'
-import { IMPLEMENTED_LAB_TESTS, LAB_TEST_LABELS } from '@shared/lab'
+import type { ImplementedLabTestCode, LabTestDetail, LabTestSubCategory, StandardEditionRecord } from '@shared/lab'
+import { IMPLEMENTED_LAB_TESTS, LAB_SUBCATEGORY_LABELS, LAB_TEST_LABELS, LAB_TEST_SUBCATEGORIES } from '@shared/lab'
 import type { ProjectSummary, SampleRecord } from '@shared/types'
 import { call } from '../../api'
 import { strOrNull, useAsync } from '../../hooks'
@@ -43,7 +43,21 @@ export function LabTestCreateModal({
   )
 
   const [sampleId, setSampleId] = useState('')
+  const [subCategory, setSubCategory] = useState<'ALL' | LabTestSubCategory>('ALL')
   const [testTypeCode, setTestTypeCode] = useState<ImplementedLabTestCode>('SIEVE_ANALYSIS')
+
+  const filteredTestTypes =
+    subCategory === 'ALL'
+      ? IMPLEMENTED_LAB_TESTS
+      : IMPLEMENTED_LAB_TESTS.filter((t) => LAB_TEST_SUBCATEGORIES[t] === subCategory)
+
+  const handleCategoryChange = (next: 'ALL' | LabTestSubCategory) => {
+    setSubCategory(next)
+    if (next !== 'ALL' && LAB_TEST_SUBCATEGORIES[testTypeCode] !== next) {
+      const first = IMPLEMENTED_LAB_TESTS.find((t) => LAB_TEST_SUBCATEGORIES[t] === next)
+      if (first) setTestTypeCode(first)
+    }
+  }
   const [standardEditionId, setStandardEditionId] = useState('')
   const [testReference, setTestReference] = useState('')
   const [testDate, setTestDate] = useState(new Date().toISOString().slice(0, 10))
@@ -159,13 +173,25 @@ export function LabTestCreateModal({
               </select>
             </Field>
 
+            <Field label="Category">
+              <select
+                className="input"
+                value={subCategory}
+                onChange={(e) => handleCategoryChange(e.target.value as 'ALL' | LabTestSubCategory)}
+              >
+                <option value="ALL">All Categories</option>
+                <option value="SOIL_CONCRETE">{LAB_SUBCATEGORY_LABELS.SOIL_CONCRETE}</option>
+                <option value="FINE_AGGREGATE">{LAB_SUBCATEGORY_LABELS.FINE_AGGREGATE}</option>
+                <option value="COARSE_AGGREGATE">{LAB_SUBCATEGORY_LABELS.COARSE_AGGREGATE}</option>
+              </select>
+            </Field>
             <Field label="Test type">
               <select
                 className="input"
                 value={testTypeCode}
                 onChange={(e) => setTestTypeCode(e.target.value as ImplementedLabTestCode)}
               >
-                {IMPLEMENTED_LAB_TESTS.map((t) => (
+                {filteredTestTypes.map((t) => (
                   <option key={t} value={t}>
                     {LAB_TEST_LABELS[t]}
                   </option>
@@ -182,6 +208,24 @@ export function LabTestCreateModal({
                 </option>
               ))}
             </select>
+            {(() => {
+              const chosen = matchingStandards.find((s) => s.id === Number(standardEditionId))
+              if (!chosen?.apparatusNotes && !chosen?.specimenPrepNotes) return null
+              return (
+                <div className="mt-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 space-y-1">
+                  {chosen.apparatusNotes && (
+                    <p>
+                      <span className="font-semibold text-slate-700">Apparatus:</span> {chosen.apparatusNotes}
+                    </p>
+                  )}
+                  {chosen.specimenPrepNotes && (
+                    <p>
+                      <span className="font-semibold text-slate-700">Specimen prep:</span> {chosen.specimenPrepNotes}
+                    </p>
+                  )}
+                </div>
+              )
+            })()}
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
