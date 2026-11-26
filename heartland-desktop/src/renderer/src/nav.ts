@@ -35,7 +35,7 @@ export const NAV: NavModule[] = [
   { path: '/samples', label: 'Samples', icon: TestTubes, description: 'Sample register traceable to projects and boreholes.' },
   { path: '/analysis', label: 'Engineering Analysis', icon: Calculator, description: 'Standards registry, calculation versions, USCS soil classification, specification compliance and interpretations.' },
   { path: '/qa', label: 'Quality Assurance', icon: ShieldCheck, description: 'Submission, review, correction requests and approvals.' },
-  { path: '/reports', label: 'Reports', icon: FileText, phase: 7, description: 'Individual and consolidated PDF reports with revision control.' },
+  { path: '/reports', label: 'Reports', icon: FileText, description: 'Individual and consolidated PDF reports with revision control.' },
   { path: '/users', label: 'Users and Permissions', icon: Users, anyOf: ['users.manage', 'audit.view'] },
   { path: '/settings', label: 'Settings', icon: Settings, anyOf: ['settings.manage'] },
   { path: '/backup', label: 'Backup and Restore', icon: DatabaseBackup, anyOf: ['backups.manage'] }

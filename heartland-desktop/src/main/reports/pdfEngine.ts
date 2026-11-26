@@ -1,0 +1,672 @@
+import PDFDocument from 'pdfkit'
+import type {
+  AtterbergRawInput,
+  AtterbergResult,
+  CbrRawInput,
+  CbrResult,
+  CubeCrushingRawInput,
+  CubeCrushingResult,
+  LabTestDetail,
+  MoistureRawInput,
+  MoistureResult,
+  ProctorRawInput,
+  ProctorResult,
+  SieveRawInput,
+  SieveResult,
+  SpecificGravityRawInput,
+  SpecificGravityResult,
+  UcsRawInput,
+  UcsResult
+} from '@shared/lab'
+import type {
+  DcpRawInput,
+  DcpResult,
+  FdtRawInput,
+  FdtResult,
+  FieldTestDetail,
+  ReboundHammerRawInput,
+  ReboundHammerResult,
+  SptRawInput,
+  SptResult
+} from '@shared/field'
+import type { ProjectAnalysisSummary } from '@shared/analysis'
+import type { AppSettings, BoreholeRecord, LocationRecord, ProjectDetail, SampleRecord } from '@shared/types'
+import { drawLineChart } from './charts'
+
+type Doc = InstanceType<typeof PDFDocument>
+
+export interface ReportSignOff {
+  reportReference: string
+  revisionNo: number
+  statusLabel: string
+  reportDate: string
+  preparedBy: string
+  checkedBy: string
+  approvedBy: string
+  notes: string
+}
+
+export interface IndividualLabReportPayload {
+  settings: AppSettings
+  project: ProjectDetail
+  clientName: string
+  sampleReference: string
+  test: LabTestDetail
+  signOff: ReportSignOff
+}
+
+export interface IndividualFieldReportPayload {
+  settings: AppSettings
+  project: ProjectDetail
+  clientName: string
+  test: FieldTestDetail
+  signOff: ReportSignOff
+}
+
+export interface ConsolidatedReportPayload {
+  settings: AppSettings
+  project: ProjectDetail
+  clientName: string
+  locations: LocationRecord[]
+  boreholes: BoreholeRecord[]
+  samples: SampleRecord[]
+  analysis: ProjectAnalysisSummary
+  labTests: LabTestDetail[]
+  fieldTests: FieldTestDetail[]
+  signOff: ReportSignOff
+}
+
+function renderToBuffer(build: (doc: Doc) => void): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 42, bufferPages: true })
+    const chunks: Buffer[] = []
+    doc.on('data', (c: Buffer) => chunks.push(c))
+    doc.on('end', () => resolve(Buffer.concat(chunks)))
+    doc.on('error', reject)
+    build(doc)
+    doc.end()
+  })
+}
+
+function drawHeader(doc: Doc, settings: AppSettings, title: string, signOff: ReportSignOff): void {
+  const w = doc.page.width
+  doc.rect(0, 0, w, 64).fill('#0b1b33')
+  doc.font('Helvetica-Bold').fontSize(15).fillColor('#ffffff').text(settings.laboratoryName || 'Heartland Laboratory', 42, 16)
+  doc.font('Helvetica').fontSize(8.5).fillColor('#cbd5e1').text(settings.laboratoryAddress || 'Civil Engineering & Geotechnical Testing Laboratory', 42, 36)
+  doc.font('Helvetica-Bold').fontSize(10).fillColor('#ffffff').text(signOff.reportReference, w - 180, 18, { width: 138, align: 'right' })
+  doc.font('Helvetica').fontSize(8.5).fillColor('#cbd5e1').text(`Rev ${signOff.revisionNo} · ${signOff.statusLabel}`, w - 180, 34, { width: 138, align: 'right' })
+  doc.y = 78
+  doc.font('Helvetica-Bold').fontSize(13).fillColor('#0f172a').text(title, 42)
+  doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text(`Report date: ${signOff.reportDate}`, 42)
+  doc.moveDown(0.5)
+  doc.moveTo(42, doc.y).lineTo(w - 42, doc.y).strokeColor('#cbd5e1').lineWidth(0.8).stroke()
+  doc.moveDown(0.6)
+}
+
+function ensureSpace(doc: Doc, needed: number): void {
+  if (doc.y + needed > doc.page.height - 80) doc.addPage()
+}
+
+function sectionTitle(doc: Doc, text: string): void {
+  ensureSpace(doc, 32)
+  doc.moveDown(0.4)
+  doc.font('Helvetica-Bold').fontSize(10).fillColor('#1e3a8a').text(text.toUpperCase(), 42)
+  doc.moveDown(0.25)
+}
+
+function drawKeyValueGrid(doc: Doc, pairs: [string, string][]): void {
+  const left = 42
+  const colW = (doc.page.width - 84) / 2
+  for (let i = 0; i < pairs.length; i += 2) {
+    ensureSpace(doc, 22)
+    const y = doc.y
+    for (let c = 0; c < 2 && i + c < pairs.length; c++) {
+      const [k, v] = pairs[i + c]
+      const x = left + c * colW
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#64748b').text(`${k}:`, x, y, { width: 105 })
+      doc.font('Helvetica').fontSize(8.5).fillColor('#0f172a').text(v || '—', x + 105, y, { width: colW - 115 })
+    }
+    doc.y = y + 16
+  }
+  doc.moveDown(0.3)
+}
+
+function drawTable(doc: Doc, headers: string[], rows: string[][], colWidths?: number[]): void {
+  const totalW = doc.page.width - 84
+  const widths = colWidths ?? headers.map(() => totalW / headers.length)
+
+  const renderHeader = () => {
+    ensureSpace(doc, 26)
+    const y = doc.y
+    doc.rect(42, y, totalW, 18).fill('#f1f5f9')
+    let x = 42
+    headers.forEach((h, idx) => {
+      doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#334155').text(h, x + 4, y + 5, { width: widths[idx] - 8 })
+      x += widths[idx]
+    })
+    doc.y = y + 18
+  }
+
+  renderHeader()
+  for (const row of rows) {
+    if (doc.y + 18 > doc.page.height - 75) {
+      doc.addPage()
+      renderHeader()
+    }
+    const y = doc.y
+    let x = 42
+    row.forEach((cell, idx) => {
+      doc.font('Helvetica').fontSize(8).fillColor('#0f172a').text(cell ?? '—', x + 4, y + 4, {
+        width: widths[idx] - 8,
+        lineBreak: false,
+        ellipsis: true
+      })
+      x += widths[idx]
+    })
+    doc.moveTo(42, y + 16).lineTo(42 + totalW, y + 16).strokeColor('#e2e8f0').lineWidth(0.5).stroke()
+    doc.y = y + 16
+  }
+  doc.moveDown(0.4)
+}
+
+function drawSignOffBlock(doc: Doc, signOff: ReportSignOff): void {
+  ensureSpace(doc, 85)
+  doc.moveDown(0.6)
+  if (signOff.notes) {
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#334155').text('Report notes:', 42)
+    doc.font('Helvetica').fontSize(8.5).fillColor('#0f172a').text(signOff.notes, 42, doc.y, { width: doc.page.width - 84 })
+    doc.moveDown(0.5)
+  }
+  const y = doc.y
+  const w = (doc.page.width - 84) / 3
+  const cols: [string, string][] = [
+    ['Prepared by', signOff.preparedBy],
+    ['Checked / Reviewed by', signOff.checkedBy || 'Pending review'],
+    ['Approved by', signOff.approvedBy || 'Pending approval']
+  ]
+  cols.forEach(([label, val], idx) => {
+    const x = 42 + idx * w
+    doc.rect(x, y, w - 6, 42).strokeColor('#cbd5e1').lineWidth(0.7).stroke()
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#64748b').text(label.toUpperCase(), x + 6, y + 6)
+    doc.font('Helvetica').fontSize(8.5).fillColor('#0f172a').text(val, x + 6, y + 20, { width: w - 18 })
+  })
+  doc.y = y + 50
+}
+
+function stampFooters(doc: Doc, signOff: ReportSignOff): void {
+  const range = doc.bufferedPageRange()
+  for (let i = range.start; i < range.start + range.count; i++) {
+    doc.switchToPage(i)
+    const y = doc.page.height - 34
+    doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(
+      `Heartland Desktop · ${signOff.reportReference} (Rev ${signOff.revisionNo}) · Page ${i + 1} of ${range.count}`,
+      42,
+      y,
+      { width: doc.page.width - 84, align: 'center' }
+    )
+  }
+}
+
+function renderLabBody(doc: Doc, test: LabTestDetail): void {
+  const cur = test.resultsHistory.find((r) => r.isCurrent) ?? test.resultsHistory[0]
+  const raw = test.measurements[0]?.rawInput
+  if (!cur) return
+
+  sectionTitle(doc, 'Calculated Results')
+  const res = cur.results as Record<string, unknown>
+
+  switch (test.testTypeCode) {
+    case 'MOISTURE_CONTENT': {
+      const r = res as unknown as MoistureResult
+      drawKeyValueGrid(doc, [['Average moisture content', r.averageMoisturePct != null ? `${r.averageMoisturePct.toFixed(1)} %` : '—']])
+      drawTable(
+        doc,
+        ['Container', 'Water mass (g)', 'Dry soil mass (g)', 'Moisture (%)'],
+        r.trials.map((t) => [t.containerId, t.waterMassG.toFixed(2), t.drySoilMassG.toFixed(2), t.moisturePct.toFixed(1)])
+      )
+      break
+    }
+    case 'SIEVE_ANALYSIS': {
+      const r = res as unknown as SieveResult
+      drawKeyValueGrid(doc, [
+        ['Total dry mass', `${r.totalDryMassG.toFixed(1)} g`],
+        ['Pan mass / Discrepancy', `${r.panMassG.toFixed(1)} g (${r.massLossPct.toFixed(2)}%)`],
+        ['D10 / D30 / D60', `${r.d10Mm ?? '—'} / ${r.d30Mm ?? '—'} / ${r.d60Mm ?? '—'} mm`],
+        ['Cu / Cc', `${r.cu ?? '—'} / ${r.cc ?? '—'}`]
+      ])
+      drawTable(
+        doc,
+        ['Sieve (mm)', 'Retained (g)', '% Retained', 'Cum. % Retained', '% Passing'],
+        r.rows.map((x) => [String(x.sieveSizeMm), x.massRetainedG.toFixed(2), `${x.pctRetained.toFixed(2)}%`, `${x.cumPctRetained.toFixed(2)}%`, `${x.pctPassing.toFixed(2)}%`])
+      )
+      if (r.curve.length >= 2) {
+        ensureSpace(doc, 185)
+        drawLineChart(doc, {
+          x: 42,
+          y: doc.y,
+          width: doc.page.width - 84,
+          height: 170,
+          title: 'Particle-Size Distribution Curve',
+          xLabel: 'Particle Diameter (mm, log scale)',
+          yLabel: '% Passing',
+          xScale: 'log',
+          yDomain: [0, 100],
+          series: [{ name: '% Passing', color: '#245cb8', points: r.curve.map((c) => ({ x: c.sieveSizeMm, y: c.pctPassing })) }]
+        })
+        doc.y += 178
+      }
+      break
+    }
+    case 'ATTERBERG_LIMITS': {
+      const r = res as unknown as AtterbergResult
+      drawKeyValueGrid(doc, [
+        ['Liquid Limit (LL)', r.liquidLimitPct != null ? `${r.liquidLimitPct.toFixed(1)} %` : 'NP'],
+        ['Plastic Limit (PL)', r.plasticLimitPct != null ? `${r.plasticLimitPct.toFixed(1)} %` : 'NP'],
+        ['Plasticity Index (PI)', r.plasticityIndexPct != null ? `${r.plasticityIndexPct.toFixed(1)} %` : 'NP'],
+        ['Plasticity Chart / R²', `${r.uscsPlasticityClass ?? '—'} (R² = ${r.rSquared ?? '—'})`]
+      ])
+      if (r.flowCurve.length >= 2) {
+        ensureSpace(doc, 180)
+        drawLineChart(doc, {
+          x: 42,
+          y: doc.y,
+          width: doc.page.width - 84,
+          height: 165,
+          title: 'Casagrande Flow Curve',
+          xLabel: 'Number of Blows (log scale)',
+          yLabel: 'Moisture (%)',
+          xScale: 'log',
+          referenceLinesX: [{ x: 25, label: 'N=25' }],
+          series: [
+            { name: 'Fitted', color: '#245cb8', points: r.flowCurve.map((c) => ({ x: c.blows, y: c.fittedPct })) },
+            { name: 'Measured', color: '#0f172a', drawLine: false, points: r.flowCurve.map((c) => ({ x: c.blows, y: c.moisturePct })) }
+          ]
+        })
+        doc.y += 174
+      }
+      break
+    }
+    case 'CBR': {
+      const r = res as unknown as CbrResult
+      const cbrIn = raw as CbrRawInput | undefined
+      drawKeyValueGrid(doc, [
+        ['Specimen ID', r.specimenId],
+        ['Condition', cbrIn?.soaked ? `Soaked (${cbrIn.soakingHours ?? '—'} h, swell ${cbrIn.swellPct ?? '—'}%)` : 'Unsoaked'],
+        ['CBR @ 2.5 mm', r.cbr25Pct != null ? `${r.cbr25Pct.toFixed(1)} %` : '—'],
+        ['CBR @ 5.0 mm', r.cbr50Pct != null ? `${r.cbr50Pct.toFixed(1)} %` : '—'],
+        ['Reported CBR', r.reportedCbrPct != null ? `${r.reportedCbrPct.toFixed(1)} % (at ${r.governingPenetrationMm} mm)` : '—']
+      ])
+      if (r.curve.length >= 2) {
+        ensureSpace(doc, 180)
+        drawLineChart(doc, {
+          x: 42,
+          y: doc.y,
+          width: doc.page.width - 84,
+          height: 165,
+          title: 'CBR Load-Penetration Curve',
+          xLabel: 'Corrected Penetration (mm)',
+          yLabel: 'Load (kN)',
+          referenceLinesX: [{ x: 2.5, label: '2.5' }, { x: 5.0, label: '5.0' }],
+          series: [{ name: 'Load', color: '#245cb8', points: r.curve.map((c) => ({ x: c.correctedPenetrationMm, y: c.loadKn })) }]
+        })
+        doc.y += 174
+      }
+      break
+    }
+    case 'CUBE_CRUSHING': {
+      const r = res as unknown as CubeCrushingResult
+      const cIn = raw as CubeCrushingRawInput | undefined
+      drawKeyValueGrid(doc, [
+        ['Concrete grade', r.concreteGrade],
+        ['Age at testing', r.ageDays != null ? `${r.ageDays} days` : '—'],
+        ['Casting / Testing', `${cIn?.castingDate ?? '—'} / ${cIn?.testingDate ?? '—'}`],
+        ['Average strength', r.averageStrengthMpa != null ? `${r.averageStrengthMpa.toFixed(2)} MPa` : '—']
+      ])
+      drawTable(
+        doc,
+        ['Cube ID', 'Area (mm²)', 'Load (kN)', 'Density (kg/m³)', 'Strength (MPa)', 'Failure mode'],
+        r.specimens.map((s) => [s.cubeId, s.loadedAreaMm2.toFixed(0), s.failureLoadKn.toFixed(2), s.densityKgM3 ? String(s.densityKgM3) : '—', s.compressiveStrengthMpa.toFixed(2), s.failureMode])
+      )
+      break
+    }
+    case 'PROCTOR': {
+      const r = res as unknown as ProctorResult
+      drawKeyValueGrid(doc, [
+        ['Compaction effort', r.compactionEffort],
+        ['Maximum Dry Density', r.mddMgM3 != null ? `${r.mddMgM3.toFixed(3)} Mg/m³` : '—'],
+        ['Optimum Moisture (OMC)', r.omcPct != null ? `${r.omcPct.toFixed(1)} %` : '—'],
+        ['Curve method', r.methodUsed ?? '—']
+      ])
+      drawTable(
+        doc,
+        ['Point', 'Moisture (%)', 'Wet density (Mg/m³)', 'Dry density (Mg/m³)', 'ZAV (Mg/m³)'],
+        r.points.map((p) => [p.pointId, `${p.moisturePct.toFixed(1)}%`, p.wetDensityMgM3.toFixed(3), p.dryDensityMgM3.toFixed(3), p.zavDryDensityMgM3 != null ? p.zavDryDensityMgM3.toFixed(3) : '—'])
+      )
+      if (r.fittedCurve.length >= 2) {
+        ensureSpace(doc, 180)
+        drawLineChart(doc, {
+          x: 42,
+          y: doc.y,
+          width: doc.page.width - 84,
+          height: 165,
+          title: 'Moisture-Density Compaction Curve',
+          xLabel: 'Moisture Content (%)',
+          yLabel: 'Dry Density (Mg/m³)',
+          series: [{ name: 'Dry density', color: '#245cb8', points: r.fittedCurve.map((c) => ({ x: c.moisturePct, y: c.fittedDryDensityMgM3 })) }]
+        })
+        doc.y += 174
+      }
+      break
+    }
+    case 'SPECIFIC_GRAVITY': {
+      const r = res as unknown as SpecificGravityResult
+      drawKeyValueGrid(doc, [['Average Specific Gravity (Gs)', r.averageGs != null ? r.averageGs.toFixed(3) : '—']])
+      drawTable(
+        doc,
+        ['Pycnometer', 'Dry soil mass (g)', 'Displaced water (g)', 'Specific gravity (Gs)'],
+        r.trials.map((t) => [t.pycnometerId, t.drySoilMassG.toFixed(2), t.displacedWaterMassG.toFixed(2), t.specificGravity.toFixed(3)])
+      )
+      break
+    }
+    case 'UCS': {
+      const r = res as unknown as UcsResult
+      drawKeyValueGrid(doc, [
+        ['Specimen ID / H:D', `${r.specimenId} (H/D = ${r.hToDRatio})`],
+        ['Peak strength (qu)', r.peakStrengthKpa != null ? `${r.peakStrengthKpa.toFixed(1)} kPa` : '—'],
+        ['Undrained shear (cu)', r.undrainedShearStrengthKpa != null ? `${r.undrainedShearStrengthKpa.toFixed(1)} kPa` : '—'],
+        ['Strain at failure', r.strainAtFailurePct != null ? `${r.strainAtFailurePct.toFixed(2)} %` : '—']
+      ])
+      if (r.curve.length >= 2) {
+        ensureSpace(doc, 180)
+        drawLineChart(doc, {
+          x: 42,
+          y: doc.y,
+          width: doc.page.width - 84,
+          height: 165,
+          title: 'UCS Stress-Strain Curve',
+          xLabel: 'Axial Strain (%)',
+          yLabel: 'Axial Stress (kPa)',
+          series: [{ name: 'Stress', color: '#245cb8', points: r.curve.map((c) => ({ x: c.axialStrainPct, y: c.stressKpa })) }]
+        })
+        doc.y += 174
+      }
+      break
+    }
+  }
+
+  if (cur.validation.length > 0) {
+    sectionTitle(doc, 'Validation & Engineering Notes')
+    for (const v of cur.validation) {
+      ensureSpace(doc, 16)
+      doc.font('Helvetica').fontSize(8).fillColor(v.severity === 'error' ? '#b91c1c' : '#92400e').text(`• [${v.severity.toUpperCase()}] ${v.message}`, 42)
+    }
+  }
+  void (raw as MoistureRawInput | SieveRawInput | AtterbergRawInput | ProctorRawInput | SpecificGravityRawInput | UcsRawInput | undefined)
+}
+
+function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
+  const cur = test.resultsHistory.find((r) => r.isCurrent) ?? test.resultsHistory[0]
+  const raw = test.measurements[0]?.rawInput
+  if (!cur) return
+
+  sectionTitle(doc, 'Calculated Field Results')
+  const res = cur.results as Record<string, unknown>
+
+  switch (test.testTypeCode) {
+    case 'SPT': {
+      const r = res as unknown as SptResult
+      const sIn = raw as SptRawInput | undefined
+      drawKeyValueGrid(doc, [
+        ['Depth interval', `${r.depthFromM.toFixed(2)} – ${r.depthToM.toFixed(2)} m`],
+        ['Measured N-value', `${r.measuredN ?? '—'}${r.refusal ? ' (REFUSAL)' : ''}`],
+        ['Corrected N60', r.n60 != null ? String(r.n60) : 'Not applied'],
+        ['Seating / Test drive', `${r.seatingBlows} blows (${r.seatingPenetrationMm} mm) / ${r.testDrivePenetrationMm} mm`],
+        ['Soil description', sIn?.soilDescription ?? '—'],
+        ['Hammer / Groundwater', `${sIn?.hammerType || '—'} / ${sIn?.groundwaterDepthM != null ? `${sIn.groundwaterDepthM} m` : 'None'}`]
+      ])
+      doc.font('Helvetica').fontSize(8).fillColor('#475569').text(r.correctionNote, 42)
+      break
+    }
+    case 'DCP': {
+      const r = res as unknown as DcpResult
+      const dIn = raw as DcpRawInput | undefined
+      drawKeyValueGrid(doc, [
+        ['Depth span', `${r.initialDepthMm} – ${r.finalDepthMm} mm`],
+        ['Total blows / Penetration', `${r.totalBlows} blows / ${r.totalPenetrationMm} mm`],
+        ['Average DPI', r.averageDpiMmPerBlow != null ? `${r.averageDpiMmPerBlow} mm/blow` : '—'],
+        ['Profile notes', dIn?.soilProfileNotes || '—']
+      ])
+      drawTable(
+        doc,
+        r.includeEmpiricalCbrEstimate
+          ? ['Depth (mm)', 'Δ Blows', 'Δ Pen (mm)', 'DPI (mm/blow)', 'Emp. CBR (%)']
+          : ['Depth (mm)', 'Δ Blows', 'Δ Pen (mm)', 'DPI (mm/blow)'],
+        r.intervals.map((iv) =>
+          r.includeEmpiricalCbrEstimate
+            ? [`${iv.fromDepthMm}–${iv.toDepthMm}`, String(iv.deltaBlows), String(iv.deltaPenetrationMm), iv.dpiMmPerBlow.toFixed(2), iv.empiricalCbrEstimatePct != null ? String(iv.empiricalCbrEstimatePct) : '—']
+            : [`${iv.fromDepthMm}–${iv.toDepthMm}`, String(iv.deltaBlows), String(iv.deltaPenetrationMm), iv.dpiMmPerBlow.toFixed(2)]
+        )
+      )
+      if (r.penetrationCurve.length >= 2) {
+        ensureSpace(doc, 180)
+        drawLineChart(doc, {
+          x: 42,
+          y: doc.y,
+          width: doc.page.width - 84,
+          height: 165,
+          title: 'DCP Penetration Depth vs Cumulative Blows',
+          xLabel: 'Cumulative Blows',
+          yLabel: 'Depth (mm)',
+          reverseY: true,
+          series: [{ name: 'Depth', color: '#245cb8', points: r.penetrationCurve.map((c) => ({ x: c.cumulativeBlows, y: c.depthMm })) }]
+        })
+        doc.y += 174
+      }
+      doc.font('Helvetica').fontSize(8).fillColor('#475569').text(r.correlationNote, 42)
+      break
+    }
+    case 'FDT': {
+      const r = res as unknown as FdtResult
+      const fIn = raw as FdtRawInput | undefined
+      drawKeyValueGrid(doc, [
+        ['Sand in hole / Volume', `${r.sandInHoleMassG ?? '—'} g / ${r.holeVolumeCm3 ?? '—'} cm³`],
+        ['Wet density', r.wetDensityMgM3 != null ? `${r.wetDensityMgM3.toFixed(3)} Mg/m³` : '—'],
+        ['Moisture content', r.moistureContentPct != null ? `${r.moistureContentPct.toFixed(1)} %` : '—'],
+        ['Dry density', r.dryDensityMgM3 != null ? `${r.dryDensityMgM3.toFixed(3)} Mg/m³` : '—'],
+        ['Reference MDD / Compaction', `${r.mddMgM3 ?? '—'} Mg/m³ / ${r.compactionPct != null ? `${r.compactionPct.toFixed(1)} %` : '—'}`],
+        ['Sand bulk density', fIn ? `${fIn.sandBulkDensityMgM3} Mg/m³` : '—']
+      ])
+      break
+    }
+    case 'REBOUND_HAMMER': {
+      const r = res as unknown as ReboundHammerResult
+      const rhIn = raw as ReboundHammerRawInput | undefined
+      drawKeyValueGrid(doc, [
+        ['Concrete element', r.concreteElementId],
+        ['Orientation / Correction', `${r.orientation} (${r.orientationCorrection >= 0 ? '+' : ''}${r.orientationCorrection})`],
+        ['Readings count / Outliers', `${r.count} readings / ${r.outlierCount} > ±6`],
+        ['Mean / Median', `${r.rawMean ?? '—'} / ${r.rawMedian ?? '—'}`],
+        ['Governing / Corrected R', `${r.governingReboundIndex ?? '—'} / ${r.correctedReboundNumber ?? '—'}`],
+        ['Hammer serial / Calib.', `${rhIn?.hammerSerialNo || '—'} / ${rhIn?.calibrationDate || '—'}`]
+      ])
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#92400e').text(r.disclaimer, 42, doc.y, { width: doc.page.width - 84 })
+      break
+    }
+  }
+
+  if (cur.validation.length > 0) {
+    sectionTitle(doc, 'Validation & Engineering Notes')
+    for (const v of cur.validation) {
+      ensureSpace(doc, 16)
+      doc.font('Helvetica').fontSize(8).fillColor(v.severity === 'error' ? '#b91c1c' : '#92400e').text(`• [${v.severity.toUpperCase()}] ${v.message}`, 42)
+    }
+  }
+}
+
+export function renderIndividualLabPdf(p: IndividualLabReportPayload): Promise<Buffer> {
+  return renderToBuffer((doc) => {
+    drawHeader(doc, p.settings, `${p.test.testTypeName} Report`, p.signOff)
+    sectionTitle(doc, 'Project & Test Identification')
+    drawKeyValueGrid(doc, [
+      ['Project', `${p.project.reference} — ${p.project.name}`],
+      ['Client', p.clientName],
+      ['Project location', p.project.location],
+      ['Sample reference', p.sampleReference],
+      ['Test reference', p.test.testReference],
+      ['Test date', p.test.testDate ?? '—'],
+      ['Standard & edition', `${p.test.standardCode}:${p.test.editionYear}`],
+      ['Method / Status', `${p.test.testMethod} (${p.test.status})`]
+    ])
+    renderLabBody(doc, p.test)
+    drawSignOffBlock(doc, p.signOff)
+    stampFooters(doc, p.signOff)
+  })
+}
+
+export function renderIndividualFieldPdf(p: IndividualFieldReportPayload): Promise<Buffer> {
+  return renderToBuffer((doc) => {
+    drawHeader(doc, p.settings, `${p.test.testTypeName} Report`, p.signOff)
+    sectionTitle(doc, 'Project & Investigation Identification')
+    drawKeyValueGrid(doc, [
+      ['Project', `${p.project.reference} — ${p.project.name}`],
+      ['Client', p.clientName],
+      ['Site location', p.test.locationName],
+      ['Borehole', p.test.boreholeReference ?? '—'],
+      ['Investigation ref.', p.test.testReference],
+      ['Test date', p.test.testDate ?? '—'],
+      ['Standard & edition', `${p.test.standardCode}:${p.test.editionYear}`],
+      ['Method / Status', `${p.test.testMethod} (${p.test.status})`]
+    ])
+    renderFieldBody(doc, p.test)
+    drawSignOffBlock(doc, p.signOff)
+    stampFooters(doc, p.signOff)
+  })
+}
+
+export function renderConsolidatedProjectPdf(p: ConsolidatedReportPayload): Promise<Buffer> {
+  return renderToBuffer((doc) => {
+    drawHeader(doc, p.settings, `Consolidated Project Report — ${p.project.reference}`, p.signOff)
+    sectionTitle(doc, 'Project Overview')
+    drawKeyValueGrid(doc, [
+      ['Project name', p.project.name],
+      ['Project reference', p.project.reference],
+      ['Client', p.clientName],
+      ['Project type', p.project.projectType],
+      ['Location', p.project.location],
+      ['Status', p.project.status],
+      ['Start / Completion', `${p.project.startDate ?? '—'} → ${p.project.completionDate ?? '—'}`],
+      ['Consulting engineer', p.project.consultingEngineerName ?? '—']
+    ])
+
+    sectionTitle(doc, 'Site Locations & Boreholes')
+    if (p.locations.length === 0) {
+      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text('No site locations registered.', 42)
+    } else {
+      drawTable(
+        doc,
+        ['Location', 'Elevation (m)', 'Boreholes', 'Samples', 'Description'],
+        p.locations.map((l) => [l.name, l.elevationM != null ? l.elevationM.toFixed(2) : '—', String(l.boreholeCount), String(l.sampleCount), l.description || '—'])
+      )
+    }
+    if (p.boreholes.length > 0) {
+      drawTable(
+        doc,
+        ['Borehole', 'Location', 'Depth (m)', 'Groundwater (m)', 'Method'],
+        p.boreholes.map((b) => [b.reference, b.locationName, b.depthM.toFixed(2), b.groundwaterDepthM != null ? b.groundwaterDepthM.toFixed(2) : '—', b.drillingMethod || '—'])
+      )
+    }
+
+    sectionTitle(doc, 'Sample Register')
+    if (p.samples.length === 0) {
+      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text('No samples registered.', 42)
+    } else {
+      drawTable(
+        doc,
+        ['Sample Ref', 'Type', 'Location / Borehole', 'Depth (m)', 'Status'],
+        p.samples.map((s) => [
+          s.reference,
+          s.sampleType,
+          s.boreholeReference ?? s.locationName ?? '—',
+          s.depthFromM != null && s.depthToM != null ? `${s.depthFromM}–${s.depthToM}` : '—',
+          s.status
+        ])
+      )
+    }
+
+    sectionTitle(doc, 'Combined USCS Soil Classifications (ASTM D2487)')
+    if (p.analysis.uscsClassifications.length === 0) {
+      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text('No combined USCS classifications available.', 42)
+    } else {
+      drawTable(
+        doc,
+        ['Sample', 'Sieve / Atterberg', '% < 0.075mm', 'LL / PI', 'USCS Symbol', 'Group Name'],
+        p.analysis.uscsClassifications.map((u) => [
+          u.sampleReference,
+          `${u.sieveTestRef ?? '—'} / ${u.atterbergTestRef ?? '—'}`,
+          u.pctPassing075 != null ? `${u.pctPassing075.toFixed(1)}%` : '—',
+          u.nonPlastic ? 'NP' : u.liquidLimitPct != null ? `${u.liquidLimitPct}/${u.plasticityIndexPct}` : '—',
+          u.symbol ?? 'INCOMPLETE',
+          u.groupName
+        ])
+      )
+    }
+
+    sectionTitle(doc, 'Specification Compliance Checks')
+    if (p.analysis.specEvaluations.length === 0) {
+      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text('No specification evaluations recorded.', 42)
+    } else {
+      drawTable(
+        doc,
+        ['Specification', 'Test Ref', 'Parameter', 'Range', 'Actual', 'Result'],
+        p.analysis.specEvaluations.map((e) => [
+          e.specName,
+          e.testReference,
+          e.parameterKey,
+          `${e.minValue ?? '−∞'} to ${e.maxValue ?? '+∞'} ${e.units}`,
+          e.actualValue != null ? `${e.actualValue} ${e.units}` : '—',
+          e.status
+        ])
+      )
+    }
+
+    if (p.analysis.interpretations.length > 0) {
+      sectionTitle(doc, 'Engineering Interpretations')
+      for (const interp of p.analysis.interpretations) {
+        ensureSpace(doc, 32)
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(`${interp.interpretedByName ?? 'Engineer'} (${interp.interpretedAt.slice(0, 10)}):`, 42)
+        doc.font('Helvetica').fontSize(8.5).fillColor('#334155').text(interp.summary, 42, doc.y, { width: doc.page.width - 84 })
+        if (interp.recommendation) {
+          doc.font('Helvetica-Oblique').fontSize(8).fillColor('#475569').text(`Recommendation: ${interp.recommendation}`, 42, doc.y, { width: doc.page.width - 84 })
+        }
+        doc.moveDown(0.3)
+      }
+    }
+
+    for (const lt of p.labTests) {
+      doc.addPage()
+      drawHeader(doc, p.settings, `Appendix — ${lt.testReference} (${lt.testTypeName})`, p.signOff)
+      drawKeyValueGrid(doc, [
+        ['Sample', lt.sampleReference],
+        ['Standard', `${lt.standardCode}:${lt.editionYear}`],
+        ['Status', lt.status],
+        ['Test date', lt.testDate ?? '—']
+      ])
+      renderLabBody(doc, lt)
+    }
+
+    for (const ft of p.fieldTests) {
+      doc.addPage()
+      drawHeader(doc, p.settings, `Appendix — ${ft.testReference} (${ft.testTypeName})`, p.signOff)
+      drawKeyValueGrid(doc, [
+        ['Location / Borehole', `${ft.locationName}${ft.boreholeReference ? ` / ${ft.boreholeReference}` : ''}`],
+        ['Standard', `${ft.standardCode}:${ft.editionYear}`],
+        ['Status', ft.status],
+        ['Test date', ft.testDate ?? '—']
+      ])
+      renderFieldBody(doc, ft)
+    }
+
+    drawSignOffBlock(doc, p.signOff)
+    stampFooters(doc, p.signOff)
+  })
+}

@@ -76,7 +76,13 @@ export const IPC_CHANNELS = [
   'qa:requestCorrection',
   'qa:approve',
   'qa:release',
-  'qa:reopen'
+  'qa:reopen',
+  'reports:list',
+  'reports:generate',
+  'reports:issue',
+  'reports:preview',
+  'reports:open',
+  'reports:saveAs'
 ] as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]

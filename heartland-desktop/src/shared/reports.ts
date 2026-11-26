@@ -1,0 +1,41 @@
+export const REPORT_KINDS = ['INDIVIDUAL_LAB', 'INDIVIDUAL_FIELD', 'CONSOLIDATED_PROJECT'] as const
+export type ReportKind = (typeof REPORT_KINDS)[number]
+
+export const REPORT_KIND_LABELS: Record<ReportKind, string> = {
+  INDIVIDUAL_LAB: 'Individual Laboratory Test Report',
+  INDIVIDUAL_FIELD: 'Individual Field Investigation Report',
+  CONSOLIDATED_PROJECT: 'Consolidated Project Engineering Report'
+}
+
+export type ReportRevisionStatus = 'DRAFT' | 'ISSUED' | 'SUPERSEDED'
+
+export interface ReportRevisionRecord {
+  id: number
+  reportId: number
+  revisionNo: number
+  status: ReportRevisionStatus
+  fileName: string
+  sizeBytes: number
+  sha256: string
+  preparedByName: string
+  checkedByName: string
+  approvedByName: string
+  notes: string
+  generatedByName: string | null
+  generatedAt: string
+  issuedByName: string | null
+  issuedAt: string | null
+}
+
+export interface ReportRecord {
+  id: number
+  projectId: number
+  projectReference: string
+  projectName: string
+  reportKind: ReportKind
+  targetId: number | null
+  reportReference: string
+  title: string
+  createdAt: string
+  revisions: ReportRevisionRecord[]
+}

@@ -1,0 +1,25 @@
+import { z } from 'zod'
+import { REPORT_KINDS } from './reports'
+
+const id = z.number().int().positive()
+
+export const reportListSchema = z.object({
+  projectId: id.optional()
+})
+
+export const reportGenerateSchema = z.object({
+  projectId: id,
+  reportKind: z.enum(REPORT_KINDS),
+  targetId: id.nullable().optional().default(null),
+  title: z.string().trim().max(180).default(''),
+  notes: z.string().trim().max(1000).default('')
+})
+
+export const reportIssueSchema = z.object({
+  revisionId: id,
+  notes: z.string().trim().max(1000).default('')
+})
+
+export const reportRevisionIdSchema = z.object({
+  revisionId: id
+})

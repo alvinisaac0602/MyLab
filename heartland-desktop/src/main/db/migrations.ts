@@ -480,6 +480,48 @@ BEGIN SELECT RAISE(ABORT, 'approvals is append-only'); END;
 CREATE TRIGGER approvals_no_delete BEFORE DELETE ON approvals
 BEGIN SELECT RAISE(ABORT, 'approvals is append-only'); END;
 `
+  },
+  {
+    version: 7,
+    name: 'reports: reports and immutable report_revisions',
+    sql: `
+CREATE TABLE reports (
+  id               INTEGER PRIMARY KEY,
+  project_id       INTEGER NOT NULL REFERENCES projects(id),
+  report_kind      TEXT NOT NULL CHECK (report_kind IN ('INDIVIDUAL_LAB','INDIVIDUAL_FIELD','CONSOLIDATED_PROJECT')),
+  target_id        INTEGER,
+  report_reference TEXT NOT NULL COLLATE NOCASE,
+  title            TEXT NOT NULL,
+  created_by       INTEGER REFERENCES users(id),
+  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (project_id, report_reference)
+);
+CREATE INDEX idx_reports_project ON reports(project_id);
+
+CREATE TABLE report_revisions (
+  id               INTEGER PRIMARY KEY,
+  report_id        INTEGER NOT NULL REFERENCES reports(id),
+  revision_no      INTEGER NOT NULL CHECK (revision_no >= 1),
+  status           TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','ISSUED','SUPERSEDED')),
+  file_name        TEXT NOT NULL,
+  stored_name      TEXT NOT NULL UNIQUE,
+  size_bytes       INTEGER NOT NULL CHECK (size_bytes >= 0),
+  sha256           TEXT NOT NULL,
+  prepared_by_name TEXT NOT NULL,
+  checked_by_name  TEXT NOT NULL DEFAULT '',
+  approved_by_name TEXT NOT NULL DEFAULT '',
+  notes            TEXT NOT NULL DEFAULT '',
+  generated_by     INTEGER REFERENCES users(id),
+  generated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  issued_by        INTEGER REFERENCES users(id),
+  issued_at        TEXT,
+  UNIQUE (report_id, revision_no)
+);
+CREATE INDEX idx_report_rev_report ON report_revisions(report_id);
+
+CREATE TRIGGER report_revisions_no_delete BEFORE DELETE ON report_revisions
+BEGIN SELECT RAISE(ABORT, 'report_revisions cannot be deleted'); END;
+`
   }
 ]
 

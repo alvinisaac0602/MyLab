@@ -28,6 +28,14 @@ import * as labTests from './services/labTests'
 import * as fieldTests from './services/fieldTests'
 import * as analysis from './services/analysis'
 import * as qa from './services/qa'
+import * as reports from './services/reports'
+import { copyFileSync } from 'node:fs'
+import {
+  reportListSchema,
+  reportGenerateSchema,
+  reportIssueSchema,
+  reportRevisionIdSchema
+} from '@shared/schemas-reports'
 import {
   qaQueueSchema,
   qaTargetSchema,
@@ -359,4 +367,43 @@ export function registerIpc(ctx: AppContext): void {
   define('qa:approve', { schema: qaApproveSchema, run: ({ ctx, user }, i) => qa.approveTest(ctx.db, user, i) })
   define('qa:release', { schema: qaReleaseSchema, run: ({ ctx, user }, i) => qa.releaseTest(ctx.db, user, i) })
   define('qa:reopen', { schema: qaReopenSchema, run: ({ ctx, user }, i) => qa.reopenTest(ctx.db, user, i) })
+
+  /* ----------------------------- Phase 7: report generation ----------------------------- */
+  define('reports:list', { schema: reportListSchema, run: ({ ctx, user }, i) => reports.listReports(ctx.db, user, i) })
+  define('reports:generate', {
+    schema: reportGenerateSchema,
+    run: ({ ctx, user }, i) => reports.generateReport(ctx, user, i)
+  })
+  define('reports:issue', {
+    schema: reportIssueSchema,
+    run: ({ ctx, user }, i) => reports.issueReportRevision(ctx, user, i)
+  })
+  define('reports:preview', {
+    schema: reportRevisionIdSchema,
+    run: ({ ctx, user }, i) => reports.getReportPreviewBase64(ctx, user, i.revisionId)
+  })
+  define('reports:open', {
+    schema: reportRevisionIdSchema,
+    run: async ({ ctx, user }, i) => {
+      const f = reports.resolveReportFile(ctx, user, i.revisionId)
+      const err = await shell.openPath(f.path)
+      if (err) throw new AppError('INTERNAL', `Could not open report: ${err}`)
+    }
+  })
+  define('reports:saveAs', {
+    schema: reportRevisionIdSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const f = reports.resolveReportFile(ctx, user, i.revisionId)
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Save PDF report',
+        defaultPath: f.fileName,
+        filters: [{ name: 'PDF Documents', extensions: ['pdf'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      copyFileSync(f.path, res.filePath)
+      return { saved: true, path: res.filePath }
+    }
+  })
 }

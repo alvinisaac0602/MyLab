@@ -1,0 +1,434 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { AppContext } from '../context'
+import { transaction, type Db } from '../db/database'
+import type { ReportKind, ReportRecord, ReportRevisionRecord, ReportRevisionStatus } from '@shared/reports'
+import { reportGenerateSchema, reportIssueSchema, reportListSchema } from '@shared/schemas-reports'
+import type { SessionUser } from '@shared/types'
+import type { z } from 'zod'
+import { AppError } from './errors'
+import { assertReadProject, projectScope } from './access'
+import { audit } from './audit'
+import { requirePermission } from './permissions'
+import { getSettings } from './settings'
+import { getProject } from './projects'
+import { listBoreholes, listLocations } from './sitedata'
+import { listSamples } from './samples'
+import { getLabTest, listLabTests } from './labTests'
+import { getFieldTest, listFieldTests } from './fieldTests'
+import { getProjectAnalysis } from './analysis'
+import { getApprovalHistory } from './qa'
+import {
+  renderConsolidatedProjectPdf,
+  renderIndividualFieldPdf,
+  renderIndividualLabPdf,
+  type ReportSignOff
+} from '../reports/pdfEngine'
+
+const sha256Buf = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex')
+
+interface ReportRow {
+  id: number
+  project_id: number
+  project_reference: string
+  project_name: string
+  report_kind: ReportKind
+  target_id: number | null
+  report_reference: string
+  title: string
+  created_at: string
+}
+
+interface RevRow {
+  id: number
+  report_id: number
+  revision_no: number
+  status: ReportRevisionStatus
+  file_name: string
+  stored_name: string
+  size_bytes: number
+  sha256: string
+  prepared_by_name: string
+  checked_by_name: string
+  approved_by_name: string
+  notes: string
+  generated_by_name: string | null
+  generated_at: string
+  issued_by_name: string | null
+  issued_at: string | null
+}
+
+const toRev = (r: RevRow): ReportRevisionRecord => ({
+  id: r.id,
+  reportId: r.report_id,
+  revisionNo: r.revision_no,
+  status: r.status,
+  fileName: r.file_name,
+  sizeBytes: r.size_bytes,
+  sha256: r.sha256,
+  preparedByName: r.prepared_by_name,
+  checkedByName: r.checked_by_name,
+  approvedByName: r.approved_by_name,
+  notes: r.notes,
+  generatedByName: r.generated_by_name,
+  generatedAt: r.generated_at,
+  issuedByName: r.issued_by_name,
+  issuedAt: r.issued_at
+})
+
+export function listReports(
+  db: Db,
+  user: SessionUser,
+  input: z.input<typeof reportListSchema> = {}
+): ReportRecord[] {
+  const f = reportListSchema.parse(input)
+  const scope = projectScope(user)
+  const where = [scope.sql]
+  const params: (string | number)[] = [...scope.params]
+
+  if (f.projectId) {
+    assertReadProject(db, user, f.projectId)
+    where.push('r.project_id = ?')
+    params.push(f.projectId)
+  }
+
+  const rows = db
+    .prepare(
+      `SELECT r.*, p.reference AS project_reference, p.name AS project_name
+       FROM reports r JOIN projects p ON p.id = r.project_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY r.id DESC`
+    )
+    .all(...params) as unknown as ReportRow[]
+
+  if (rows.length === 0) return []
+
+  const ids = rows.map((r) => r.id)
+  const placeholders = ids.map(() => '?').join(',')
+  const revRows = db
+    .prepare(
+      `SELECT rr.*, ug.full_name AS generated_by_name, ui.full_name AS issued_by_name
+       FROM report_revisions rr
+       LEFT JOIN users ug ON ug.id = rr.generated_by
+       LEFT JOIN users ui ON ui.id = rr.issued_by
+       WHERE rr.report_id IN (${placeholders})
+       ORDER BY rr.revision_no DESC`
+    )
+    .all(...ids) as unknown as RevRow[]
+
+  const byReport = new Map<number, ReportRevisionRecord[]>()
+  for (const rev of revRows) {
+    const list = byReport.get(rev.report_id) ?? []
+    list.push(toRev(rev))
+    byReport.set(rev.report_id, list)
+  }
+
+  return rows.map((r) => ({
+    id: r.id,
+    projectId: r.project_id,
+    projectReference: r.project_reference,
+    projectName: r.project_name,
+    reportKind: r.report_kind,
+    targetId: r.target_id,
+    reportReference: r.report_reference,
+    title: r.title,
+    createdAt: r.created_at,
+    revisions: byReport.get(r.id) ?? []
+  }))
+}
+
+function nextReportReference(db: Db, projectId: number): string {
+  const n = (db.prepare('SELECT COUNT(*) AS c FROM reports WHERE project_id = ?').get(projectId) as { c: number }).c
+  for (let i = n + 1; ; i++) {
+    const ref = `RPT-${String(i).padStart(4, '0')}`
+    if (!db.prepare('SELECT 1 FROM reports WHERE project_id = ? AND report_reference = ?').get(projectId, ref)) return ref
+  }
+}
+
+export async function generateReport(
+  ctx: AppContext,
+  actor: SessionUser,
+  input: z.input<typeof reportGenerateSchema>
+): Promise<ReportRecord> {
+  requirePermission(actor, 'reports.generate')
+  const d = reportGenerateSchema.parse(input)
+  const db = ctx.db
+  assertReadProject(db, actor, d.projectId)
+
+  const project = getProject(db, actor, d.projectId)
+  const settings = getSettings(db)
+  const reportDate = new Date().toISOString().slice(0, 10)
+
+  let defaultTitle = ''
+  let preparedBy = actor.fullName
+  let checkedBy = project.consultingEngineerName ?? ''
+  let approvedBy = ''
+
+  if (d.reportKind === 'INDIVIDUAL_LAB') {
+    if (!d.targetId) throw new AppError('VALIDATION', 'Select a laboratory test for an individual lab report')
+    const test = getLabTest(db, actor, d.targetId)
+    if (test.projectId !== d.projectId) throw new AppError('VALIDATION', 'Selected test does not belong to this project')
+    if (!test.resultsHistory.some((r) => r.isCurrent)) {
+      throw new AppError('VALIDATION', 'Calculate test results before generating a report')
+    }
+    const hist = getApprovalHistory(db, actor, { testCategory: 'LAB', testId: test.id })
+    preparedBy = test.technicianName ?? actor.fullName
+    checkedBy =
+      hist.find((h) => h.action === 'REVIEW_STARTED' || h.action === 'APPROVED')?.actedByName ??
+      project.consultingEngineerName ??
+      ''
+    approvedBy = hist.find((h) => h.action === 'APPROVED' || h.action === 'RELEASED')?.actedByName ?? ''
+    defaultTitle = `${test.testReference} — ${test.testTypeName}`
+  } else if (d.reportKind === 'INDIVIDUAL_FIELD') {
+    if (!d.targetId) throw new AppError('VALIDATION', 'Select a field investigation for an individual field report')
+    const test = getFieldTest(db, actor, d.targetId)
+    if (test.projectId !== d.projectId) throw new AppError('VALIDATION', 'Selected investigation does not belong to this project')
+    if (!test.resultsHistory.some((r) => r.isCurrent)) {
+      throw new AppError('VALIDATION', 'Calculate field results before generating a report')
+    }
+    const hist = getApprovalHistory(db, actor, { testCategory: 'FIELD', testId: test.id })
+    preparedBy = test.technicianName ?? actor.fullName
+    checkedBy =
+      hist.find((h) => h.action === 'REVIEW_STARTED' || h.action === 'APPROVED')?.actedByName ??
+      project.consultingEngineerName ??
+      ''
+    approvedBy = hist.find((h) => h.action === 'APPROVED' || h.action === 'RELEASED')?.actedByName ?? ''
+    defaultTitle = `${test.testReference} — ${test.testTypeName}`
+  } else {
+    defaultTitle = `${project.reference} — Consolidated Engineering Report`
+  }
+
+  // Determine report row & next revision number before rendering PDF so header stamps match DB row
+  const existing = db
+    .prepare(
+      `SELECT id, report_reference, title FROM reports
+       WHERE project_id = ? AND report_kind = ? AND ((? IS NULL AND target_id IS NULL) OR target_id = ?)`
+    )
+    .get(d.projectId, d.reportKind, d.targetId ?? null, d.targetId ?? null) as
+    | { id: number; report_reference: string; title: string }
+    | undefined
+
+  const reportRef = existing?.report_reference ?? nextReportReference(db, d.projectId)
+  const reportTitle = d.title || existing?.title || defaultTitle
+  const nextRev = existing
+    ? (
+        db.prepare('SELECT COALESCE(MAX(revision_no), 0) AS m FROM report_revisions WHERE report_id = ?').get(existing.id) as {
+          m: number
+        }
+      ).m + 1
+    : 1
+
+  const signOff: ReportSignOff = {
+    reportReference: reportRef,
+    revisionNo: nextRev,
+    statusLabel: 'DRAFT',
+    reportDate,
+    preparedBy,
+    checkedBy,
+    approvedBy,
+    notes: d.notes
+  }
+
+  let pdfBuffer: Buffer
+  if (d.reportKind === 'INDIVIDUAL_LAB') {
+    const test = getLabTest(db, actor, d.targetId!)
+    pdfBuffer = await renderIndividualLabPdf({
+      settings,
+      project,
+      clientName: project.clientName,
+      sampleReference: test.sampleReference,
+      test,
+      signOff
+    })
+  } else if (d.reportKind === 'INDIVIDUAL_FIELD') {
+    const test = getFieldTest(db, actor, d.targetId!)
+    pdfBuffer = await renderIndividualFieldPdf({
+      settings,
+      project,
+      clientName: project.clientName,
+      test,
+      signOff
+    })
+  } else {
+    const locations = listLocations(db, actor, { projectId: d.projectId })
+    const boreholes = listBoreholes(db, actor, { projectId: d.projectId })
+    const samples = listSamples(db, actor, { projectId: d.projectId })
+    const analysis = getProjectAnalysis(db, actor, d.projectId)
+    const labSummaries = listLabTests(db, actor, { projectId: d.projectId }).filter((t) => t.hasCurrentResult)
+    const fieldSummaries = listFieldTests(db, actor, { projectId: d.projectId }).filter((t) => t.hasCurrentResult)
+    const labTests = labSummaries.map((t) => getLabTest(db, actor, t.id))
+    const fieldTests = fieldSummaries.map((t) => getFieldTest(db, actor, t.id))
+
+    pdfBuffer = await renderConsolidatedProjectPdf({
+      settings,
+      project,
+      clientName: project.clientName,
+      locations,
+      boreholes,
+      samples,
+      analysis,
+      labTests,
+      fieldTests,
+      signOff
+    })
+  }
+
+  const projectReportDir = join(ctx.reportsDir, `project-${d.projectId}`)
+  mkdirSync(projectReportDir, { recursive: true })
+  const safeRef = reportRef.replace(/[^a-zA-Z0-9._-]/g, '_')
+  const fileName = `${safeRef}-rev${nextRev}.pdf`
+  const storedName = `${randomBytes(8).toString('hex')}.pdf`
+  const dest = join(projectReportDir, storedName)
+  writeFileSync(dest, pdfBuffer)
+
+  const sha = sha256Buf(pdfBuffer)
+  const sizeBytes = pdfBuffer.length
+
+  let reportId: number
+  try {
+    reportId = transaction(db, () => {
+      let rid = existing?.id
+      if (!rid) {
+        rid = Number(
+          db
+            .prepare(
+              `INSERT INTO reports (project_id, report_kind, target_id, report_reference, title, created_by)
+               VALUES (?, ?, ?, ?, ?, ?)`
+            )
+            .run(d.projectId, d.reportKind, d.targetId ?? null, reportRef, reportTitle, actor.id).lastInsertRowid
+        )
+      }
+      const revId = Number(
+        db
+          .prepare(
+            `INSERT INTO report_revisions
+             (report_id, revision_no, status, file_name, stored_name, size_bytes, sha256,
+              prepared_by_name, checked_by_name, approved_by_name, notes, generated_by)
+             VALUES (?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(rid, nextRev, fileName, storedName, sizeBytes, sha, preparedBy, checkedBy, approvedBy, d.notes, actor.id)
+          .lastInsertRowid
+      )
+      audit(db, {
+        userId: actor.id,
+        username: actor.username,
+        action: 'REPORT_GENERATED',
+        entityType: 'report_revisions',
+        entityId: revId,
+        projectId: d.projectId,
+        newValue: { reportReference: reportRef, revisionNo: nextRev, reportKind: d.reportKind, fileName, sha256: sha }
+      })
+      return rid
+    })
+  } catch (e) {
+    rmSync(dest, { force: true })
+    throw e
+  }
+
+  return listReports(db, actor, { projectId: d.projectId }).find((r) => r.id === reportId)!
+}
+
+export function issueReportRevision(
+  ctx: AppContext,
+  actor: SessionUser,
+  input: z.input<typeof reportIssueSchema>
+): ReportRecord {
+  requirePermission(actor, 'reports.approve')
+  const d = reportIssueSchema.parse(input)
+  const db = ctx.db
+
+  const row = db
+    .prepare(
+      `SELECT rr.id, rr.report_id, rr.revision_no, rr.status, rr.stored_name, rr.sha256, r.project_id, r.report_reference
+       FROM report_revisions rr JOIN reports r ON r.id = rr.report_id
+       WHERE rr.id = ?`
+    )
+    .get(d.revisionId) as
+    | {
+        id: number
+        report_id: number
+        revision_no: number
+        status: ReportRevisionStatus
+        stored_name: string
+        sha256: string
+        project_id: number
+        report_reference: string
+      }
+    | undefined
+
+  if (!row) throw new AppError('NOT_FOUND', 'Report revision not found')
+  assertReadProject(db, actor, row.project_id)
+  if (row.status !== 'DRAFT') {
+    throw new AppError('CONFLICT', `Only DRAFT revisions can be issued (current status: ${row.status})`)
+  }
+
+  const path = join(ctx.reportsDir, `project-${row.project_id}`, row.stored_name)
+  if (!existsSync(path)) throw new AppError('NOT_FOUND', 'Report PDF file is missing from disk')
+  if (sha256Buf(readFileSync(path)) !== row.sha256) {
+    throw new AppError('INTERNAL', 'Integrity check failed: report PDF on disk was modified')
+  }
+
+  transaction(db, () => {
+    db.prepare("UPDATE report_revisions SET status = 'SUPERSEDED' WHERE report_id = ? AND status = 'ISSUED'").run(
+      row.report_id
+    )
+    db.prepare(
+      `UPDATE report_revisions
+       SET status = 'ISSUED',
+           approved_by_name = ?,
+           notes = CASE WHEN ? <> '' THEN ? ELSE notes END,
+           issued_by = ?,
+           issued_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       WHERE id = ?`
+    ).run(actor.fullName, d.notes, d.notes, actor.id, row.id)
+
+    audit(db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'REPORT_ISSUED',
+      entityType: 'report_revisions',
+      entityId: row.id,
+      projectId: row.project_id,
+      newValue: { reportReference: row.report_reference, revisionNo: row.revision_no, status: 'ISSUED' },
+      reason: d.notes || undefined
+    })
+  })
+
+  return listReports(db, actor, { projectId: row.project_id }).find((r) => r.id === row.report_id)!
+}
+
+export function resolveReportFile(
+  ctx: AppContext,
+  user: SessionUser,
+  revisionId: number
+): { path: string; fileName: string } {
+  const row = ctx.db
+    .prepare(
+      `SELECT rr.file_name, rr.stored_name, rr.sha256, r.project_id
+       FROM report_revisions rr JOIN reports r ON r.id = rr.report_id
+       WHERE rr.id = ?`
+    )
+    .get(revisionId) as
+    | { file_name: string; stored_name: string; sha256: string; project_id: number }
+    | undefined
+
+  if (!row) throw new AppError('NOT_FOUND', 'Report revision not found')
+  assertReadProject(ctx.db, user, row.project_id)
+
+  const path = join(ctx.reportsDir, `project-${row.project_id}`, row.stored_name)
+  if (!existsSync(path)) throw new AppError('NOT_FOUND', 'Report PDF file is missing from disk')
+  if (sha256Buf(readFileSync(path)) !== row.sha256) {
+    throw new AppError('INTERNAL', 'Integrity check failed: report PDF on disk was modified')
+  }
+  return { path, fileName: row.file_name }
+}
+
+export function getReportPreviewBase64(
+  ctx: AppContext,
+  user: SessionUser,
+  revisionId: number
+): { fileName: string; base64: string } {
+  const f = resolveReportFile(ctx, user, revisionId)
+  return { fileName: f.fileName, base64: readFileSync(f.path).toString('base64') }
+}

@@ -19,6 +19,7 @@ import { LabTestsTab } from './workspace/LabTestsTab'
 import { FieldTestsTab } from './workspace/FieldTestsTab'
 import { AnalysisTab } from './workspace/AnalysisTab'
 import { QaTab } from './workspace/QaTab'
+import { ReportsTab } from './workspace/ReportsTab'
 
 type TabId =
   | 'overview'
@@ -43,7 +44,7 @@ const TABS: { id: TabId; label: string; phase?: number; desc?: string }[] = [
   { id: 'analysis', label: 'Engineering Analysis' },
   { id: 'qa', label: 'Quality Assurance' },
   { id: 'documents', label: 'Documents' },
-  { id: 'reports', label: 'Reports', phase: 7, desc: 'Individual test reports and consolidated project PDF reports.' },
+  { id: 'reports', label: 'Reports' },
   { id: 'activity', label: 'Activity History' }
 ]
 
@@ -275,6 +276,7 @@ export function ProjectWorkspacePage() {
       {tab === 'analysis' && <AnalysisTab projectId={project.id} readOnly={isArchived} />}
       {tab === 'qa' && <QaTab projectId={project.id} />}
       {tab === 'documents' && <DocumentsTab projectId={project.id} readOnly={isArchived} onChanged={reload} />}
+      {tab === 'reports' && <ReportsTab projectId={project.id} readOnly={isArchived} />}
       {tab === 'activity' && <ActivityTab projectId={project.id} />}
       {activeTabDef.phase && (
         <PhaseNotice title={activeTabDef.label} phase={activeTabDef.phase} desc={activeTabDef.desc ?? ''} />

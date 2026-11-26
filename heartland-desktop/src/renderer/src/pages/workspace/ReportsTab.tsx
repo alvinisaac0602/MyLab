@@ -1,0 +1,355 @@
+import { useState } from 'react'
+import { CheckCircle2, Download, ExternalLink, Eye, FilePlus2, FileText, RefreshCw } from 'lucide-react'
+import type { FieldTestSummary } from '@shared/field'
+import type { LabTestSummary } from '@shared/lab'
+import { REPORT_KINDS, REPORT_KIND_LABELS, type ReportKind, type ReportRecord, type ReportRevisionRecord } from '@shared/reports'
+import { call } from '../../api'
+import { useAuth } from '../../auth'
+import { useAsync } from '../../hooks'
+import { ReportPreviewModal, ReportStatusBadge } from '../../components/ReportPreviewModal'
+import { Alert, ConfirmDialog, EmptyState, Field, Modal, Spinner, StatusBadge, fmtDate, useToast } from '../../components/ui'
+
+export function GenerateReportModal({
+  projectId,
+  onClose,
+  onGenerated
+}: {
+  projectId: number
+  onClose: () => void
+  onGenerated: (report: ReportRecord) => void
+}) {
+  const toast = useToast()
+  const [reportKind, setReportKind] = useState<ReportKind>('CONSOLIDATED_PROJECT')
+  const [targetId, setTargetId] = useState<string>('')
+  const [title, setTitle] = useState('')
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const { data: labTests } = useAsync(() => call<LabTestSummary[]>('lab:list', { projectId }), [projectId])
+  const { data: fieldTests } = useAsync(() => call<FieldTestSummary[]>('field:list', { projectId }), [projectId])
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if ((reportKind === 'INDIVIDUAL_LAB' || reportKind === 'INDIVIDUAL_FIELD') && !targetId) {
+      setError('Select a test to report.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const report = await call<ReportRecord>('reports:generate', {
+        projectId,
+        reportKind,
+        targetId: reportKind === 'CONSOLIDATED_PROJECT' ? null : Number(targetId),
+        title: title.trim() || undefined,
+        notes: notes.trim() || undefined
+      })
+      toast('success', `Generated ${report.reportReference} (Rev ${report.revisions[0]?.revisionNo ?? 1})`)
+      onGenerated(report)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      title="Generate Engineering Report"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" form="generate-report-form" className="btn-primary" disabled={busy}>
+            {busy ? 'Generating PDF…' : 'Generate PDF'}
+          </button>
+        </>
+      }
+    >
+      <form id="generate-report-form" onSubmit={submit} className="space-y-4">
+        {error && <Alert>{error}</Alert>}
+        <Field label="Report Type">
+          <select
+            className="input"
+            value={reportKind}
+            onChange={(e) => {
+              setReportKind(e.target.value as ReportKind)
+              setTargetId('')
+            }}
+          >
+            {REPORT_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {REPORT_KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        {reportKind === 'INDIVIDUAL_LAB' && (
+          <Field label="Laboratory Test">
+            <select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+              <option value="">Select laboratory test…</option>
+              {(labTests ?? []).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.testReference} — {t.testTypeName} ({t.sampleReference}) [{t.status}]
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        {reportKind === 'INDIVIDUAL_FIELD' && (
+          <Field label="Field Investigation">
+            <select className="input" value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+              <option value="">Select field investigation…</option>
+              {(fieldTests ?? []).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.testReference} — {t.testTypeName} ({t.locationName}) [{t.status}]
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        <Field label="Report Title" hint="Leave blank to use the standard report title.">
+          <input
+            className="input"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Optional custom title"
+          />
+        </Field>
+
+        <Field label="Revision Notes">
+          <textarea
+            className="input min-h-[72px]"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Optional notes recorded on this revision"
+          />
+        </Field>
+      </form>
+    </Modal>
+  )
+}
+
+export function ReportsTab({ projectId, readOnly }: { projectId: number; readOnly?: boolean }) {
+  const { can } = useAuth()
+  const toast = useToast()
+  const canGenerate = can('reports.generate') && !readOnly
+  const canApprove = can('reports.approve') && !readOnly
+
+  const { data: reports, error, loading, reload } = useAsync(
+    () => call<ReportRecord[]>('reports:list', { projectId }),
+    [projectId]
+  )
+
+  const [creating, setCreating] = useState(false)
+  const [preview, setPreview] = useState<{ report: ReportRecord; revision: ReportRevisionRecord } | null>(null)
+  const [issuing, setIssuing] = useState<{ report: ReportRecord; revision: ReportRevisionRecord } | null>(null)
+  const [busyRevId, setBusyRevId] = useState<number | null>(null)
+
+  const regenerate = async (r: ReportRecord) => {
+    try {
+      const updated = await call<ReportRecord>('reports:generate', {
+        projectId: r.projectId,
+        reportKind: r.reportKind,
+        targetId: r.targetId,
+        title: r.title
+      })
+      toast('success', `Generated Revision ${updated.revisions[0]?.revisionNo ?? ''} for ${r.reportReference}`)
+      reload()
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const saveAs = async (revisionId: number) => {
+    setBusyRevId(revisionId)
+    try {
+      const res = await call<{ saved: boolean; path?: string }>('reports:saveAs', { revisionId })
+      if (res.saved) toast('success', `Saved PDF to ${res.path ?? 'selected path'}`)
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusyRevId(null)
+    }
+  }
+
+  const openExternal = async (revisionId: number) => {
+    setBusyRevId(revisionId)
+    try {
+      await call('reports:open', { revisionId })
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusyRevId(null)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Engineering Reports</h2>
+          <p className="text-xs text-slate-500">
+            Generate offline PDF reports with charts, sign-off blocks, SHA-256 verification, and immutable revision history.
+          </p>
+        </div>
+        {canGenerate && (
+          <button className="btn-primary" onClick={() => setCreating(true)}>
+            <FilePlus2 className="h-4 w-4" /> Generate Report
+          </button>
+        )}
+      </div>
+
+      {error && <Alert>{error}</Alert>}
+      {loading && !reports && <Spinner />}
+
+      {reports && reports.length === 0 && (
+        <div className="card p-6">
+          <EmptyState
+            title="No reports generated yet"
+            hint="Generate an individual lab/field report or a consolidated project PDF report."
+          />
+        </div>
+      )}
+
+      {reports &&
+        reports.map((report) => (
+          <div key={report.id} className="card overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <FileText className="h-5 w-5 text-brand-700" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-brand-700">{report.reportReference}</span>
+                    <StatusBadge tone="blue">{REPORT_KIND_LABELS[report.reportKind]}</StatusBadge>
+                    {report.revisions[0] && <ReportStatusBadge status={report.revisions[0].status} />}
+                  </div>
+                  <div className="font-medium text-slate-900">{report.title}</div>
+                </div>
+              </div>
+              {canGenerate && (
+                <button className="btn-secondary text-xs" onClick={() => regenerate(report)}>
+                  <RefreshCw className="h-3.5 w-3.5" /> New Revision
+                </button>
+              )}
+            </div>
+
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-4 py-2 font-semibold">Revision</th>
+                  <th className="px-4 py-2 font-semibold">Status</th>
+                  <th className="px-4 py-2 font-semibold">Generated</th>
+                  <th className="px-4 py-2 font-semibold">Issued</th>
+                  <th className="px-4 py-2 font-semibold">Integrity (SHA-256)</th>
+                  <th className="px-4 py-2 text-right font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {report.revisions.map((rev) => (
+                  <tr key={rev.id}>
+                    <td className="px-4 py-2.5">
+                      <div className="font-mono text-xs font-semibold">Rev {rev.revisionNo}</div>
+                      {rev.notes && <div className="text-xs text-slate-500">{rev.notes}</div>}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <ReportStatusBadge status={rev.status} />
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-600">
+                      <div>{rev.generatedByName ?? '—'}</div>
+                      <div className="text-slate-400">{fmtDate(rev.generatedAt)}</div>
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-600">
+                      {rev.issuedAt ? (
+                        <>
+                          <div>{rev.issuedByName ?? '—'}</div>
+                          <div className="text-slate-400">{fmtDate(rev.issuedAt)}</div>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-slate-500">{rev.sha256.slice(0, 12)}</td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          className="btn-secondary px-2 py-1 text-xs"
+                          onClick={() => setPreview({ report, revision: rev })}
+                        >
+                          <Eye className="h-3.5 w-3.5" /> Preview
+                        </button>
+                        <button
+                          className="btn-secondary px-2 py-1 text-xs"
+                          disabled={busyRevId === rev.id}
+                          onClick={() => saveAs(rev.id)}
+                        >
+                          <Download className="h-3.5 w-3.5" /> Save
+                        </button>
+                        <button
+                          className="btn-secondary px-2 py-1 text-xs"
+                          disabled={busyRevId === rev.id}
+                          onClick={() => openExternal(rev.id)}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Open
+                        </button>
+                        {canApprove && rev.status === 'DRAFT' && (
+                          <button
+                            className="btn-primary px-2 py-1 text-xs"
+                            onClick={() => setIssuing({ report, revision: rev })}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Issue
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+
+      {creating && (
+        <GenerateReportModal
+          projectId={projectId}
+          onClose={() => setCreating(false)}
+          onGenerated={(r) => {
+            setCreating(false)
+            reload()
+            if (r.revisions[0]) setPreview({ report: r, revision: r.revisions[0] })
+          }}
+        />
+      )}
+
+      {preview && (
+        <ReportPreviewModal
+          reportReference={preview.report.reportReference}
+          reportTitle={preview.report.title}
+          revision={preview.revision}
+          onClose={() => setPreview(null)}
+        />
+      )}
+
+      {issuing && (
+        <ConfirmDialog
+          title={`Issue ${issuing.report.reportReference} Rev ${issuing.revision.revisionNo}`}
+          message="Issuing marks this revision as official and supersedes any previously issued revision for this report. Issued revisions remain permanently archived."
+          confirmLabel="Issue Revision"
+          onCancel={() => setIssuing(null)}
+          onConfirm={async (reason) => {
+            await call('reports:issue', { revisionId: issuing.revision.id, notes: reason || undefined })
+            toast('success', `Issued ${issuing.report.reportReference} Rev ${issuing.revision.revisionNo}`)
+            setIssuing(null)
+            reload()
+          }}
+        />
+      )}
+    </div>
+  )
+}
