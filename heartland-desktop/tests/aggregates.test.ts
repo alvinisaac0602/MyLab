@@ -199,6 +199,35 @@ describe('coarse aggregate pure calculation engines', () => {
     expect(sr.rows[1].pctPassing).toBe(90)
     expect(sr.d60Mm).not.toBeNull()
 
+    const hle = runLabCalculation('CA_SIEVE_ANALYSIS', 'BS EN 933-1', {
+      sampleDescription: 'C/Agg 10-20mm',
+      source: 'N/A',
+      specTitle: 'BS 882 : 1992 : TABLE 3',
+      totalDryMassG: 2900.1,
+      dryMassAfterWashingG: 2900.1,
+      panMassG: 1.5,
+      washingUsed: true,
+      sieves: [
+        { sieveSizeMm: 50, massRetainedG: 0, lowerLimitPct: 100, upperLimitPct: 100 },
+        { sieveSizeMm: 37.5, massRetainedG: 0, lowerLimitPct: 100, upperLimitPct: 100 },
+        { sieveSizeMm: 20, massRetainedG: 217.5, lowerLimitPct: 85, upperLimitPct: 100 },
+        { sieveSizeMm: 14, massRetainedG: 1638.6, lowerLimitPct: 0, upperLimitPct: 70 },
+        { sieveSizeMm: 10, massRetainedG: 638.0, lowerLimitPct: 0, upperLimitPct: 25 },
+        { sieveSizeMm: 4.75, massRetainedG: 336.4, lowerLimitPct: 0, upperLimitPct: 5 },
+        { sieveSizeMm: 2.36, massRetainedG: 2.1 },
+        { sieveSizeMm: 0.075, massRetainedG: 5.2 }
+      ]
+    })
+    expect(hle.validation.filter((v) => v.severity === 'error')).toHaveLength(0)
+    const hr = hle.results as AggregateSieveResult
+    expect(hr.washLossG).toBe(0)
+    expect(hr.sumMassRecoveredG).toBe(2839.3)
+    expect(hr.panCumPctRetained).toBe(97.9)
+    expect(hr.rows.map((r) => Number(r.cumMassRetainedG.toFixed(1)))).toEqual([0, 0, 217.5, 1856.1, 2494.1, 2830.5, 2832.6, 2837.8])
+    expect(hr.rows.map((r) => Number(r.pctPassing.toFixed(1)))).toEqual([100.0, 100.0, 92.5, 36.0, 14.0, 2.4, 2.3, 2.1])
+    expect(hr.finenessModulus).toBe(0.451)
+    expect(hr.specCompliant).toBe(true)
+
     const sg = runLabCalculation('CA_SPECIFIC_GRAVITY', 'ASTM C127', {
       sampleDescription: 'Granite 20 mm',
       trials: [{ trialId: 'T1', ovenDryMassInAirAG: 1980, ssdMassInAirBG: 2000, apparentMassInWaterCG: 1250, waterTempC: 23 }]

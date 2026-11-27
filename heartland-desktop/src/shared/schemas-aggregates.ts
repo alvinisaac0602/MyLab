@@ -5,14 +5,19 @@ const pos = z.number().finite().positive('Value must be greater than zero')
 
 export const aggregateSieveInputSchema = z.object({
   sampleDescription: z.string().trim().max(300).default(''),
+  source: z.string().trim().max(120).optional().default(''),
+  specTitle: z.string().trim().max(120).optional().default(''),
   totalDryMassG: pos,
+  dryMassAfterWashingG: nonNeg.nullable().optional().default(null),
   panMassG: nonNeg,
   washingUsed: z.boolean().default(false),
   sieves: z
     .array(
       z.object({
         sieveSizeMm: pos,
-        massRetainedG: nonNeg
+        massRetainedG: nonNeg,
+        lowerLimitPct: z.number().finite().min(0).max(100).nullable().optional().default(null),
+        upperLimitPct: z.number().finite().min(0).max(100).nullable().optional().default(null)
       })
     )
     .min(1, 'At least one sieve is required')

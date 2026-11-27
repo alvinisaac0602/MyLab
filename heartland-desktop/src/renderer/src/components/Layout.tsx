@@ -6,7 +6,7 @@ import { useAuth } from '../auth'
 import { NAV } from '../nav'
 import { ROLE_LABELS } from '@shared/permissions'
 import { call } from '../api'
-import { Alert, Field, Modal, useToast } from './ui'
+import { Alert, Field, Modal, PasswordInput, useToast } from './ui'
 
 export function Sidebar() {
   const { can } = useAuth()
@@ -76,9 +76,9 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="space-y-3">
-        <Field label="Current password"><input className="input" type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" /></Field>
+        <Field label="Current password"><PasswordInput value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" /></Field>
         <Field label="New password" hint="At least 10 characters with upper-case, lower-case and a digit">
-          <input className="input" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
+          <PasswordInput value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
         </Field>
         {err && <Alert>{err}</Alert>}
       </div>

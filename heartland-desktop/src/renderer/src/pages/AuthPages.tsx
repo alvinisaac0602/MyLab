@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { HeartPulse, Loader2 } from 'lucide-react'
 import { useAuth } from '../auth'
-import { Alert, Field } from '../components/ui'
+import { Alert, Field, PasswordInput } from '../components/ui'
 
 function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
@@ -46,7 +46,7 @@ export function LoginPage() {
       <form className="space-y-4" onSubmit={submit}>
         {notice && <Alert kind="info">{notice}</Alert>}
         <Field label="Username"><input className="input" value={u} onChange={(e) => setU(e.target.value)} autoFocus autoComplete="username" /></Field>
-        <Field label="Password"><input className="input" type="password" value={p} onChange={(e) => setP(e.target.value)} autoComplete="current-password" /></Field>
+        <Field label="Password"><PasswordInput value={p} onChange={(e) => setP(e.target.value)} autoComplete="current-password" /></Field>
         {err && <Alert>{err}</Alert>}
         <button className="btn-primary w-full" disabled={busy || !u || !p}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" />} Sign in
@@ -82,8 +82,8 @@ export function SetupPage() {
           <Field label="Username"><input className="input" value={f.username} onChange={set('username')} autoComplete="username" /></Field>
           <Field label="Email (optional)"><input className="input" value={f.email} onChange={set('email')} /></Field>
         </div>
-        <Field label="Password" hint="At least 10 characters with upper-case, lower-case and a digit"><input className="input" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>
-        <Field label="Confirm password"><input className="input" type="password" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" /></Field>
+        <Field label="Password" hint="At least 10 characters with upper-case, lower-case and a digit"><PasswordInput value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>
+        <Field label="Confirm password"><PasswordInput value={f.confirm} onChange={set('confirm')} autoComplete="new-password" /></Field>
         {err && <Alert>{err}</Alert>}
         <button className="btn-primary w-full" disabled={busy}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" />} Create Director account

@@ -2,12 +2,20 @@ import type { MoistureTrialInput, SieveRowInput } from './lab'
 
 /* ----------------------------- Fine Aggregate Raw Inputs ----------------------------- */
 
+export interface AggregateSieveRowInput extends SieveRowInput {
+  lowerLimitPct?: number | null
+  upperLimitPct?: number | null
+}
+
 export interface AggregateSieveRawInput {
   sampleDescription: string
+  source?: string
+  specTitle?: string
   totalDryMassG: number
+  dryMassAfterWashingG?: number | null
   panMassG: number
   washingUsed: boolean
-  sieves: SieveRowInput[]
+  sieves: AggregateSieveRowInput[]
 }
 
 export interface FineAggSgTrialInput {
@@ -158,26 +166,35 @@ export interface AggregateSieveRowResult {
   pctRetained: number
   cumPctRetained: number
   pctPassing: number
+  lowerLimitPct?: number | null
+  upperLimitPct?: number | null
+  withinSpec?: boolean | null
 }
 
 export interface AggregateSieveResult {
   kind: 'FINE' | 'COARSE'
   sampleDescription: string
+  source?: string
+  specTitle?: string
   totalDryMassG: number
+  dryMassAfterWashingG?: number | null
+  washLossG?: number | null
   panMassG: number
+  panCumPctRetained?: number
   sumMassRecoveredG: number
   massLossG: number
   massLossPct: number
   totalPctRetained: number
   pctPassing75Um: number | null
   finenessModulus: number | null
+  specCompliant?: boolean | null
   rows: AggregateSieveRowResult[]
   d10Mm: number | null
   d30Mm: number | null
   d60Mm: number | null
   cu: number | null
   cc: number | null
-  curve: { sieveSizeMm: number; pctPassing: number }[]
+  curve: { sieveSizeMm: number; pctPassing: number; lowerLimitPct?: number | null; upperLimitPct?: number | null }[]
 }
 
 export interface AggregateSgTrialResult {

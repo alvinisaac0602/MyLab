@@ -56,6 +56,15 @@ export function calculateAggregateSieve(
   if (input.totalDryMassG <= 0) {
     validation.push({ severity: 'error', field: 'totalDryMassG', message: 'Initial dry sample mass must be greater than zero' })
   }
+  if (input.dryMassAfterWashingG != null && input.dryMassAfterWashingG > input.totalDryMassG * 1.005) {
+    validation.push({
+      severity: 'error',
+      field: 'dryMassAfterWashingG',
+      message: 'Dry mass after washing (M2) cannot exceed initial dry mass before washing (M1)'
+    })
+  }
+  const washLossG =
+    input.dryMassAfterWashingG != null ? round(input.totalDryMassG - input.dryMassAfterWashingG, 2) : null
 
   const seen = new Set<number>()
   for (const s of input.sieves) {
@@ -64,6 +73,13 @@ export function calculateAggregateSieve(
       break
     }
     seen.add(s.sieveSizeMm)
+    if (s.lowerLimitPct != null && s.upperLimitPct != null && s.lowerLimitPct > s.upperLimitPct) {
+      validation.push({
+        severity: 'error',
+        field: 'sieves',
+        message: `Sieve ${s.sieveSizeMm} mm lower limit (${s.lowerLimitPct}%) cannot exceed upper limit (${s.upperLimitPct}%)`
+      })
+    }
   }
 
   const sortedDesc = [...input.sieves].sort((a, b) => b.sieveSizeMm - a.sieveSizeMm)
@@ -72,6 +88,7 @@ export function calculateAggregateSieve(
   const massLossG = round(input.totalDryMassG - sumMassRecoveredG, 2)
   const massLossPct = input.totalDryMassG > 0 ? round((Math.abs(massLossG) / input.totalDryMassG) * 100, 2) : 0
   const totalPctRetained = input.totalDryMassG > 0 ? round((retainedSum / input.totalDryMassG) * 100, 2) : 0
+  const panCumPctRetained = input.totalDryMassG > 0 ? round((sumMassRecoveredG / input.totalDryMassG) * 100, 2) : 0
 
   if (massLossPct > 1) {
     validation.push({
@@ -94,13 +111,23 @@ export function calculateAggregateSieve(
     const pctRetained = input.totalDryMassG > 0 ? (s.massRetainedG / input.totalDryMassG) * 100 : 0
     const cumPctRetained = input.totalDryMassG > 0 ? (cumMass / input.totalDryMassG) * 100 : 0
     const pctPassing = Math.max(0, Math.min(100, 100 - cumPctRetained))
+    const lower = s.lowerLimitPct ?? null
+    const upper = s.upperLimitPct ?? null
+    const pctPassingRounded = round(pctPassing, 2)
+    const withinSpec =
+      lower != null || upper != null
+        ? (lower == null || pctPassingRounded >= lower) && (upper == null || pctPassingRounded <= upper)
+        : null
     return {
       sieveSizeMm: s.sieveSizeMm,
       massRetainedG: round(s.massRetainedG, 2),
       cumMassRetainedG: round(cumMass, 2),
       pctRetained: round(pctRetained, 2),
       cumPctRetained: round(cumPctRetained, 2),
-      pctPassing: round(pctPassing, 2)
+      pctPassing: pctPassingRounded,
+      lowerLimitPct: lower,
+      upperLimitPct: upper,
+      withinSpec
     }
   })
 
@@ -115,6 +142,8 @@ export function calculateAggregateSieve(
     if (fmMatched.length >= 4) {
       finenessModulus = round(fmMatched.reduce((acc, r) => acc + r.cumPctRetained, 0) / 100, 2)
     }
+  } else if (kind === 'COARSE' && rows.length > 0 && input.totalDryMassG > 0) {
+    finenessModulus = round(rows.reduce((acc, r) => acc + r.cumPctRetained, 0) / 1000, 3)
   }
 
   const d10Mm = interpolateDiameter(rows, 10)
@@ -126,24 +155,38 @@ export function calculateAggregateSieve(
       ? round((d30Mm * d30Mm) / (d60Mm * d10Mm), 2)
       : null
 
+  const specRows = rows.filter((r) => r.withinSpec != null)
+  const specCompliant = specRows.length > 0 ? specRows.every((r) => r.withinSpec === true) : null
+
   const curve = [...rows]
     .filter((r) => r.sieveSizeMm > 0)
     .sort((a, b) => a.sieveSizeMm - b.sieveSizeMm)
-    .map((r) => ({ sieveSizeMm: r.sieveSizeMm, pctPassing: r.pctPassing }))
+    .map((r) => ({
+      sieveSizeMm: r.sieveSizeMm,
+      pctPassing: r.pctPassing,
+      lowerLimitPct: r.lowerLimitPct ?? null,
+      upperLimitPct: r.upperLimitPct ?? null
+    }))
 
   return {
     engineVersion,
     results: {
       kind,
       sampleDescription: input.sampleDescription,
+      source: input.source?.trim() || '',
+      specTitle: input.specTitle?.trim() || '',
       totalDryMassG: round(input.totalDryMassG, 2),
+      dryMassAfterWashingG: input.dryMassAfterWashingG != null ? round(input.dryMassAfterWashingG, 2) : null,
+      washLossG,
       panMassG: round(input.panMassG, 2),
+      panCumPctRetained,
       sumMassRecoveredG,
       massLossG,
       massLossPct,
       totalPctRetained,
       pctPassing75Um,
       finenessModulus,
+      specCompliant,
       rows,
       d10Mm,
       d30Mm,

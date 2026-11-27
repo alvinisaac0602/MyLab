@@ -5,7 +5,7 @@ import { PERMISSIONS, ROLES, ROLE_DEFAULTS, ROLE_LABELS, type PermissionKey, typ
 import { call } from '../api'
 import { useAuth } from '../auth'
 import { DataTable } from '../components/DataTable'
-import { Alert, ConfirmDialog, Field, Modal, PageHeader, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
+import { Alert, ConfirmDialog, Field, Modal, PageHeader, PasswordInput, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
 import clsx from 'clsx'
 
 function UserFormModal({ user, onClose, onSaved }: { user?: UserRecord; onClose: () => void; onSaved: () => void }) {
@@ -57,7 +57,7 @@ function UserFormModal({ user, onClose, onSaved }: { user?: UserRecord; onClose:
         <Field label="Email (optional)"><input className="input" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         {!user && (
           <Field label="Initial password" hint="At least 10 characters with upper-case, lower-case and a digit">
-            <input className="input" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" />
+            <PasswordInput value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" />
           </Field>
         )}
         {user && <Field label="Reason for change (optional)"><input className="input" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>}
@@ -83,7 +83,7 @@ function ResetPasswordModal({ user, onClose }: { user: UserRecord; onClose: () =
   return (
     <Modal title={`Reset password — ${user.username}`} onClose={onClose} footer={<><button className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" onClick={submit} disabled={!pw}>Reset password</button></>}>
       <div className="space-y-3">
-        <Field label="New password"><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></Field>
+        <Field label="New password"><PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></Field>
         {err && <Alert>{err}</Alert>}
       </div>
     </Modal>

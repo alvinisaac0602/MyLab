@@ -566,30 +566,77 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     case 'FA_SIEVE_ANALYSIS':
     case 'CA_SIEVE_ANALYSIS': {
       const r = res as unknown as AggregateSieveResult
+      const hasLimits = r.rows.some((x) => x.lowerLimitPct != null || x.upperLimitPct != null)
       drawKeyValueGrid(doc, [
-        ['Aggregate type', r.kind === 'FINE' ? 'Fine Aggregate' : 'Coarse Aggregate'],
-        ['Initial dry mass / Recovered', `${r.totalDryMassG.toFixed(1)} g / ${r.sumMassRecoveredG.toFixed(1)} g (${r.massLossPct.toFixed(2)}% loss)`],
-        ['Total % retained / % < 75 µm', `${r.totalPctRetained.toFixed(2)}% / ${r.pctPassing75Um != null ? `${r.pctPassing75Um.toFixed(2)}%` : '—'}`],
-        ['Fineness Modulus / D10-D30-D60', `${r.finenessModulus ?? '—'} / ${r.d10Mm ?? '—'}-${r.d30Mm ?? '—'}-${r.d60Mm ?? '—'} mm`]
+        ['Aggregate type / Source', `${r.kind === 'FINE' ? 'Fine Aggregate' : 'Coarse Aggregate'}${r.source ? ` · ${r.source}` : ''}`],
+        [
+          'Initial dry M₁ / Recovered',
+          `${r.totalDryMassG.toFixed(1)} g / ${r.sumMassRecoveredG.toFixed(1)} g (${r.massLossPct.toFixed(2)}% loss)`
+        ],
+        [
+          'After wash M₂ / Wash (M₁−M₂)',
+          r.dryMassAfterWashingG != null
+            ? `${r.dryMassAfterWashingG.toFixed(1)} g / ${r.washLossG?.toFixed(1) ?? '0.0'} g`
+            : `${r.totalPctRetained.toFixed(2)}% retained / <75µm: ${r.pctPassing75Um != null ? `${r.pctPassing75Um.toFixed(1)}%` : '—'}`
+        ],
+        [
+          hasLimits ? `Spec: ${r.specTitle || 'Custom Limits'}` : 'Fineness Modulus / D10-D30-D60',
+          hasLimits
+            ? r.specCompliant === true
+              ? 'COMPLIANT'
+              : r.specCompliant === false
+                ? 'OUT OF SPEC'
+                : 'Configured'
+            : `${r.finenessModulus ?? '—'} / ${r.d10Mm ?? '—'}-${r.d30Mm ?? '—'}-${r.d60Mm ?? '—'} mm`
+        ]
+      ])
+      const tableRows = r.rows.map((x) => [
+        String(x.sieveSizeMm),
+        x.massRetainedG.toFixed(1),
+        x.cumMassRetainedG.toFixed(1),
+        `${x.cumPctRetained.toFixed(1)}%`,
+        `${x.pctPassing.toFixed(1)}%`,
+        x.lowerLimitPct != null ? String(x.lowerLimitPct) : '—',
+        x.upperLimitPct != null ? String(x.upperLimitPct) : '—'
+      ])
+      tableRows.push([
+        'Pan',
+        r.panMassG.toFixed(1),
+        r.sumMassRecoveredG.toFixed(1),
+        r.panCumPctRetained != null ? `${r.panCumPctRetained.toFixed(1)}%` : '—',
+        '—',
+        '—',
+        '—'
       ])
       drawTable(
         doc,
-        ['Sieve (mm)', 'Retained (g)', '% Retained', 'Cum. (g)', 'Cum. % Retained', '% Passing'],
-        r.rows.map((x) => [String(x.sieveSizeMm), x.massRetainedG.toFixed(1), `${x.pctRetained.toFixed(2)}%`, x.cumMassRetainedG.toFixed(1), `${x.cumPctRetained.toFixed(2)}%`, `${x.pctPassing.toFixed(2)}%`])
+        ['Sieve (mm)', 'Mass Ret. (g)', 'Cum. Ret. (g)', 'Cum. % Ret.', '% Passing', 'Lower Limit', 'Upper Limit'],
+        tableRows
       )
       if (r.curve.length >= 2) {
         ensureSpace(doc, 180)
+        const lowerPts = r.curve
+          .filter((c) => c.lowerLimitPct != null)
+          .map((c) => ({ x: c.sieveSizeMm, y: c.lowerLimitPct as number }))
+        const upperPts = r.curve
+          .filter((c) => c.upperLimitPct != null)
+          .map((c) => ({ x: c.sieveSizeMm, y: c.upperLimitPct as number }))
+        const series = [
+          { name: '% Passing', color: '#245cb8', points: r.curve.map((c) => ({ x: c.sieveSizeMm, y: c.pctPassing })) }
+        ]
+        if (lowerPts.length >= 2) series.push({ name: 'Lower Limit', color: '#059669', dashed: true, points: lowerPts } as (typeof series)[0])
+        if (upperPts.length >= 2) series.push({ name: 'Upper Limit', color: '#d97706', dashed: true, points: upperPts } as (typeof series)[0])
         drawLineChart(doc, {
           x: 42,
           y: doc.y,
           width: doc.page.width - 84,
           height: 165,
-          title: `${r.kind === 'FINE' ? 'Fine' : 'Coarse'} Aggregate Particle-Size Distribution Curve`,
-          xLabel: 'Particle Diameter (mm, log scale)',
-          yLabel: '% Passing',
+          title: `${r.kind === 'FINE' ? 'Fine' : 'Coarse'} Aggregate Gradation Curve`,
+          xLabel: 'Sieve Size (mm, log scale)',
+          yLabel: 'Percentage Passing (%)',
           xScale: 'log',
           yDomain: [0, 100],
-          series: [{ name: '% Passing', color: '#245cb8', points: r.curve.map((c) => ({ x: c.sieveSizeMm, y: c.pctPassing })) }]
+          series
         })
         doc.y += 174
       }
