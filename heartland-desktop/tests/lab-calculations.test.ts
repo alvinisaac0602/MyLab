@@ -490,6 +490,69 @@ describe('concrete cube crushing calculation', () => {
     expect(badDate.validation.some((v) => v.severity === 'error')).toBe(true)
     expect((badDate.results as CubeCrushingResult).averageStrengthMpa).toBeNull()
   })
+
+  it('matches HEL/CERT/26/10-082 BS EN 12390-3:2019 cube report values', () => {
+    const out = runLabCalculation('CUBE_CRUSHING', 'BS EN 12390-3', {
+      certificateNo: 'HEL/CERT/26/10-082',
+      sampleReceptionDate: '2026-09-22',
+      sampler: 'CLIENT',
+      quantityReceived: '3 CUBES',
+      concreteGrade: 'C25',
+      targetStrengthMpa: 25,
+      castingDate: '2026-09-15',
+      testingDate: '2026-10-13',
+      curingCondition: 'Water tank 20±2 °C',
+      specimens: [
+        {
+          cubeId: 'HEL/26/09/418',
+          testItem: 'CONCOURSE SLAB AND BRACING BEAMS (13-18)',
+          dateMade: '2026-09-15',
+          dateTested: '2026-10-13',
+          lengthMm: 150,
+          widthMm: 150,
+          heightMm: 150,
+          massG: 8080,
+          failureLoadKn: 600.01,
+          failureMode: 'Satisfactory'
+        },
+        {
+          cubeId: 'HEL/26/09/419',
+          testItem: 'CONCOURSE SLAB AND BRACING BEAMS (13-18)',
+          dateMade: '2026-09-15',
+          dateTested: '2026-10-13',
+          lengthMm: 150,
+          widthMm: 150,
+          heightMm: 150,
+          massG: 8275,
+          failureLoadKn: 593.3,
+          failureMode: 'Satisfactory'
+        },
+        {
+          cubeId: 'HEL/26/09/420',
+          testItem: 'CONCOURSE SLAB AND BRACING BEAMS (13-18)',
+          dateMade: '2026-09-15',
+          dateTested: '2026-10-13',
+          lengthMm: 150,
+          widthMm: 150,
+          heightMm: 150,
+          massG: 8265,
+          failureLoadKn: 606.62,
+          failureMode: 'Satisfactory'
+        }
+      ]
+    })
+    expect(out.validation).toEqual([])
+    const res = out.results as CubeCrushingResult
+    expect(res.certificateNo).toBe('HEL/CERT/26/10-082')
+    expect(res.quantityReceived).toBe('3 CUBES')
+    expect(res.ageDays).toBe(28)
+    expect(res.specimens.map((s) => s.ageDays)).toEqual([28, 28, 28])
+    expect(res.specimens.map((s) => s.sizeLabel)).toEqual(['150x150x150', '150x150x150', '150x150x150'])
+    expect(res.specimens.map((s) => s.densityKgM3)).toEqual([2394, 2452, 2449])
+    expect(res.specimens.map((s) => Number(s.compressiveStrengthMpa.toFixed(1)))).toEqual([26.7, 26.4, 27.0])
+    expect(res.averageDensityKgM3).toBe(2432)
+    expect(res.meetsTarget).toBe(true)
+  })
 })
 
 describe('Proctor compaction calculation', () => {

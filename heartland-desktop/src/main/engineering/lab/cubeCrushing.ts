@@ -21,6 +21,18 @@ export function calculateCubeCrushing(
 
   const rawStrengths: number[] = []
   const specimens: CubeSpecimenResult[] = input.specimens.map((s) => {
+    const dateMade = s.dateMade?.trim() || input.castingDate
+    const dateTested = s.dateTested?.trim() || input.testingDate
+    const specMs = Date.parse(dateTested) - Date.parse(dateMade)
+    const specAgeDays = Number.isFinite(specMs) ? Math.round(specMs / 86_400_000) : null
+    if (specAgeDays != null && specAgeDays < 0) {
+      validation.push({
+        severity: 'error',
+        field: 'specimens',
+        message: `${s.cubeId}: Testing date (${dateTested}) cannot be before date made (${dateMade})`
+      })
+    }
+
     const loadedAreaMm2 = round(s.lengthMm * s.widthMm, 1)
     const strength = (s.failureLoadKn * 1000) / (s.lengthMm * s.widthMm)
     rawStrengths.push(strength)
@@ -33,6 +45,12 @@ export function calculateCubeCrushing(
 
     return {
       cubeId: s.cubeId,
+      testItem: s.testItem?.trim() || '',
+      dateMade,
+      dateTested,
+      ageDays: specAgeDays,
+      sizeLabel: `${s.widthMm}x${s.lengthMm}x${s.heightMm}`,
+      massG: s.massG,
       loadedAreaMm2,
       failureLoadKn: round(s.failureLoadKn, 2),
       compressiveStrengthMpa: round(strength, 2),
@@ -44,6 +62,9 @@ export function calculateCubeCrushing(
   const hasErrors = validation.some((v) => v.severity === 'error')
   const avgRaw = rawStrengths.reduce((a, b) => a + b, 0) / rawStrengths.length
   const averageStrengthMpa = !hasErrors ? round(avgRaw, 2) : null
+  const densities = specimens.map((s) => s.densityKgM3).filter((d): d is number => d != null)
+  const averageDensityKgM3 =
+    !hasErrors && densities.length > 0 ? Math.round(densities.reduce((a, b) => a + b, 0) / densities.length) : null
   const minStrengthMpa = !hasErrors ? round(Math.min(...rawStrengths), 2) : null
   const maxStrengthMpa = !hasErrors ? round(Math.max(...rawStrengths), 2) : null
   const spreadPct =
@@ -67,10 +88,15 @@ export function calculateCubeCrushing(
   return {
     engineVersion,
     results: {
+      certificateNo: input.certificateNo?.trim() || '',
+      sampleReceptionDate: input.sampleReceptionDate?.trim() || '',
+      sampler: input.sampler?.trim() || '',
+      quantityReceived: input.quantityReceived?.trim() || `${input.specimens.length} CUBES`,
       concreteGrade: input.concreteGrade,
       ageDays,
       specimens,
       averageStrengthMpa,
+      averageDensityKgM3,
       minStrengthMpa,
       maxStrengthMpa,
       spreadPct,

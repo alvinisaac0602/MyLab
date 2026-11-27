@@ -439,15 +439,40 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
       const r = res as unknown as CubeCrushingResult
       const cIn = raw as CubeCrushingRawInput | undefined
       drawKeyValueGrid(doc, [
-        ['Concrete grade', r.concreteGrade],
-        ['Age at testing', r.ageDays != null ? `${r.ageDays} days` : '—'],
-        ['Casting / Testing', `${cIn?.castingDate ?? '—'} / ${cIn?.testingDate ?? '—'}`],
-        ['Average strength', r.averageStrengthMpa != null ? `${r.averageStrengthMpa.toFixed(2)} MPa` : '—']
+        ['Certificate / Grade', `${r.certificateNo || '—'} / ${r.concreteGrade}`],
+        ['Sample reception / Sampler', `${r.sampleReceptionDate || '—'} / ${r.sampler || '—'}`],
+        ['Quantity received / Age', `${r.quantityReceived || `${r.specimens.length} CUBES`} / ${r.ageDays != null ? `${r.ageDays} days` : '—'}`],
+        [
+          'Average density / strength',
+          `${r.averageDensityKgM3 != null ? `${r.averageDensityKgM3} kg/m³` : '—'} / ${r.averageStrengthMpa != null ? `${r.averageStrengthMpa.toFixed(1)} MPa` : '—'}`
+        ]
       ])
       drawTable(
         doc,
-        ['Cube ID', 'Area (mm²)', 'Load (kN)', 'Density (kg/m³)', 'Strength (MPa)', 'Failure mode'],
-        r.specimens.map((s) => [s.cubeId, s.loadedAreaMm2.toFixed(0), s.failureLoadKn.toFixed(2), s.densityKgM3 ? String(s.densityKgM3) : '—', s.compressiveStrengthMpa.toFixed(2), s.failureMode])
+        [
+          'Cube Label',
+          'Test Item',
+          'Date Made',
+          'Date Tested',
+          'Age (Days)',
+          'Size WxDxH (mm)',
+          'Mass (g)',
+          'Density (kg/m³)',
+          'Crushing Load (kN)',
+          'Cube Strength (MPa)'
+        ],
+        r.specimens.map((s) => [
+          s.cubeId,
+          s.testItem || '—',
+          s.dateMade || cIn?.castingDate || '—',
+          s.dateTested || cIn?.testingDate || '—',
+          s.ageDays != null ? String(s.ageDays) : r.ageDays != null ? String(r.ageDays) : '—',
+          s.sizeLabel || '150x150x150',
+          s.massG != null ? String(s.massG) : '—',
+          s.densityKgM3 != null ? String(s.densityKgM3) : '—',
+          s.failureLoadKn.toFixed(2),
+          s.compressiveStrengthMpa.toFixed(1)
+        ])
       )
       break
     }

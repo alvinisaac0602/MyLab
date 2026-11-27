@@ -114,7 +114,13 @@ export const cbrInputSchema = z.object({
   specimens: z.array(cbrEffortSpecimenSchema).max(6).optional()
 })
 
+const optDateStr = z.union([z.literal(''), dateStr]).optional().default('')
+
 export const cubeCrushingInputSchema = z.object({
+  certificateNo: z.string().trim().max(80).optional().default(''),
+  sampleReceptionDate: optDateStr,
+  sampler: z.string().trim().max(80).optional().default(''),
+  quantityReceived: z.string().trim().max(80).optional().default(''),
   concreteGrade: z.string().trim().min(1, 'Concrete grade is required').max(40),
   targetStrengthMpa: pos.max(200).nullable().optional().default(null),
   castingDate: dateStr,
@@ -124,6 +130,9 @@ export const cubeCrushingInputSchema = z.object({
     .array(
       z.object({
         cubeId: z.string().trim().min(1, 'Cube ID is required').max(40),
+        testItem: z.string().trim().max(150).optional().default(''),
+        dateMade: optDateStr,
+        dateTested: optDateStr,
         lengthMm: pos.max(1000),
         widthMm: pos.max(1000),
         heightMm: pos.max(1000),

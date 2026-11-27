@@ -223,6 +223,9 @@ export interface CbrRawInput {
 
 export interface CubeSpecimenInput {
   cubeId: string
+  testItem?: string
+  dateMade?: string
+  dateTested?: string
   lengthMm: number
   widthMm: number
   heightMm: number
@@ -232,6 +235,10 @@ export interface CubeSpecimenInput {
 }
 
 export interface CubeCrushingRawInput {
+  certificateNo?: string
+  sampleReceptionDate?: string
+  sampler?: string
+  quantityReceived?: string
   concreteGrade: string
   targetStrengthMpa: number | null
   castingDate: string
@@ -467,6 +474,12 @@ export interface CbrResult {
 
 export interface CubeSpecimenResult {
   cubeId: string
+  testItem?: string
+  dateMade?: string
+  dateTested?: string
+  ageDays?: number | null
+  sizeLabel?: string
+  massG?: number | null
   loadedAreaMm2: number
   failureLoadKn: number
   compressiveStrengthMpa: number
@@ -475,10 +488,15 @@ export interface CubeSpecimenResult {
 }
 
 export interface CubeCrushingResult {
+  certificateNo?: string
+  sampleReceptionDate?: string
+  sampler?: string
+  quantityReceived?: string
   concreteGrade: string
   ageDays: number | null
   specimens: CubeSpecimenResult[]
   averageStrengthMpa: number | null
+  averageDensityKgM3?: number | null
   minStrengthMpa: number | null
   maxStrengthMpa: number | null
   spreadPct: number | null
