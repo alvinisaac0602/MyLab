@@ -169,8 +169,8 @@ describe('fine aggregate pure calculation engines', () => {
       preparationMethod: '3% NaOH 24h',
       colourObserved: 'PLATE_5',
       standardReference: 'Organic Plate No. 3',
-      observations: 'Dark amber',
-      conclusion: 'UNSATISFACTORY'
+      observations: 'Dark brown',
+      conclusion: 'SATISFACTORY'
     })
     expect(orgDark.validation.some((v) => v.severity === 'warning')).toBe(true)
   })
