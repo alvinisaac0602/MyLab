@@ -1,8 +1,13 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { SieveRawInput, SieveResult, SieveRowInput } from '@shared/lab'
+import type { MoistureTrialInput, SieveRawInput, SieveResult, SieveRowInput } from '@shared/lab'
 import { StatusBadge } from '../../components/ui'
+
+const DEFAULT_PRE_SOAK_TRIALS: MoistureTrialInput[] = [
+  { containerId: 'Tin 1', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
+  { containerId: 'Tin 2', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
+]
 
 export const BS_EN_ISO_17892_4_SIEVES = [
   75.0, 63.0, 50.0, 37.5, 28.0, 19.0, 9.5, 6.3, 4.75, 2.0, 1.18, 0.6, 0.425, 0.3, 0.15, 0.075
@@ -141,6 +146,60 @@ export function SieveTestPanel({
   const [panMassG, setPanMassG] = useState(initialInput?.panMassG ?? DEFAULT_SIEVE_INPUT.panMassG)
   const [washingUsed, setWashingUsed] = useState(initialInput?.washingUsed ?? DEFAULT_SIEVE_INPUT.washingUsed)
   const [sieves, setSieves] = useState<SieveRowInput[]>(() => initialInput?.sieves ?? DEFAULT_SIEVE_INPUT.sieves)
+  const [usePreSoakMoisture, setUsePreSoakMoisture] = useState<boolean>(
+    () => Boolean(initialInput?.wetSoilBeforeSoakingMassG != null && initialInput.wetSoilBeforeSoakingMassG > 0)
+  )
+  const [wetSoilBeforeSoakingLabel, setWetSoilBeforeSoakingLabel] = useState<string>(
+    initialInput?.wetSoilBeforeSoakingLabel ?? ''
+  )
+  const [wetSoilBeforeSoakingMassG, setWetSoilBeforeSoakingMassG] = useState<string>(
+    initialInput?.wetSoilBeforeSoakingMassG != null ? String(initialInput.wetSoilBeforeSoakingMassG) : ''
+  )
+  const [preSoakMoistureTrials, setPreSoakMoistureTrials] = useState<MoistureTrialInput[]>(() =>
+    initialInput?.preSoakMoistureTrials && initialInput.preSoakMoistureTrials.length > 0
+      ? initialInput.preSoakMoistureTrials
+      : DEFAULT_PRE_SOAK_TRIALS.map((t) => ({ ...t }))
+  )
+
+  const parsedWetMass =
+    usePreSoakMoisture && wetSoilBeforeSoakingMassG.trim() !== '' && Number.isFinite(Number(wetSoilBeforeSoakingMassG))
+      ? Number(wetSoilBeforeSoakingMassG)
+      : null
+
+  const preSoakLive = useMemo(() => {
+    const trialStats = preSoakMoistureTrials.map((t) => {
+      const populated = t.wetSoilPlusContainerG > 0 || t.drySoilPlusContainerG > 0 || t.containerMassG > 0
+      const waterMassG = t.wetSoilPlusContainerG - t.drySoilPlusContainerG
+      const drySoilMassG = t.drySoilPlusContainerG - t.containerMassG
+      const valid = populated && drySoilMassG > 0 && waterMassG >= 0
+      const mcRaw = valid ? (waterMassG / drySoilMassG) * 100 : null
+      return {
+        populated,
+        waterMassG,
+        drySoilMassG,
+        mcRaw,
+        mcDisplay: mcRaw != null ? mcRaw.toFixed(1) : '—'
+      }
+    })
+    const validMcs = trialStats.map((s) => s.mcRaw).filter((v): v is number => v != null)
+    const anyPopulatedInvalid = trialStats.some((s) => s.populated && s.mcRaw == null)
+    const avgMcRaw =
+      !anyPopulatedInvalid && validMcs.length > 0
+        ? validMcs.reduce((a, b) => a + b, 0) / validMcs.length
+        : null
+    const initialDryMassRaw =
+      usePreSoakMoisture && parsedWetMass != null && parsedWetMass > 0 && avgMcRaw != null
+        ? parsedWetMass / (1 + avgMcRaw / 100)
+        : null
+    return {
+      trialStats,
+      avgMcRaw,
+      avgMcDisplay: avgMcRaw != null ? avgMcRaw.toFixed(1) : '—',
+      initialDryMassRaw
+    }
+  }, [preSoakMoistureTrials, usePreSoakMoisture, parsedWetMass])
+
+  const effectiveTotalDryMassG = preSoakLive.initialDryMassRaw ?? totalDryMassG
 
   const parsedAfterWash =
     washingUsed && dryMassAfterWashingG.trim() !== '' && Number.isFinite(Number(dryMassAfterWashingG))
@@ -148,12 +207,16 @@ export function SieveTestPanel({
       : null
 
   const live = useMemo(
-    () => computeLivePreview(totalDryMassG, parsedAfterWash, panMassG, washingUsed, sieves),
-    [totalDryMassG, parsedAfterWash, panMassG, washingUsed, sieves]
+    () => computeLivePreview(effectiveTotalDryMassG, parsedAfterWash, panMassG, washingUsed, sieves),
+    [effectiveTotalDryMassG, parsedAfterWash, panMassG, washingUsed, sieves]
   )
 
   const updateRow = (idx: number, patch: Partial<SieveRowInput>) => {
     setSieves((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
+  }
+
+  const updatePreSoakTrial = (idx: number, patch: Partial<MoistureTrialInput>) => {
+    setPreSoakMoistureTrials((prev) => prev.map((t, i) => (i === idx ? { ...t, ...patch } : t)))
   }
 
   const loadStandardStack = () => {
@@ -167,12 +230,23 @@ export function SieveTestPanel({
   }
 
   const save = () => {
+    const populatedPreSoak = preSoakMoistureTrials.filter(
+      (t) => t.wetSoilPlusContainerG > 0 || t.drySoilPlusContainerG > 0 || t.containerMassG > 0
+    )
+    const derivedDry =
+      usePreSoakMoisture && preSoakLive.initialDryMassRaw != null
+        ? Number(preSoakLive.initialDryMassRaw.toFixed(2))
+        : totalDryMassG
     void onSave({
-      totalDryMassG,
+      totalDryMassG: derivedDry,
       dryMassAfterWashingG: parsedAfterWash,
       panMassG,
       washingUsed,
-      sieves
+      sieves,
+      wetSoilBeforeSoakingLabel: usePreSoakMoisture ? wetSoilBeforeSoakingLabel.trim() : '',
+      wetSoilBeforeSoakingMassG:
+        usePreSoakMoisture && parsedWetMass != null && parsedWetMass > 0 ? parsedWetMass : null,
+      preSoakMoistureTrials: usePreSoakMoisture ? populatedPreSoak : []
     })
   }
 
@@ -217,6 +291,15 @@ export function SieveTestPanel({
               <input
                 type="checkbox"
                 disabled={!canEdit}
+                checked={usePreSoakMoisture}
+                onChange={(e) => setUsePreSoakMoisture(e.target.checked)}
+              />
+              Wet soil &amp; moisture before soaking
+            </label>
+            <label className="mr-2 flex items-center gap-1.5 text-xs font-medium text-slate-700">
+              <input
+                type="checkbox"
+                disabled={!canEdit}
                 checked={washingUsed}
                 onChange={(e) => setWashingUsed(e.target.checked)}
               />
@@ -243,6 +326,241 @@ export function SieveTestPanel({
 
         {/* Excel-style worksheet block */}
         <div className="overflow-x-auto">
+          {usePreSoakMoisture && (
+            <div className="mb-3 rounded border border-slate-400 bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-2.5 py-1.5">
+                <span className="text-xs font-semibold text-slate-800">
+                  Pre-Soaking Wet Soil Mass &amp; Moisture Content Determination
+                </span>
+                {canEdit && preSoakMoistureTrials.length < 6 && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() =>
+                      setPreSoakMoistureTrials((prev) => [
+                        ...prev,
+                        {
+                          containerId: `Tin ${prev.length + 1}`,
+                          containerMassG: 0,
+                          wetSoilPlusContainerG: 0,
+                          drySoilPlusContainerG: 0
+                        }
+                      ])
+                    }
+                  >
+                    <Plus className="h-3 w-3" /> Add tin
+                  </button>
+                )}
+              </div>
+              <table className="w-full border-collapse text-xs">
+                <tbody>
+                  <tr>
+                    <td
+                      rowSpan={2}
+                      className="w-60 border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-800"
+                    >
+                      Mass of wet soil before soaking
+                    </td>
+                    <td
+                      rowSpan={2}
+                      className="w-12 border border-slate-300 bg-slate-50 px-2 py-1.5 text-center font-semibold text-slate-600"
+                    >
+                      g
+                    </td>
+                    <td
+                      colSpan={preSoakMoistureTrials.length}
+                      className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}
+                    >
+                      <input
+                        className="h-7 w-full bg-transparent px-2 text-center text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600 disabled:text-slate-600"
+                        type="text"
+                        maxLength={40}
+                        disabled={!canEdit}
+                        placeholder="Tray / Pan ID (e.g. KSBP)"
+                        value={wetSoilBeforeSoakingLabel}
+                        onChange={(e) => setWetSoilBeforeSoakingLabel(e.target.value)}
+                      />
+                    </td>
+                  </tr>
+                  <tr>
+                    <td
+                      colSpan={preSoakMoistureTrials.length}
+                      className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}
+                    >
+                      <input
+                        className="h-7 w-full bg-transparent px-2 text-center font-mono text-xs font-semibold text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600 disabled:text-slate-600"
+                        type="number"
+                        step="any"
+                        min="0"
+                        disabled={!canEdit}
+                        placeholder="e.g. 2214.61"
+                        value={wetSoilBeforeSoakingMassG}
+                        onChange={(e) => setWetSoilBeforeSoakingMassG(e.target.value)}
+                      />
+                    </td>
+                  </tr>
+                  <tr className="bg-slate-50/80">
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1 font-medium text-slate-600">
+                      Moisture container ID
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1 text-center text-slate-400">—</td>
+                    {preSoakMoistureTrials.map((trial, idx) => (
+                      <td key={idx} className="border border-slate-300 p-0">
+                        <div className="flex items-center">
+                          <input
+                            className="h-7 w-full bg-transparent px-2 text-center text-xs font-medium text-slate-700 outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600 disabled:text-slate-600"
+                            type="text"
+                            maxLength={40}
+                            disabled={!canEdit}
+                            value={trial.containerId}
+                            onChange={(e) => updatePreSoakTrial(idx, { containerId: e.target.value })}
+                          />
+                          {canEdit && preSoakMoistureTrials.length > 1 && (
+                            <button
+                              type="button"
+                              className="px-1.5 text-slate-400 hover:text-red-600"
+                              title="Remove tin"
+                              onClick={() =>
+                                setPreSoakMoistureTrials((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-800">
+                      Mass of wet soil + container
+                    </td>
+                    <td className="border border-slate-300 bg-slate-50 px-2 py-1.5 text-center font-semibold text-slate-600">
+                      g
+                    </td>
+                    {preSoakMoistureTrials.map((trial, idx) => (
+                      <td
+                        key={idx}
+                        className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}
+                      >
+                        <input
+                          className={`${cellInputCls} text-center`}
+                          type="number"
+                          step="any"
+                          min="0"
+                          disabled={!canEdit}
+                          value={trial.wetSoilPlusContainerG}
+                          onChange={(e) =>
+                            updatePreSoakTrial(idx, { wetSoilPlusContainerG: Number(e.target.value) })
+                          }
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-800">
+                      Mass of dry soil + container
+                    </td>
+                    <td className="border border-slate-300 bg-slate-50 px-2 py-1.5 text-center font-semibold text-slate-600">
+                      g
+                    </td>
+                    {preSoakMoistureTrials.map((trial, idx) => (
+                      <td
+                        key={idx}
+                        className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}
+                      >
+                        <input
+                          className={`${cellInputCls} text-center`}
+                          type="number"
+                          step="any"
+                          min="0"
+                          disabled={!canEdit}
+                          value={trial.drySoilPlusContainerG}
+                          onChange={(e) =>
+                            updatePreSoakTrial(idx, { drySoilPlusContainerG: Number(e.target.value) })
+                          }
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-800">
+                      Mass of container
+                    </td>
+                    <td className="border border-slate-300 bg-slate-50 px-2 py-1.5 text-center font-semibold text-slate-600">
+                      g
+                    </td>
+                    {preSoakMoistureTrials.map((trial, idx) => (
+                      <td
+                        key={idx}
+                        className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}
+                      >
+                        <input
+                          className={`${cellInputCls} text-center`}
+                          type="number"
+                          step="any"
+                          min="0"
+                          disabled={!canEdit}
+                          value={trial.containerMassG}
+                          onChange={(e) => updatePreSoakTrial(idx, { containerMassG: Number(e.target.value) })}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-800">
+                      Moisture content (per tin)
+                    </td>
+                    <td className="border border-slate-300 bg-slate-50 px-2 py-1.5 text-center font-semibold text-slate-600">
+                      %
+                    </td>
+                    {preSoakLive.trialStats.map((stat, idx) => (
+                      <td
+                        key={idx}
+                        title={
+                          stat.mcRaw != null
+                            ? `Water: ${stat.waterMassG.toFixed(2)} g | Dry soil: ${stat.drySoilMassG.toFixed(2)} g`
+                            : undefined
+                        }
+                        className="border border-slate-300 bg-white px-2.5 py-1.5 text-center font-mono font-semibold text-slate-800"
+                      >
+                        {stat.mcDisplay}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-800">
+                      Average moisture content
+                    </td>
+                    <td className="border border-slate-300 bg-slate-50 px-2 py-1.5 text-center font-semibold text-slate-600">
+                      %
+                    </td>
+                    <td
+                      colSpan={preSoakMoistureTrials.length}
+                      className="border border-slate-300 bg-white px-2.5 py-1.5 text-center font-mono font-bold text-slate-900"
+                    >
+                      {preSoakLive.avgMcDisplay}
+                    </td>
+                  </tr>
+                  <tr className="bg-emerald-50/60">
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-900">
+                      Initial Dry Mass of soil before soaking
+                    </td>
+                    <td className="border border-slate-300 bg-slate-50 px-2 py-1.5 text-center font-semibold text-slate-600">
+                      g
+                    </td>
+                    <td
+                      colSpan={preSoakMoistureTrials.length}
+                      className="border border-slate-300 px-2.5 py-1.5 text-center font-mono text-sm font-bold text-emerald-800"
+                    >
+                      {preSoakLive.initialDryMassRaw != null ? preSoakLive.initialDryMassRaw.toFixed(2) : '—'}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+
           {/* Specimen dry masses table */}
           <table className="mb-3 w-full border-collapse border border-slate-400 text-xs">
             <tbody>
@@ -250,22 +568,38 @@ export function SieveTestPanel({
                 <td className="w-60 border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold text-slate-800">
                   {washingUsed ? 'Initial wt. before washing (g)' : 'Total dry sample mass (g)'}
                 </td>
-                <td className={`w-40 border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                  <input
-                    className={cellInputCls}
-                    type="number"
-                    step="any"
-                    min="0"
-                    disabled={!canEdit}
-                    data-grid-col="mass"
-                    data-grid-row={0}
-                    onKeyDown={(e) => handleCellKey(e, 'mass', 0)}
-                    value={totalDryMassG}
-                    onChange={(e) => setTotalDryMassG(Number(e.target.value))}
-                  />
+                <td
+                  className={`w-40 border border-slate-300 p-0 ${
+                    usePreSoakMoisture && preSoakLive.initialDryMassRaw != null
+                      ? 'bg-emerald-50/40'
+                      : canEdit
+                        ? 'bg-sky-50/50'
+                        : 'bg-white'
+                  }`}
+                >
+                  {usePreSoakMoisture && preSoakLive.initialDryMassRaw != null ? (
+                    <div className="px-2 py-1.5 text-right font-mono text-xs font-bold text-emerald-800">
+                      {preSoakLive.initialDryMassRaw.toFixed(2)}
+                    </div>
+                  ) : (
+                    <input
+                      className={cellInputCls}
+                      type="number"
+                      step="any"
+                      min="0"
+                      disabled={!canEdit}
+                      data-grid-col="mass"
+                      data-grid-row={0}
+                      onKeyDown={(e) => handleCellKey(e, 'mass', 0)}
+                      value={totalDryMassG}
+                      onChange={(e) => setTotalDryMassG(Number(e.target.value))}
+                    />
+                  )}
                 </td>
                 <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-slate-500">
-                  Reference dry mass for % Retained / % Passing calculations
+                  {usePreSoakMoisture && preSoakLive.initialDryMassRaw != null
+                    ? 'Auto-calculated from wet soil mass & average moisture content above'
+                    : 'Reference dry mass for % Retained / % Passing calculations'}
                 </td>
               </tr>
               {washingUsed && (

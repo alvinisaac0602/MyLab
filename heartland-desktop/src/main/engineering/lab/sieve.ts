@@ -1,4 +1,11 @@
-import type { CalculationOutput, SieveRawInput, SieveResult, SieveRowResult, ValidationIssue } from '@shared/lab'
+import type {
+  CalculationOutput,
+  MoistureTrialResult,
+  SieveRawInput,
+  SieveResult,
+  SieveRowResult,
+  ValidationIssue
+} from '@shared/lab'
 import { round } from './moisture'
 
 /** Log-linear interpolation between adjacent sieves; returns null when not bracketed (never extrapolates). */
@@ -25,12 +32,78 @@ export function calculateSieveAnalysis(
 ): CalculationOutput<SieveResult> {
   const validation: ValidationIssue[] = []
 
-  if (input.totalDryMassG <= 0) {
+  const hasPreSoakWetMass = input.wetSoilBeforeSoakingMassG != null && input.wetSoilBeforeSoakingMassG > 0
+  const populatedTrials = (input.preSoakMoistureTrials ?? []).filter(
+    (t) => t.wetSoilPlusContainerG > 0 || t.drySoilPlusContainerG > 0 || t.containerMassG > 0
+  )
+
+  const preSoakMoistureTrials: MoistureTrialResult[] = []
+  let averagePreSoakMoisturePct: number | null = null
+  let initialDryMassBeforeSoakingG: number | null = null
+  let initialDryMassRaw: number | null = null
+
+  if (hasPreSoakWetMass) {
+    if (populatedTrials.length === 0) {
+      validation.push({
+        severity: 'error',
+        field: 'preSoakMoistureTrials',
+        message: 'At least one moisture determination tin is required when wet soil mass before soaking is entered'
+      })
+    } else {
+      const rawMcValues: number[] = []
+      let hasMoistureError = false
+
+      populatedTrials.forEach((t, idx) => {
+        const label = t.containerId?.trim() || `Tin ${idx + 1}`
+        const water = t.wetSoilPlusContainerG - t.drySoilPlusContainerG
+        const dry = t.drySoilPlusContainerG - t.containerMassG
+
+        if (dry <= 0) {
+          hasMoistureError = true
+          validation.push({
+            severity: 'error',
+            field: `preSoakMoistureTrials[${idx}].drySoilPlusContainerG`,
+            message: `${label}: Dry soil + container mass must be greater than container mass`
+          })
+          return
+        }
+        if (water < 0) {
+          hasMoistureError = true
+          validation.push({
+            severity: 'error',
+            field: `preSoakMoistureTrials[${idx}].wetSoilPlusContainerG`,
+            message: `${label}: Wet mass cannot be less than dry mass`
+          })
+          return
+        }
+
+        const pctRaw = (water / dry) * 100
+        rawMcValues.push(pctRaw)
+        preSoakMoistureTrials.push({
+          containerId: label,
+          waterMassG: round(water, 2),
+          drySoilMassG: round(dry, 2),
+          moisturePct: round(pctRaw, 1)
+        })
+      })
+
+      if (!hasMoistureError && rawMcValues.length > 0) {
+        const avgMcRaw = rawMcValues.reduce((a, b) => a + b, 0) / rawMcValues.length
+        averagePreSoakMoisturePct = round(avgMcRaw, 1)
+        initialDryMassRaw = input.wetSoilBeforeSoakingMassG! / (1 + avgMcRaw / 100)
+        initialDryMassBeforeSoakingG = round(initialDryMassRaw, 2)
+      }
+    }
+  }
+
+  const effectiveInitialDryMass = initialDryMassRaw ?? input.totalDryMassG
+
+  if (effectiveInitialDryMass <= 0) {
     validation.push({ severity: 'error', field: 'totalDryMassG', message: 'Total dry sample mass must be greater than zero' })
   }
 
   const afterWash = input.washingUsed && input.dryMassAfterWashingG != null ? input.dryMassAfterWashingG : null
-  if (afterWash != null && afterWash > input.totalDryMassG) {
+  if (afterWash != null && effectiveInitialDryMass > 0 && afterWash > effectiveInitialDryMass) {
     validation.push({
       severity: 'error',
       field: 'dryMassAfterWashingG',
@@ -50,8 +123,8 @@ export function calculateSieveAnalysis(
   const sortedDesc = [...input.sieves].sort((a, b) => b.sieveSizeMm - a.sieveSizeMm)
   const retainedSum = sortedDesc.reduce((acc, s) => acc + s.massRetainedG, 0)
   const sumMassG = round(retainedSum + input.panMassG, 2)
-  const washLossG = afterWash != null ? round(input.totalDryMassG - afterWash, 2) : 0
-  const balanceRef = afterWash ?? input.totalDryMassG
+  const washLossG = afterWash != null ? round(effectiveInitialDryMass - afterWash, 2) : 0
+  const balanceRef = afterWash ?? effectiveInitialDryMass
   const massLossG = round(balanceRef - sumMassG, 2)
   const massLossPct = balanceRef > 0 ? round((Math.abs(massLossG) / balanceRef) * 100, 2) : 0
   const gradingErrorPass = massLossPct < 1
@@ -63,7 +136,7 @@ export function calculateSieveAnalysis(
       message: `Mass balance difference is ${massLossPct}% (> 1.0% threshold)`
     })
   }
-  if (sumMassG > balanceRef * 1.02) {
+  if (balanceRef > 0 && sumMassG > balanceRef * 1.02) {
     validation.push({
       severity: 'error',
       field: 'sieves',
@@ -77,8 +150,8 @@ export function calculateSieveAnalysis(
 
   const rows: SieveRowResult[] = sortedDesc.map((s) => {
     cumMass += s.massRetainedG
-    const pctRetained = input.totalDryMassG > 0 ? (s.massRetainedG / input.totalDryMassG) * 100 : 0
-    const cumPctRetainedRaw = input.totalDryMassG > 0 ? (cumMass / input.totalDryMassG) * 100 : 0
+    const pctRetained = effectiveInitialDryMass > 0 ? (s.massRetainedG / effectiveInitialDryMass) * 100 : 0
+    const cumPctRetainedRaw = effectiveInitialDryMass > 0 ? (cumMass / effectiveInitialDryMass) * 100 : 0
     const pctPassingRaw = Math.max(0, Math.min(100, 100 - cumPctRetainedRaw))
     cumPctSumRaw += cumPctRetainedRaw
     rawPassingBySize.push({ size: s.sieveSizeMm, pctPassing: pctPassingRaw })
@@ -93,7 +166,7 @@ export function calculateSieveAnalysis(
   })
 
   const panCumMassRetainedG = sumMassG
-  const panCumPctRetained = input.totalDryMassG > 0 ? round((sumMassG / input.totalDryMassG) * 100, 2) : 0
+  const panCumPctRetained = effectiveInitialDryMass > 0 ? round((sumMassG / effectiveInitialDryMass) * 100, 2) : 0
   const panPctPassing = round(Math.max(0, Math.min(100, 100 - panCumPctRetained)), 2)
 
   const findPassingRaw = (targetMm: number): number | null =>
@@ -127,9 +200,14 @@ export function calculateSieveAnalysis(
   return {
     engineVersion,
     results: {
-      totalDryMassG: round(input.totalDryMassG, 2),
+      totalDryMassG: round(effectiveInitialDryMass, 2),
       dryMassAfterWashingG: afterWash != null ? round(afterWash, 2) : null,
       washLossG,
+      wetSoilBeforeSoakingLabel: hasPreSoakWetMass ? input.wetSoilBeforeSoakingLabel?.trim() || null : null,
+      wetSoilBeforeSoakingMassG: hasPreSoakWetMass ? round(input.wetSoilBeforeSoakingMassG!, 2) : null,
+      preSoakMoistureTrials: hasPreSoakWetMass ? preSoakMoistureTrials : undefined,
+      averagePreSoakMoisturePct,
+      initialDryMassBeforeSoakingG,
       panMassG: round(input.panMassG, 2),
       sumMassG,
       massLossG,
@@ -155,6 +233,9 @@ export function calculateSieveAnalysis(
       totalDryMassG: 'g',
       dryMassAfterWashingG: 'g',
       washLossG: 'g',
+      wetSoilBeforeSoakingMassG: 'g',
+      averagePreSoakMoisturePct: '%',
+      initialDryMassBeforeSoakingG: 'g',
       panMassG: 'g',
       sumMassG: 'g',
       massLossG: 'g',

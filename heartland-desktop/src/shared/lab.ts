@@ -142,6 +142,9 @@ export interface SieveRawInput {
   panMassG: number
   washingUsed: boolean
   sieves: SieveRowInput[]
+  wetSoilBeforeSoakingLabel?: string
+  wetSoilBeforeSoakingMassG?: number | null
+  preSoakMoistureTrials?: MoistureTrialInput[]
 }
 
 export type AtterbergMethod = 'CONE_PENETROMETER' | 'CASAGRANDE'
@@ -361,6 +364,11 @@ export interface SieveResult {
   totalDryMassG: number
   dryMassAfterWashingG: number | null
   washLossG: number
+  wetSoilBeforeSoakingLabel?: string | null
+  wetSoilBeforeSoakingMassG?: number | null
+  preSoakMoistureTrials?: MoistureTrialResult[]
+  averagePreSoakMoisturePct?: number | null
+  initialDryMassBeforeSoakingG?: number | null
   panMassG: number
   sumMassG: number
   massLossG: number

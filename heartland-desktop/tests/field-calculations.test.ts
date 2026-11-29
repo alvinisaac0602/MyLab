@@ -178,6 +178,176 @@ describe('FDT (sand replacement) calculation', () => {
     expect(bad.validation.some((v) => v.severity === 'error')).toBe(true)
     expect((bad.results as FdtResult).dryDensityMgM3).toBeNull()
   })
+
+  it('computes HLE/FTF/3-A multi-point FDT, dual moisture tins, Student t statistics, and PASSED/FAILED verdict', () => {
+    const fSand = 1.3501380558328
+    const dCone = 826.2
+    const mdd = 1.8568
+
+    const passedOut = runFieldCalculation('FDT', 'BS 1377-9', {
+      labRefNo: 'HEL/24/06/58',
+      materialDescription: 'Reddish Brown Silty GRAVEL',
+      structureLayer: 'Subgrade',
+      minCompactionSpecPct: 95,
+      sandBulkDensityMgM3: fSand,
+      coneCorrectionMassG: dCone,
+      initialSandPlusCylinderMassG: 7500,
+      finalSandPlusCylinderMassG: 3585,
+      wetExcavatedSoilMassG: 4830,
+      moistureMode: 'OVEN_DRY',
+      directMoisturePct: null,
+      containerMassG: 13.5,
+      wetSoilPlusContainerG: 266.5,
+      drySoilPlusContainerG: 240.7,
+      mddMgM3: mdd,
+      points: [
+        {
+          pointId: 'TP1 CENTER',
+          offsetFromClM: 2,
+          testDepthMm: 159.4,
+          trayNumber: 'TRAY 1',
+          massOfSandG: 7500,
+          massOfResidueG: 3585,
+          coneCorrectionMassG: dCone,
+          sandBulkDensityMgM3: fSand,
+          wetExcavatedSoilMassG: 4830,
+          omcPct: 14.4,
+          mddMgM3: mdd,
+          containers: [
+            { containerNo: 'UBE', wetPlusContainerG: 266.5, dryPlusContainerG: 240.7, containerMassG: 13.5 },
+            { containerNo: 'UBL', wetPlusContainerG: 265.8, dryPlusContainerG: 245.6, containerMassG: 13.5 }
+          ]
+        },
+        {
+          pointId: 'TP3 OPPOSITE SHED',
+          offsetFromClM: 2,
+          testDepthMm: 124.7,
+          trayNumber: 'TRAY 1',
+          massOfSandG: 7500,
+          massOfResidueG: 3745,
+          coneCorrectionMassG: dCone,
+          sandBulkDensityMgM3: fSand,
+          wetExcavatedSoilMassG: 4520,
+          omcPct: 14.4,
+          mddMgM3: mdd,
+          containers: [
+            { containerNo: 'UBP', wetPlusContainerG: 251.2, dryPlusContainerG: 234.5, containerMassG: 13.5 },
+            { containerNo: 'UBN', wetPlusContainerG: 259.8, dryPlusContainerG: 235.3, containerMassG: 13.5 }
+          ]
+        },
+        {
+          pointId: 'TP2 POWER ROOM',
+          offsetFromClM: 2,
+          testDepthMm: 178.9,
+          trayNumber: 'TRAY 2',
+          massOfSandG: 7500,
+          massOfResidueG: 3120,
+          coneCorrectionMassG: dCone,
+          sandBulkDensityMgM3: fSand,
+          wetExcavatedSoilMassG: 5330,
+          omcPct: 14.4,
+          mddMgM3: mdd,
+          containers: [
+            { containerNo: 'UBM', wetPlusContainerG: 256.3, dryPlusContainerG: 228.8, containerMassG: 13.5 },
+            { containerNo: 'UBQ', wetPlusContainerG: 273.1, dryPlusContainerG: 245.2, containerMassG: 13.5 }
+          ]
+        }
+      ]
+    })
+
+    expect(passedOut.validation).toEqual([])
+    const pRes = passedOut.results as FdtResult
+    expect(pRes.points).toHaveLength(3)
+    expect(pRes.points![0].sandInHoleMassG).toBe(3088.8)
+    expect(pRes.points![0].compactionPct).toBe(103.34)
+    expect(pRes.points![1].compactionPct).toBe(102.67)
+    expect(pRes.points![2].compactionPct).toBe(97.02)
+    expect(pRes.statistics).toMatchObject({
+      count: 3,
+      meanCompactionPct: 101.01,
+      stdDevPct: 3.47,
+      studentT: 1.89,
+      kFactor: 1.0912,
+      minSpecPct: 95,
+      passingCriteriaPct: 98.79,
+      status: 'PASSED'
+    })
+
+    const failedOut = runFieldCalculation('FDT', 'BS 1377-9', {
+      labRefNo: 'HEL/24/06/60',
+      minCompactionSpecPct: 95,
+      sandBulkDensityMgM3: fSand,
+      coneCorrectionMassG: dCone,
+      initialSandPlusCylinderMassG: 7500,
+      finalSandPlusCylinderMassG: 3335,
+      wetExcavatedSoilMassG: 5115,
+      moistureMode: 'OVEN_DRY',
+      directMoisturePct: null,
+      containerMassG: 47.4,
+      wetSoilPlusContainerG: 384.3,
+      drySoilPlusContainerG: 341.0,
+      mddMgM3: mdd,
+      points: [
+        {
+          pointId: 'TP1 LHS',
+          massOfSandG: 7500,
+          massOfResidueG: 3335,
+          coneCorrectionMassG: dCone,
+          sandBulkDensityMgM3: fSand,
+          wetExcavatedSoilMassG: 5115,
+          mddMgM3: mdd,
+          containers: [
+            { containerNo: 'TF', wetPlusContainerG: 384.3, dryPlusContainerG: 341.0, containerMassG: 47.4 },
+            { containerNo: 'MX', wetPlusContainerG: 398.5, dryPlusContainerG: 358.2, containerMassG: 41.1 }
+          ]
+        },
+        {
+          pointId: 'TP2 Centre',
+          massOfSandG: 7500,
+          massOfResidueG: 3420,
+          coneCorrectionMassG: dCone,
+          sandBulkDensityMgM3: fSand,
+          wetExcavatedSoilMassG: 4660,
+          mddMgM3: mdd,
+          containers: [
+            { containerNo: 'GAN', wetPlusContainerG: 353.5, dryPlusContainerG: 324.0, containerMassG: 46.6 },
+            { containerNo: 'AF', wetPlusContainerG: 396.8, dryPlusContainerG: 360.2, containerMassG: 50.9 }
+          ]
+        },
+        {
+          pointId: 'TP3 RHS',
+          massOfSandG: 7500,
+          massOfResidueG: 3755,
+          coneCorrectionMassG: dCone,
+          sandBulkDensityMgM3: fSand,
+          wetExcavatedSoilMassG: 3885,
+          mddMgM3: mdd,
+          containers: [
+            { containerNo: 'BM', wetPlusContainerG: 386.3, dryPlusContainerG: 348.4, containerMassG: 43.2 },
+            { containerNo: 'II', wetPlusContainerG: 390.2, dryPlusContainerG: 354.4, containerMassG: 47.6 }
+          ]
+        },
+        {
+          pointId: 'TP1 CENTRE',
+          massOfSandG: 7500,
+          massOfResidueG: 3550,
+          coneCorrectionMassG: dCone,
+          sandBulkDensityMgM3: fSand,
+          wetExcavatedSoilMassG: 4650,
+          mddMgM3: mdd,
+          containers: [
+            { containerNo: 'CM', wetPlusContainerG: 422.3, dryPlusContainerG: 385.9, containerMassG: 47.2 },
+            { containerNo: 'MI', wetPlusContainerG: 436.2, dryPlusContainerG: 398.7, containerMassG: 42.9 }
+          ]
+        }
+      ]
+    })
+    const fRes = failedOut.results as FdtResult
+    expect(fRes.statistics?.count).toBe(4)
+    expect(fRes.statistics?.studentT).toBe(1.64)
+    expect(fRes.statistics?.kFactor).toBe(0.82)
+    expect(fRes.statistics?.status).toBe('FAILED')
+  })
 })
 
 describe('Rebound Hammer calculation', () => {

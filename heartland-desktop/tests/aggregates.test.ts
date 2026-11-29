@@ -241,6 +241,43 @@ describe('coarse aggregate pure calculation engines', () => {
     expect(sgr.averageApparentSg).toBe(2.712)
     expect(sgr.averageWaterAbsorptionPct).toBe(1.01)
 
+    const sgHle = runLabCalculation('CA_SPECIFIC_GRAVITY', 'BS 812-2', {
+      sampleDescription: 'Sample 3',
+      method: 'WIRE_BASKET',
+      source: 'N/A',
+      materialDescription: 'N/A',
+      trials: [
+        {
+          trialId: 'Test 1',
+          ssdMassInAirBG: 1801.9,
+          basketSampleInWaterBG: 1416.5,
+          emptyBasketInWaterCG: 287.8,
+          ovenDryMassInAirAG: 1798.2,
+          apparentMassInWaterCG: 1128.7,
+          waterTempC: 23
+        },
+        {
+          trialId: 'Test 2',
+          ssdMassInAirBG: 1810.9,
+          basketSampleInWaterBG: 1417.5,
+          emptyBasketInWaterCG: 287.8,
+          ovenDryMassInAirAG: 1807.2,
+          apparentMassInWaterCG: 1129.7,
+          waterTempC: 23
+        }
+      ]
+    })
+    expect(sgHle.validation).toHaveLength(0)
+    const sgHleRes = sgHle.results as AggregateSgResult
+    expect(sgHleRes.trials.map((t) => t.bulkSgOd)).toEqual([2.671, 2.653])
+    expect(sgHleRes.averageBulkSgOd).toBe(2.662)
+    expect(sgHleRes.trials.map((t) => t.bulkSgSsd)).toEqual([2.677, 2.658])
+    expect(sgHleRes.averageBulkSgSsd).toBe(2.668)
+    expect(sgHleRes.trials.map((t) => t.apparentSg)).toEqual([2.686, 2.667])
+    expect(sgHleRes.averageApparentSg).toBe(2.677)
+    expect(sgHleRes.trials.map((t) => t.waterAbsorptionPct)).toEqual([0.206, 0.205])
+    expect(sgHleRes.averageWaterAbsorptionPct).toBe(0.205)
+
     const sgErr = runLabCalculation('CA_SPECIFIC_GRAVITY', 'ASTM C127', {
       sampleDescription: '',
       trials: [{ trialId: 'Bad', ovenDryMassInAirAG: 1000, ssdMassInAirBG: 1000, apparentMassInWaterCG: 1000, waterTempC: 23 }]
@@ -263,6 +300,64 @@ describe('coarse aggregate pure calculation engines', () => {
     })
     expect((acv.results as AcvAivResult).averagePct).toBe(19)
     expect((acv.results as AcvAivResult).spreadPct).toBe(2)
+
+    const acvHle = runLabCalculation('CA_ACV', 'BS 812-110', {
+      sampleDescription: 'C/A 10-14 SAMPLE 5',
+      source: 'LWEMBEDE',
+      observations: '',
+      trials: [
+        {
+          trialId: 'Run 1',
+          aggregateFraction: '10–14 mm',
+          testSieveMm: 2.36,
+          initialMassG: 2871.0,
+          massAfterCrushingG: 2871.0,
+          retainedMassG: 2388.7,
+          passingMassG: 482.3,
+          appliedLoadKn: 400
+        },
+        {
+          trialId: 'Run 2',
+          aggregateFraction: '10–14 mm',
+          testSieveMm: 2.36,
+          initialMassG: 2876.0,
+          massAfterCrushingG: 2876.0,
+          retainedMassG: 2393.7,
+          passingMassG: 482.3,
+          appliedLoadKn: 400
+        },
+        {
+          trialId: 'Run 3',
+          aggregateFraction: '10–14 mm',
+          testSieveMm: 2.36,
+          initialMassG: 2873.5,
+          massAfterCrushingG: 2873.5,
+          retainedMassG: 2391.2,
+          passingMassG: 482.3,
+          appliedLoadKn: 400
+        }
+      ]
+    })
+    expect(acvHle.validation).toHaveLength(0)
+    const acvHleRes = acvHle.results as AcvAivResult
+    expect(acvHleRes.trials.map((t) => t.valuePct)).toEqual([16.8, 16.8, 16.8])
+    expect(acvHleRes.averagePct).toBe(16.8)
+
+    const acvBadBalance = runLabCalculation('CA_ACV', 'BS 812-110', {
+      observations: '',
+      trials: [
+        {
+          trialId: 'Run 1',
+          aggregateFraction: '10–14 mm',
+          testSieveMm: 2.36,
+          initialMassG: 2871.0,
+          massAfterCrushingG: 2871.0,
+          retainedMassG: 2410.0,
+          passingMassG: 482.3
+        }
+      ]
+    })
+    expect(acvBadBalance.validation.some((v) => v.severity === 'warning' && v.message.includes('repeat the test'))).toBe(true)
 
     const aiv = runLabCalculation('CA_AIV', 'BS 812-112', {
       observations: '',
@@ -320,6 +415,29 @@ describe('coarse aggregate pure calculation engines', () => {
     expect(bdr.averageBulkDensityKgM3).toBe(1600)
     expect(bdr.averageBulkDensityMgM3).toBe(1.6)
     expect(bdr.averageVoidsPct).toBe(39.6)
+
+    const bdHle = runLabCalculation('CA_BULK_DENSITY_VOIDS', 'AASHTO T 19', {
+      compactionMethod: 'COMPACTED',
+      sampleSource: 'N/A',
+      sampleDescription: 'C/AGGREGATES 2',
+      observations: '',
+      trials: [
+        { trialId: 'A', measureMassG: 926.7, measurePlusAggMassG: 5131.0, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null },
+        { trialId: 'B', measureMassG: 926.7, measurePlusAggMassG: 5103.0, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null },
+        { trialId: 'C', measureMassG: 926.7, measurePlusAggMassG: 5117.0, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null }
+      ],
+      looseTrials: [
+        { trialId: 'A', measureMassG: 926.7, measurePlusAggMassG: 4778.1, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null },
+        { trialId: 'B', measureMassG: 926.7, measurePlusAggMassG: 4816.1, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null },
+        { trialId: 'C', measureMassG: 926.7, measurePlusAggMassG: 4797.1, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null }
+      ]
+    })
+    expect(bdHle.validation).toHaveLength(0)
+    const bdRes = bdHle.results as BulkDensityVoidsResult
+    expect(bdRes.trials.map((t) => t.densityGCm3)).toEqual([1.5809, 1.5704, 1.5756])
+    expect(bdRes.averageRoddedGCm3).toBe(1.5756)
+    expect(bdRes.looseTrials?.map((t) => t.densityGCm3)).toEqual([1.4482, 1.4625, 1.4554])
+    expect(bdRes.averageLooseGCm3).toBe(1.4554)
   })
 })
 

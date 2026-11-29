@@ -37,11 +37,16 @@ export interface CoarseAggSgTrialInput {
   ovenDryMassInAirAG: number
   ssdMassInAirBG: number
   apparentMassInWaterCG: number
+  basketSampleInWaterBG?: number | null
+  emptyBasketInWaterCG?: number | null
   waterTempC: number | null
 }
 
 export interface CoarseAggSgRawInput {
   sampleDescription: string
+  method?: 'WIRE_BASKET' | 'VESSEL'
+  source?: string
+  materialDescription?: string
   trials: CoarseAggSgTrialInput[]
 }
 
@@ -94,17 +99,23 @@ export interface AggregateFractionLossTrialInput {
   aggregateFraction: string
   testSieveMm: number
   initialMassG: number
+  massAfterCrushingG?: number | null
+  retainedMassG?: number | null
   passingMassG: number
   appliedLoadKn?: number | null
   blows?: number | null
 }
 
 export interface AggregateAcvRawInput {
+  sampleDescription?: string
+  source?: string
   observations: string
   trials: AggregateFractionLossTrialInput[]
 }
 
 export interface AggregateAivRawInput {
+  sampleDescription?: string
+  source?: string
   observations: string
   trials: AggregateFractionLossTrialInput[]
 }
@@ -144,13 +155,17 @@ export interface BulkDensityTrialInput {
   measureMassG: number
   measurePlusAggMassG: number
   measureVolumeL: number
+  volumeCm3?: number | null
   aggregateSg: number | null
 }
 
 export interface BulkDensityVoidsRawInput {
   compactionMethod: 'LOOSE' | 'COMPACTED'
+  sampleSource?: string
+  sampleDescription?: string
   observations: string
   trials: BulkDensityTrialInput[]
+  looseTrials?: BulkDensityTrialInput[]
 }
 
 export type AggregateMoistureRawInput = {
@@ -199,6 +214,10 @@ export interface AggregateSieveResult {
 
 export interface AggregateSgTrialResult {
   trialId: string
+  ssdMassAG?: number
+  basketSampleWaterBG?: number | null
+  emptyBasketWaterCG?: number | null
+  ovenDryMassDG?: number
   bulkSgOd: number
   bulkSgSsd: number
   apparentSg: number
@@ -208,6 +227,9 @@ export interface AggregateSgTrialResult {
 export interface AggregateSgResult {
   kind: 'FINE' | 'COARSE'
   sampleDescription: string
+  method?: 'WIRE_BASKET' | 'VESSEL'
+  source?: string
+  materialDescription?: string
   trials: AggregateSgTrialResult[]
   averageBulkSgOd: number | null
   averageBulkSgSsd: number | null
@@ -258,12 +280,17 @@ export interface AcvAivTrialResult {
   aggregateFraction: string
   testSieveMm: number
   initialMassG: number
+  massAfterCrushingG?: number | null
+  retainedMassG?: number | null
+  massCheckDiffG?: number | null
   passingMassG: number
   valuePct: number
 }
 
 export interface AcvAivResult {
   testKind: 'ACV' | 'AIV'
+  sampleDescription?: string
+  source?: string
   observations: string
   trials: AcvAivTrialResult[]
   averagePct: number | null
@@ -302,8 +329,12 @@ export interface LaAbrasionResult {
 
 export interface BulkDensityTrialResult {
   trialId: string
+  measureMassG?: number
+  measurePlusAggMassG?: number
   netAggregateMassG: number
   measureVolumeL: number
+  volumeCm3?: number
+  densityGCm3?: number
   bulkDensityKgM3: number
   bulkDensityMgM3: number
   voidsPct: number | null
@@ -311,9 +342,16 @@ export interface BulkDensityTrialResult {
 
 export interface BulkDensityVoidsResult {
   compactionMethod: 'LOOSE' | 'COMPACTED'
+  sampleSource?: string
+  sampleDescription?: string
   observations: string
   trials: BulkDensityTrialResult[]
+  averageRoddedGCm3?: number | null
   averageBulkDensityKgM3: number | null
   averageBulkDensityMgM3: number | null
   averageVoidsPct: number | null
+  looseTrials?: BulkDensityTrialResult[]
+  averageLooseGCm3?: number | null
+  averageLooseKgM3?: number | null
+  averageLooseVoidsPct?: number | null
 }

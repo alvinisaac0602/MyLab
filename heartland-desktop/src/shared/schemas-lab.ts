@@ -20,21 +20,36 @@ export const moistureInputSchema = z.object({
   trials: z.array(moistureTrialSchema).min(1, 'At least one moisture trial is required').max(20)
 })
 
-export const sieveInputSchema = z.object({
-  totalDryMassG: pos,
-  dryMassAfterWashingG: pos.nullable().optional().default(null),
-  panMassG: nonNeg,
-  washingUsed: z.boolean().default(false),
-  sieves: z
-    .array(
-      z.object({
-        sieveSizeMm: pos,
-        massRetainedG: nonNeg
-      })
-    )
-    .min(1, 'At least one sieve is required')
-    .max(40)
-})
+export const sieveInputSchema = z
+  .object({
+    totalDryMassG: nonNeg,
+    dryMassAfterWashingG: pos.nullable().optional().default(null),
+    panMassG: nonNeg,
+    washingUsed: z.boolean().default(false),
+    sieves: z
+      .array(
+        z.object({
+          sieveSizeMm: pos,
+          massRetainedG: nonNeg
+        })
+      )
+      .min(1, 'At least one sieve is required')
+      .max(40),
+    wetSoilBeforeSoakingLabel: z.string().trim().max(40).optional().default(''),
+    wetSoilBeforeSoakingMassG: pos.max(100_000).nullable().optional().default(null),
+    preSoakMoistureTrials: z.array(moistureTrialSchema).max(6).optional().default([])
+  })
+  .refine(
+    (d) =>
+      d.totalDryMassG > 0 ||
+      (d.wetSoilBeforeSoakingMassG != null &&
+        d.wetSoilBeforeSoakingMassG > 0 &&
+        d.preSoakMoistureTrials.length > 0),
+    {
+      message: 'Provide either initial dry mass or wet soil mass with moisture trials',
+      path: ['totalDryMassG']
+    }
+  )
 
 export const atterbergConeReadingSchema = z.object({
   initialDialMm: nonNeg.max(60),

@@ -58,7 +58,41 @@ export interface DcpRawInput {
   readings: DcpReadingInput[]
 }
 
+export interface FdtMoistureContainerInput {
+  containerNo: string
+  wetPlusContainerG: number | null
+  dryPlusContainerG: number | null
+  containerMassG: number | null
+}
+
+export interface FdtPointInput {
+  pointId: string
+  offsetFromClM?: number | null
+  testDepthMm?: number | null
+  trayNumber?: string
+  massOfSandG: number
+  massOfResidueG: number
+  coneCorrectionMassG: number
+  sandBulkDensityMgM3: number
+  wetExcavatedSoilMassG: number
+  omcPct?: number | null
+  mddMgM3: number | null
+  containers: FdtMoistureContainerInput[]
+}
+
+export interface FdtCalibrationInput {
+  conePours: { trayNo?: string; beforeG: number; afterG: number }[]
+  sandPours: { cylinderNo?: string; beforeG: number; afterG: number }[]
+  canVolumeCm3: number
+}
+
 export interface FdtRawInput {
+  labRefNo?: string
+  materialDescription?: string
+  structureLayer?: string
+  testPosition?: string
+  minCompactionSpecPct?: number | null
+  remark?: string
   sandBulkDensityMgM3: number
   coneCorrectionMassG: number
   initialSandPlusCylinderMassG: number
@@ -70,6 +104,8 @@ export interface FdtRawInput {
   wetSoilPlusContainerG: number | null
   drySoilPlusContainerG: number | null
   mddMgM3: number | null
+  points?: FdtPointInput[]
+  calibration?: FdtCalibrationInput
 }
 
 export interface ReboundHammerRawInput {
@@ -123,7 +159,56 @@ export interface DcpResult {
   dpiCurve: { depthMidMm: number; dpiMmPerBlow: number }[]
 }
 
+export interface FdtMoistureContainerResult {
+  containerNo: string
+  wetPlusContainerG: number | null
+  dryPlusContainerG: number | null
+  containerMassG: number | null
+  waterMassG: number | null
+  drySoilMassG: number | null
+  moisturePct: number | null
+}
+
+export interface FdtPointResult {
+  pointId: string
+  offsetFromClM: number | null
+  testDepthMm: number | null
+  trayNumber: string
+  massOfSandG: number
+  massOfResidueG: number
+  sandConeRingHoleG: number
+  coneCorrectionMassG: number
+  sandInHoleMassG: number | null
+  sandBulkDensityMgM3: number
+  holeVolumeCm3: number | null
+  wetExcavatedSoilMassG: number
+  wetDensityMgM3: number | null
+  containers: FdtMoistureContainerResult[]
+  averageMoisturePct: number | null
+  omcPct: number | null
+  dryDensityMgM3: number | null
+  mddMgM3: number | null
+  compactionPct: number | null
+}
+
+export interface FdtStatisticsResult {
+  meanCompactionPct: number | null
+  stdDevPct: number | null
+  count: number
+  studentT: number | null
+  kFactor: number
+  minSpecPct: number | null
+  passingCriteriaPct: number | null
+  status: 'PASSED' | 'FAILED' | null
+}
+
 export interface FdtResult {
+  labRefNo?: string
+  materialDescription?: string
+  structureLayer?: string
+  testPosition?: string
+  minCompactionSpecPct?: number | null
+  remark?: string
   sandInHoleMassG: number | null
   holeVolumeCm3: number | null
   wetDensityMgM3: number | null
@@ -131,6 +216,8 @@ export interface FdtResult {
   dryDensityMgM3: number | null
   mddMgM3: number | null
   compactionPct: number | null
+  points?: FdtPointResult[]
+  statistics?: FdtStatisticsResult
 }
 
 export interface ReboundHammerResult {

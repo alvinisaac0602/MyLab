@@ -43,6 +43,9 @@ export const fineAggSgInputSchema = z.object({
 
 export const coarseAggSgInputSchema = z.object({
   sampleDescription: z.string().trim().max(300).default(''),
+  method: z.enum(['WIRE_BASKET', 'VESSEL']).optional().default('WIRE_BASKET'),
+  source: z.string().trim().max(150).optional().default(''),
+  materialDescription: z.string().trim().max(200).optional().default(''),
   trials: z
     .array(
       z.object({
@@ -50,6 +53,8 @@ export const coarseAggSgInputSchema = z.object({
         ovenDryMassInAirAG: pos.max(50_000),
         ssdMassInAirBG: pos.max(50_000),
         apparentMassInWaterCG: z.number().finite().min(0).max(50_000),
+        basketSampleInWaterBG: nonNeg.max(50_000).nullable().optional().default(null),
+        emptyBasketInWaterCG: nonNeg.max(50_000).nullable().optional().default(null),
         waterTempC: z.number().finite().min(0).max(50).nullable().optional().default(null)
       })
     )
@@ -109,17 +114,23 @@ const acvAivTrialSchema = z.object({
   aggregateFraction: z.string().trim().min(1, 'Aggregate fraction is required').max(60),
   testSieveMm: pos.max(50),
   initialMassG: pos.max(20_000),
+  massAfterCrushingG: pos.max(20_000).nullable().optional().default(null),
+  retainedMassG: nonNeg.max(20_000).nullable().optional().default(null),
   passingMassG: nonNeg.max(20_000),
   appliedLoadKn: pos.max(1000).nullable().optional().default(null),
   blows: z.number().int().min(1).max(100).nullable().optional().default(null)
 })
 
 export const acvInputSchema = z.object({
+  sampleDescription: z.string().trim().max(150).optional().default(''),
+  source: z.string().trim().max(150).optional().default(''),
   observations: z.string().trim().max(1000).default(''),
   trials: z.array(acvAivTrialSchema).min(1, 'At least one ACV test specimen is required').max(10)
 })
 
 export const aivInputSchema = z.object({
+  sampleDescription: z.string().trim().max(150).optional().default(''),
+  source: z.string().trim().max(150).optional().default(''),
   observations: z.string().trim().max(1000).default(''),
   trials: z.array(acvAivTrialSchema).min(1, 'At least one AIV test specimen is required').max(10)
 })
@@ -152,19 +163,20 @@ export const laAbrasionInputSchema = z.object({
   observations: z.string().trim().max(1000).default('')
 })
 
+const bulkDensityTrialSchema = z.object({
+  trialId: z.string().trim().max(40).default(''),
+  measureMassG: nonNeg.max(50_000),
+  measurePlusAggMassG: pos.max(200_000),
+  measureVolumeL: pos.max(100),
+  volumeCm3: pos.max(100_000).nullable().optional().default(null),
+  aggregateSg: z.number().finite().min(1.5).max(4.0).nullable().optional().default(null)
+})
+
 export const bulkDensityVoidsInputSchema = z.object({
   compactionMethod: z.enum(['LOOSE', 'COMPACTED']),
+  sampleSource: z.string().trim().max(150).optional().default(''),
+  sampleDescription: z.string().trim().max(150).optional().default(''),
   observations: z.string().trim().max(1000).default(''),
-  trials: z
-    .array(
-      z.object({
-        trialId: z.string().trim().max(40).default(''),
-        measureMassG: nonNeg.max(50_000),
-        measurePlusAggMassG: pos.max(200_000),
-        measureVolumeL: pos.max(100),
-        aggregateSg: z.number().finite().min(1.5).max(4.0).nullable().optional().default(null)
-      })
-    )
-    .min(1, 'At least one bulk density trial is required')
-    .max(10)
+  trials: z.array(bulkDensityTrialSchema).min(1, 'At least one bulk density trial is required').max(10),
+  looseTrials: z.array(bulkDensityTrialSchema).max(10).optional()
 })

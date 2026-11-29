@@ -6,6 +6,8 @@ import type {
   AggregateSieveRawInput,
   AggregateSieveResult,
   AggregateSieveRowResult,
+  BulkDensityTrialInput,
+  BulkDensityTrialResult,
   BulkDensityVoidsRawInput,
   BulkDensityVoidsResult,
   CalculationOutput,
@@ -281,32 +283,38 @@ export function calculateCoarseAggregateSg(
 ): CalculationOutput<AggregateSgResult> {
   const validation: ValidationIssue[] = []
   const trials: AggregateSgResult['trials'] = []
+  const rawBulkOd: number[] = []
+  const rawBulkSsd: number[] = []
+  const rawApp: number[] = []
+  const rawAbs: number[] = []
 
   input.trials.forEach((t, idx) => {
-    const id = t.trialId || `Trial ${idx + 1}`
-    const { ovenDryMassInAirAG: a, ssdMassInAirBG: b, apparentMassInWaterCG: c } = t
-    if (a <= 0) {
-      validation.push({ severity: 'error', field: 'trials', message: `${id}: Oven-dry mass (A) must be positive` })
+    const id = t.trialId || `Test ${idx + 1}`
+    const { ovenDryMassInAirAG: d, ssdMassInAirBG: a } = t
+    const hasPair = t.basketSampleInWaterBG != null && t.emptyBasketInWaterCG != null
+    const submerged = hasPair ? t.basketSampleInWaterBG! - t.emptyBasketInWaterCG! : t.apparentMassInWaterCG
+    if (d <= 0) {
+      validation.push({ severity: 'error', field: 'trials', message: `${id}: Oven-dry mass (D) must be positive` })
       return
     }
-    if (b < a) {
-      validation.push({ severity: 'error', field: 'trials', message: `${id}: SSD mass (B) cannot be less than oven-dry mass (A)` })
+    if (a < d) {
+      validation.push({ severity: 'error', field: 'trials', message: `${id}: SSD mass (A) cannot be less than oven-dry mass (D)` })
       return
     }
-    const denomBulk = b - c
-    const denomApp = a - c
+    const denomBulk = a - submerged
+    const denomApp = d - submerged
     if (denomBulk <= 0 || denomApp <= 0) {
       validation.push({
         severity: 'error',
         field: 'trials',
-        message: `${id}: Apparent mass in water (C) must be less than air masses (A and B)`
+        message: `${id}: Submerged term (B - C) must be less than air masses (A and D)`
       })
       return
     }
-    const bulkSgOd = a / denomBulk
-    const bulkSgSsd = b / denomBulk
-    const apparentSg = a / denomApp
-    const waterAbsorptionPct = ((b - a) / a) * 100
+    const bulkSgOd = d / denomBulk
+    const bulkSgSsd = a / denomBulk
+    const apparentSg = d / denomApp
+    const waterAbsorptionPct = ((a - d) / d) * 100
     if (bulkSgOd < 1.5 || apparentSg > 3.5) {
       validation.push({
         severity: 'warning',
@@ -314,12 +322,20 @@ export function calculateCoarseAggregateSg(
         message: `${id}: Calculated specific gravity (${round(bulkSgOd, 3)}) is outside typical aggregate range (1.5–3.5)`
       })
     }
+    rawBulkOd.push(bulkSgOd)
+    rawBulkSsd.push(bulkSgSsd)
+    rawApp.push(apparentSg)
+    rawAbs.push(waterAbsorptionPct)
     trials.push({
       trialId: id,
+      ssdMassAG: round(a, 1),
+      basketSampleWaterBG: t.basketSampleInWaterBG != null ? round(t.basketSampleInWaterBG, 1) : null,
+      emptyBasketWaterCG: t.emptyBasketInWaterCG != null ? round(t.emptyBasketInWaterCG, 1) : null,
+      ovenDryMassDG: round(d, 1),
       bulkSgOd: round(bulkSgOd, 3),
       bulkSgSsd: round(bulkSgSsd, 3),
       apparentSg: round(apparentSg, 3),
-      waterAbsorptionPct: round(waterAbsorptionPct, 2)
+      waterAbsorptionPct: round(waterAbsorptionPct, 3)
     })
   })
 
@@ -332,11 +348,14 @@ export function calculateCoarseAggregateSg(
     results: {
       kind: 'COARSE',
       sampleDescription: input.sampleDescription,
+      method: input.method ?? 'WIRE_BASKET',
+      source: input.source?.trim() || '',
+      materialDescription: input.materialDescription?.trim() || '',
       trials,
-      averageBulkSgOd: avg(trials.map((t) => t.bulkSgOd), 3),
-      averageBulkSgSsd: avg(trials.map((t) => t.bulkSgSsd), 3),
-      averageApparentSg: avg(trials.map((t) => t.apparentSg), 3),
-      averageWaterAbsorptionPct: avg(trials.map((t) => t.waterAbsorptionPct), 2)
+      averageBulkSgOd: avg(rawBulkOd, 3),
+      averageBulkSgSsd: avg(rawBulkSsd, 3),
+      averageApparentSg: avg(rawApp, 3),
+      averageWaterAbsorptionPct: avg(rawAbs, 3)
     },
     units: { waterAbsorptionPct: '%' },
     validation
@@ -490,20 +509,39 @@ function calculateFractionLossTest(
   input.trials.forEach((t, idx) => {
     const id = t.trialId || `${testKind}-${idx + 1}`
     if (t.initialMassG <= 0) {
-      validation.push({ severity: 'error', field: 'trials', message: `${id}: Initial sample mass must be positive` })
+      validation.push({ severity: 'error', field: 'trials', message: `${id}: Initial sample mass (A) must be positive` })
       return
     }
-    if (t.passingMassG > t.initialMassG) {
-      validation.push({ severity: 'error', field: 'trials', message: `${id}: Passing mass cannot exceed initial mass` })
+    const baseMass = t.massAfterCrushingG != null ? t.massAfterCrushingG : t.initialMassG
+    if (baseMass <= 0) {
+      validation.push({ severity: 'error', field: 'trials', message: `${id}: Mass after crushing (B) must be positive` })
       return
+    }
+    if (t.passingMassG > baseMass) {
+      validation.push({ severity: 'error', field: 'trials', message: `${id}: Passing mass (D) cannot exceed mass after crushing (B)` })
+      return
+    }
+    let massCheckDiffG: number | null = null
+    if (t.retainedMassG != null) {
+      massCheckDiffG = round(t.retainedMassG + t.passingMassG - baseMass, 1)
+      if (testKind === 'ACV' && Math.abs(massCheckDiffG) > 10) {
+        validation.push({
+          severity: 'warning',
+          field: 'trials',
+          message: `${id}: C + D (${round(t.retainedMassG + t.passingMassG, 1)} g) differs from B (${round(baseMass, 1)} g) by ${Math.abs(massCheckDiffG).toFixed(1)} g (> 10 g) — repeat the test`
+        })
+      }
     }
     trials.push({
       trialId: id,
       aggregateFraction: t.aggregateFraction,
       testSieveMm: t.testSieveMm,
       initialMassG: round(t.initialMassG, 1),
+      massAfterCrushingG: t.massAfterCrushingG != null ? round(t.massAfterCrushingG, 1) : null,
+      retainedMassG: t.retainedMassG != null ? round(t.retainedMassG, 1) : null,
+      massCheckDiffG,
       passingMassG: round(t.passingMassG, 1),
-      valuePct: round((t.passingMassG / t.initialMassG) * 100, 1)
+      valuePct: round((t.passingMassG / baseMass) * 100, 1)
     })
   })
 
@@ -527,6 +565,8 @@ function calculateFractionLossTest(
     engineVersion,
     results: {
       testKind,
+      sampleDescription: input.sampleDescription?.trim() || '',
+      source: input.source?.trim() || '',
       observations: input.observations,
       trials,
       averagePct,
@@ -670,63 +710,97 @@ export function calculateBulkDensityVoids(
   engineVersion: string
 ): CalculationOutput<BulkDensityVoidsResult> {
   const validation: ValidationIssue[] = []
-  const trials: BulkDensityVoidsResult['trials'] = []
 
-  input.trials.forEach((t, idx) => {
-    const id = t.trialId || `Trial ${idx + 1}`
-    if (t.measureVolumeL <= 0) {
-      validation.push({ severity: 'error', field: 'trials', message: `${id}: Measure volume must be positive` })
-      return
-    }
-    const netMassG = t.measurePlusAggMassG - t.measureMassG
-    if (netMassG <= 0) {
-      validation.push({
-        severity: 'error',
-        field: 'trials',
-        message: `${id}: Measure + aggregate mass must exceed empty measure mass`
+  const evaluateTrials = (list: BulkDensityTrialInput[], prefix: string) => {
+    const out: BulkDensityTrialResult[] = []
+    list.forEach((t, idx) => {
+      const id = t.trialId || `${prefix}${idx + 1}`
+      const volCm3 = t.volumeCm3 != null ? t.volumeCm3 : t.measureVolumeL * 1000
+      const volL = volCm3 / 1000
+      if (volCm3 <= 0) {
+        validation.push({ severity: 'error', field: 'trials', message: `${prefix} ${id}: Container volume must be positive` })
+        return
+      }
+      const netMassG = t.measurePlusAggMassG - t.measureMassG
+      if (netMassG <= 0) {
+        validation.push({
+          severity: 'error',
+          field: 'trials',
+          message: `${prefix} ${id}: Mass of sample + can must exceed mass of can`
+        })
+        return
+      }
+      const densityGCm3 = netMassG / volCm3
+      const bdKg = densityGCm3 * 1000
+      const voids = t.aggregateSg != null && t.aggregateSg > 0 ? (1 - bdKg / (t.aggregateSg * 1000)) * 100 : null
+      if (voids != null && (voids < 5 || voids > 70)) {
+        validation.push({
+          severity: 'warning',
+          field: 'trials',
+          message: `${prefix} ${id}: Calculated voids (${round(voids, 1)}%) is outside typical aggregate range`
+        })
+      }
+      out.push({
+        trialId: id,
+        measureMassG: round(t.measureMassG, 2),
+        measurePlusAggMassG: round(t.measurePlusAggMassG, 2),
+        netAggregateMassG: round(netMassG, 2),
+        measureVolumeL: round(volL, 4),
+        volumeCm3: round(volCm3, 3),
+        densityGCm3: round(densityGCm3, 4),
+        bulkDensityKgM3: Math.round(bdKg),
+        bulkDensityMgM3: round(densityGCm3, 3),
+        voidsPct: voids != null ? round(voids, 1) : null
       })
-      return
-    }
-    // netMassG / measureVolumeL = kg/m³ cleanly (since 1 L = 0.001 m³ and 1 g = 0.001 kg)
-    const bdKg = netMassG / t.measureVolumeL
-    const bdMg = bdKg / 1000
-    const voids = t.aggregateSg != null && t.aggregateSg > 0 ? (1 - bdKg / (t.aggregateSg * 1000)) * 100 : null
-    if (voids != null && (voids < 5 || voids > 70)) {
-      validation.push({
-        severity: 'warning',
-        field: 'trials',
-        message: `${id}: Calculated voids (${round(voids, 1)}%) is outside typical aggregate range`
-      })
-    }
-    trials.push({
-      trialId: id,
-      netAggregateMassG: round(netMassG, 1),
-      measureVolumeL: round(t.measureVolumeL, 3),
-      bulkDensityKgM3: Math.round(bdKg),
-      bulkDensityMgM3: round(bdMg, 3),
-      voidsPct: voids != null ? round(voids, 1) : null
     })
-  })
+    return out
+  }
+
+  const trials = evaluateTrials(input.trials, input.compactionMethod === 'LOOSE' ? 'Loose' : 'Rodded')
+  const looseTrials = input.looseTrials ? evaluateTrials(input.looseTrials, 'Loose') : []
 
   const hasErrors = validation.some((v) => v.severity === 'error')
   const avgKg =
     !hasErrors && trials.length > 0 ? Math.round(trials.reduce((a, b) => a + b.bulkDensityKgM3, 0) / trials.length) : null
   const avgMg =
     !hasErrors && trials.length > 0 ? round(trials.reduce((a, b) => a + b.bulkDensityMgM3, 0) / trials.length, 3) : null
+  const avgRoddedG =
+    !hasErrors && trials.length > 0
+      ? round(trials.reduce((a, b) => a + (b.densityGCm3 ?? b.bulkDensityMgM3), 0) / trials.length, 4)
+      : null
   const voidVals = trials.map((t) => t.voidsPct).filter((v): v is number => v != null)
   const avgVoids = !hasErrors && voidVals.length > 0 ? round(voidVals.reduce((a, b) => a + b, 0) / voidVals.length, 1) : null
+
+  const avgLooseG =
+    !hasErrors && looseTrials.length > 0
+      ? round(looseTrials.reduce((a, b) => a + (b.densityGCm3 ?? b.bulkDensityMgM3), 0) / looseTrials.length, 4)
+      : null
+  const avgLooseKg =
+    !hasErrors && looseTrials.length > 0
+      ? Math.round(looseTrials.reduce((a, b) => a + b.bulkDensityKgM3, 0) / looseTrials.length)
+      : null
+  const looseVoids = looseTrials.map((t) => t.voidsPct).filter((v): v is number => v != null)
+  const avgLooseVoids =
+    !hasErrors && looseVoids.length > 0 ? round(looseVoids.reduce((a, b) => a + b, 0) / looseVoids.length, 1) : null
 
   return {
     engineVersion,
     results: {
       compactionMethod: input.compactionMethod,
+      sampleSource: input.sampleSource?.trim() || '',
+      sampleDescription: input.sampleDescription?.trim() || '',
       observations: input.observations,
       trials,
+      averageRoddedGCm3: avgRoddedG,
       averageBulkDensityKgM3: avgKg,
       averageBulkDensityMgM3: avgMg,
-      averageVoidsPct: avgVoids
+      averageVoidsPct: avgVoids,
+      ...(input.looseTrials ? { looseTrials, averageLooseGCm3: avgLooseG, averageLooseKgM3: avgLooseKg, averageLooseVoidsPct: avgLooseVoids } : {})
     },
     units: {
+      densityGCm3: 'g/cm³',
+      averageRoddedGCm3: 'g/cm³',
+      averageLooseGCm3: 'g/cm³',
       averageBulkDensityKgM3: 'kg/m³',
       averageBulkDensityMgM3: 'Mg/m³',
       averageVoidsPct: '%'

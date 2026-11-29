@@ -238,7 +238,22 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     case 'SIEVE_ANALYSIS': {
       const r = res as unknown as SieveResult
       const gradingPass = r.gradingErrorPass ?? r.massLossPct < 1
-      drawKeyValueGrid(doc, [
+      const summaryRows: [string, string][] = []
+      if (r.wetSoilBeforeSoakingMassG != null) {
+        summaryRows.push([
+          'Mass of wet soil before soaking',
+          `${r.wetSoilBeforeSoakingMassG.toFixed(2)} g${r.wetSoilBeforeSoakingLabel ? ` (${r.wetSoilBeforeSoakingLabel})` : ''}`
+        ])
+        summaryRows.push([
+          'Average moisture content (pre-soaking)',
+          r.averagePreSoakMoisturePct != null ? `${r.averagePreSoakMoisturePct.toFixed(1)} %` : '—'
+        ])
+        summaryRows.push([
+          'Initial Dry Mass of soil before soaking',
+          r.initialDryMassBeforeSoakingG != null ? `${r.initialDryMassBeforeSoakingG.toFixed(2)} g` : '—'
+        ])
+      }
+      summaryRows.push(
         ['Initial wt. before washing', `${r.totalDryMassG.toFixed(2)} g`],
         ['Dry wt. after washing', r.dryMassAfterWashingG != null ? `${r.dryMassAfterWashingG.toFixed(2)} g` : '—'],
         ['Wash loss / Total sieved', `${(r.washLossG ?? 0).toFixed(2)} g / ${r.sumMassG.toFixed(2)} g`],
@@ -253,7 +268,20 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
         ],
         ['D10 / D30 / D60', `${r.d10Mm ?? '—'} / ${r.d30Mm ?? '—'} / ${r.d60Mm ?? '—'} mm`],
         ['Cu / Cc', `${r.cu ?? '—'} / ${r.cc ?? '—'}`]
-      ])
+      )
+      drawKeyValueGrid(doc, summaryRows)
+      if (r.preSoakMoistureTrials && r.preSoakMoistureTrials.length > 0) {
+        drawTable(
+          doc,
+          ['Pre-soak Container', 'Water mass (g)', 'Dry soil mass (g)', 'Moisture (%)'],
+          r.preSoakMoistureTrials.map((t) => [
+            t.containerId,
+            t.waterMassG.toFixed(2),
+            t.drySoilMassG.toFixed(2),
+            t.moisturePct.toFixed(1)
+          ])
+        )
+      }
       const tableRows: string[][] = r.rows.map((x) => [
         x.sieveSizeMm.toFixed(x.sieveSizeMm < 1 ? 3 : 2),
         x.massRetainedG.toFixed(1),
@@ -642,8 +670,7 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
       }
       break
     }
-    case 'FA_SPECIFIC_GRAVITY':
-    case 'CA_SPECIFIC_GRAVITY': {
+    case 'FA_SPECIFIC_GRAVITY': {
       const r = res as unknown as AggregateSgResult
       drawKeyValueGrid(doc, [
         ['Bulk SG (Oven Dry)', r.averageBulkSgOd != null ? r.averageBulkSgOd.toFixed(3) : '—'],
@@ -655,6 +682,78 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
         doc,
         ['Trial', 'Bulk SG (OD)', 'Bulk SG (SSD)', 'Apparent SG', 'Water Absorption (%)'],
         r.trials.map((t) => [t.trialId, t.bulkSgOd.toFixed(3), t.bulkSgSsd.toFixed(3), t.apparentSg.toFixed(3), `${t.waterAbsorptionPct.toFixed(2)}%`])
+      )
+      break
+    }
+    case 'CA_SPECIFIC_GRAVITY': {
+      const r = res as unknown as AggregateSgResult
+      const isVessel = r.method === 'VESSEL'
+      drawKeyValueGrid(doc, [
+        ['Method', isVessel ? 'Vessel' : 'Wire Basket (BS 812: Part 2: 1975)'],
+        ['Source / Material', `${r.source || '—'} / ${r.materialDescription || '—'}`],
+        [
+          'Mean RD (OD / SSD / Apparent)',
+          `${r.averageBulkSgOd?.toFixed(3) ?? '—'} / ${r.averageBulkSgSsd?.toFixed(3) ?? '—'} / ${r.averageApparentSg?.toFixed(3) ?? '—'}`
+        ],
+        ['Mean Water Absorption', r.averageWaterAbsorptionPct != null ? `${r.averageWaterAbsorptionPct.toFixed(3)} %` : '—']
+      ])
+      const meanVal = (arr: (number | null | undefined)[], dp: number) => {
+        const nums = arr.filter((x): x is number => x != null)
+        return nums.length > 0 ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(dp) : '—'
+      }
+      drawTable(
+        doc,
+        ['Parameter', 'Sym', ...r.trials.map((t) => t.trialId), 'Mean'],
+        [
+          [
+            'Mass of saturated surface-dry aggregate in air (g)',
+            'A',
+            ...r.trials.map((t) => (t.ssdMassAG != null ? t.ssdMassAG.toFixed(1) : '—')),
+            meanVal(r.trials.map((t) => t.ssdMassAG), 1)
+          ],
+          [
+            isVessel ? 'Mass of vessel + sample filled with water (g)' : 'Mass of basket + sample in water (g)',
+            'B',
+            ...r.trials.map((t) => (t.basketSampleWaterBG != null ? t.basketSampleWaterBG.toFixed(1) : '—')),
+            meanVal(r.trials.map((t) => t.basketSampleWaterBG), 1)
+          ],
+          [
+            isVessel ? 'Mass of vessel filled with water only (g)' : 'Mass of empty basket in water (g)',
+            'C',
+            ...r.trials.map((t) => (t.emptyBasketWaterCG != null ? t.emptyBasketWaterCG.toFixed(1) : '—')),
+            meanVal(r.trials.map((t) => t.emptyBasketWaterCG), 1)
+          ],
+          [
+            'Mass of oven-dry aggregate in air (g)',
+            'D',
+            ...r.trials.map((t) => (t.ovenDryMassDG != null ? t.ovenDryMassDG.toFixed(1) : '—')),
+            meanVal(r.trials.map((t) => t.ovenDryMassDG), 1)
+          ],
+          [
+            'Relative density (oven-dry basis)',
+            'D/[A-(B-C)]',
+            ...r.trials.map((t) => t.bulkSgOd.toFixed(3)),
+            r.averageBulkSgOd != null ? r.averageBulkSgOd.toFixed(3) : '—'
+          ],
+          [
+            'Relative density (SSD basis)',
+            'A/[A-(B-C)]',
+            ...r.trials.map((t) => t.bulkSgSsd.toFixed(3)),
+            r.averageBulkSgSsd != null ? r.averageBulkSgSsd.toFixed(3) : '—'
+          ],
+          [
+            'Apparent Relative Density',
+            'D/[D-(B-C)]',
+            ...r.trials.map((t) => t.apparentSg.toFixed(3)),
+            r.averageApparentSg != null ? r.averageApparentSg.toFixed(3) : '—'
+          ],
+          [
+            'Water Absorption (%)',
+            '(A-D)*100/D',
+            ...r.trials.map((t) => t.waterAbsorptionPct.toFixed(3)),
+            r.averageWaterAbsorptionPct != null ? r.averageWaterAbsorptionPct.toFixed(3) : '—'
+          ]
+        ]
       )
       break
     }
@@ -695,7 +794,26 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
       ])
       break
     }
-    case 'CA_ACV':
+    case 'CA_ACV': {
+      const r = res as unknown as AcvAivResult
+      drawKeyValueGrid(doc, [
+        ['Sample description / Source', `${r.sampleDescription || '—'} / ${r.source || '—'}`],
+        ['Average A.C.V (%) / Spread', `${r.averagePct != null ? `${r.averagePct.toFixed(1)} %` : '—'} / ${r.spreadPct != null ? `${r.spreadPct.toFixed(1)} %` : '—'}`]
+      ])
+      const headers = ['Parameter', ...r.trials.map((t) => t.trialId)]
+      const acvRows: string[][] = [
+        ['(A) Wt Before Crushing (g)', ...r.trials.map((t) => t.initialMassG.toFixed(1))],
+        ['(B) Wt After Crushing (g)', ...r.trials.map((t) => (t.massAfterCrushingG ?? t.initialMassG).toFixed(1))],
+        ['(C) Wt Retained After Crushing (g)', ...r.trials.map((t) => (t.retainedMassG != null ? t.retainedMassG.toFixed(1) : '—'))],
+        [`(D) Wt Passing Sieve ${r.trials[0]?.testSieveMm ?? 2.36} mm (g)`, ...r.trials.map((t) => t.passingMassG.toFixed(1))],
+        ['A.C.V (%)  (D / B) × 100', ...r.trials.map((t) => t.valuePct.toFixed(1))],
+        ['AVERAGE RESULTS %', r.averagePct != null ? r.averagePct.toFixed(1) : '—', ...r.trials.slice(1).map(() => '')]
+      ]
+      drawTable(doc, headers, acvRows)
+      ensureSpace(doc, 16)
+      doc.font('Helvetica').fontSize(8).fillColor('#475569').text('NB: If (C + D) differs from B by more than 10 g, repeat the test.', 42)
+      break
+    }
     case 'CA_AIV': {
       const r = res as unknown as AcvAivResult
       drawKeyValueGrid(doc, [
@@ -735,15 +853,41 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     case 'CA_BULK_DENSITY_VOIDS': {
       const r = res as unknown as BulkDensityVoidsResult
       drawKeyValueGrid(doc, [
-        ['Compaction method', r.compactionMethod],
-        ['Average Bulk Density', r.averageBulkDensityKgM3 != null ? `${r.averageBulkDensityKgM3} kg/m³ (${r.averageBulkDensityMgM3?.toFixed(3)} Mg/m³)` : '—'],
-        ['Average Voids', r.averageVoidsPct != null ? `${r.averageVoidsPct.toFixed(1)} %` : '—']
+        ['Sample description / Source', `${r.sampleDescription || '—'} / ${r.sampleSource || '—'}`],
+        [
+          'Average Rodded Bulk Density',
+          r.averageRoddedGCm3 != null
+            ? `${r.averageRoddedGCm3.toFixed(4)} g/cm³ (${r.averageBulkDensityKgM3} kg/m³)`
+            : r.averageBulkDensityKgM3 != null
+              ? `${r.averageBulkDensityKgM3} kg/m³`
+              : '—'
+        ],
+        [
+          'Average Loose Bulk Density',
+          r.averageLooseGCm3 != null
+            ? `${r.averageLooseGCm3.toFixed(4)} g/cm³ (${r.averageLooseKgM3} kg/m³)`
+            : '—'
+        ],
+        ['Average Voids (Rodded / Loose)', `${r.averageVoidsPct != null ? `${r.averageVoidsPct.toFixed(1)}%` : '—'} / ${r.averageLooseVoidsPct != null ? `${r.averageLooseVoidsPct.toFixed(1)}%` : '—'}`]
       ])
-      drawTable(
-        doc,
-        ['Trial', 'Net mass (g)', 'Volume (L)', 'Bulk density (kg/m³)', 'Bulk density (Mg/m³)', 'Voids (%)'],
-        r.trials.map((t) => [t.trialId, t.netAggregateMassG.toFixed(1), t.measureVolumeL.toFixed(3), String(t.bulkDensityKgM3), t.bulkDensityMgM3.toFixed(3), t.voidsPct != null ? `${t.voidsPct.toFixed(1)}%` : '—'])
-      )
+      const buildSection = (label: string, items: typeof r.trials, avgG?: number | null) => {
+        if (!items || items.length === 0) return
+        sectionTitle(doc, label)
+        const headers = ['Test Number', 'Unit', ...items.map((t) => t.trialId)]
+        const rows = [
+          ['Mass of can', 'g', ...items.map((t) => (t.measureMassG != null ? t.measureMassG.toFixed(1) : '—'))],
+          ['Mass of sample + can', 'g', ...items.map((t) => (t.measurePlusAggMassG != null ? t.measurePlusAggMassG.toFixed(2) : '—'))],
+          ['Volume of can', 'cm³', ...items.map((t) => (t.volumeCm3 != null ? t.volumeCm3.toFixed(3) : (t.measureVolumeL * 1000).toFixed(1)))],
+          ['Mass of Sample', 'g', ...items.map((t) => t.netAggregateMassG.toFixed(2))],
+          [label === 'RODDED BULK DENSITY' ? 'Rodded Density' : 'Loose Density', 'g/cm³', ...items.map((t) => (t.densityGCm3 != null ? t.densityGCm3.toFixed(4) : t.bulkDensityMgM3.toFixed(3)))],
+          ['Average', 'g/cm³', avgG != null ? avgG.toFixed(4) : '—', ...items.slice(1).map(() => '')]
+        ]
+        drawTable(doc, headers, rows)
+      }
+      buildSection(r.compactionMethod === 'LOOSE' && !r.looseTrials ? 'LOOSE BULK DENSITY' : 'RODDED BULK DENSITY', r.trials, r.averageRoddedGCm3)
+      if (r.looseTrials && r.looseTrials.length > 0) {
+        buildSection('LOOSE BULK DENSITY', r.looseTrials, r.averageLooseGCm3)
+      }
       break
     }
   }
@@ -822,14 +966,51 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
     case 'FDT': {
       const r = res as unknown as FdtResult
       const fIn = raw as FdtRawInput | undefined
-      drawKeyValueGrid(doc, [
-        ['Sand in hole / Volume', `${r.sandInHoleMassG ?? '—'} g / ${r.holeVolumeCm3 ?? '—'} cm³`],
-        ['Wet density', r.wetDensityMgM3 != null ? `${r.wetDensityMgM3.toFixed(3)} Mg/m³` : '—'],
-        ['Moisture content', r.moistureContentPct != null ? `${r.moistureContentPct.toFixed(1)} %` : '—'],
-        ['Dry density', r.dryDensityMgM3 != null ? `${r.dryDensityMgM3.toFixed(3)} Mg/m³` : '—'],
-        ['Reference MDD / Compaction', `${r.mddMgM3 ?? '—'} Mg/m³ / ${r.compactionPct != null ? `${r.compactionPct.toFixed(1)} %` : '—'}`],
-        ['Sand bulk density', fIn ? `${fIn.sandBulkDensityMgM3} Mg/m³` : '—']
-      ])
+      if (r.points && r.points.length > 0) {
+        drawKeyValueGrid(doc, [
+          ['Lab Ref / Structure', `${r.labRefNo || '—'} / ${r.structureLayer || '—'}`],
+          ['Material / Position', `${r.materialDescription || '—'} / ${r.testPosition || '—'}`],
+          ['Mean Dry Density', r.dryDensityMgM3 != null ? `${r.dryDensityMgM3.toFixed(3)} Mg/m³` : '—'],
+          [
+            'Statistical Acceptance',
+            r.statistics?.status
+              ? `${r.statistics.status} (Mean ${r.statistics.meanCompactionPct?.toFixed(2)}% vs Criteria ${r.statistics.passingCriteriaPct?.toFixed(2)}%)`
+              : r.compactionPct != null
+                ? `${r.compactionPct.toFixed(1)}%`
+                : '—'
+          ]
+        ])
+        drawTable(
+          doc,
+          ['Point', 'Sand Hole (g)', 'Vol (cm³)', 'Wet Soil (g)', 'Wet Dens.', 'Avg MC (%)', 'Dry Dens.', 'MDD', 'RC (%)'],
+          r.points.map((pt) => [
+            pt.pointId,
+            pt.sandInHoleMassG != null ? pt.sandInHoleMassG.toFixed(1) : '—',
+            pt.holeVolumeCm3 != null ? pt.holeVolumeCm3.toFixed(1) : '—',
+            pt.wetExcavatedSoilMassG.toFixed(0),
+            pt.wetDensityMgM3 != null ? pt.wetDensityMgM3.toFixed(3) : '—',
+            pt.averageMoisturePct != null ? pt.averageMoisturePct.toFixed(2) : '—',
+            pt.dryDensityMgM3 != null ? pt.dryDensityMgM3.toFixed(3) : '—',
+            pt.mddMgM3 != null ? pt.mddMgM3.toFixed(4) : '—',
+            pt.compactionPct != null ? `${pt.compactionPct.toFixed(2)}%` : '—'
+          ])
+        )
+        if (r.statistics) {
+          drawKeyValueGrid(doc, [
+            ['Mean / Std Dev (N)', `${r.statistics.meanCompactionPct ?? '—'}% / ${r.statistics.stdDevPct ?? '—'} (N=${r.statistics.count})`],
+            ['Student t / K / Min Spec', `${r.statistics.studentT ?? '—'} / ${r.statistics.kFactor} / ${r.statistics.minSpecPct ?? '—'}%`]
+          ])
+        }
+      } else {
+        drawKeyValueGrid(doc, [
+          ['Sand in hole / Volume', `${r.sandInHoleMassG ?? '—'} g / ${r.holeVolumeCm3 ?? '—'} cm³`],
+          ['Wet density', r.wetDensityMgM3 != null ? `${r.wetDensityMgM3.toFixed(3)} Mg/m³` : '—'],
+          ['Moisture content', r.moistureContentPct != null ? `${r.moistureContentPct.toFixed(1)} %` : '—'],
+          ['Dry density', r.dryDensityMgM3 != null ? `${r.dryDensityMgM3.toFixed(3)} Mg/m³` : '—'],
+          ['Reference MDD / Compaction', `${r.mddMgM3 ?? '—'} Mg/m³ / ${r.compactionPct != null ? `${r.compactionPct.toFixed(1)} %` : '—'}`],
+          ['Sand bulk density', fIn ? `${fIn.sandBulkDensityMgM3} Mg/m³` : '—']
+        ])
+      }
       break
     }
     case 'REBOUND_HAMMER': {

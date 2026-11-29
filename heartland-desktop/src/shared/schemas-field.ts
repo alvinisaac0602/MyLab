@@ -42,7 +42,41 @@ export const dcpInputSchema = z.object({
     .max(500)
 })
 
+const fdtContainerSchema = z.object({
+  containerNo: z.string().trim().max(40).default(''),
+  wetPlusContainerG: nonNeg.max(50_000).nullable().optional().default(null),
+  dryPlusContainerG: nonNeg.max(50_000).nullable().optional().default(null),
+  containerMassG: nonNeg.max(10_000).nullable().optional().default(null)
+})
+
+const fdtPointSchema = z.object({
+  pointId: z.string().trim().min(1, 'Point label is required').max(80),
+  offsetFromClM: z.number().finite().min(-500).max(500).nullable().optional().default(null),
+  testDepthMm: nonNeg.max(5000).nullable().optional().default(null),
+  trayNumber: z.string().trim().max(40).optional().default(''),
+  massOfSandG: pos.max(100_000),
+  massOfResidueG: nonNeg.max(100_000),
+  coneCorrectionMassG: nonNeg.max(20_000),
+  sandBulkDensityMgM3: pos.max(3.5),
+  wetExcavatedSoilMassG: pos.max(100_000),
+  omcPct: nonNeg.max(500).nullable().optional().default(null),
+  mddMgM3: pos.max(3.5).nullable().optional().default(null),
+  containers: z.array(fdtContainerSchema).min(1).max(4)
+})
+
+const fdtCalibrationSchema = z.object({
+  conePours: z.array(z.object({ trayNo: z.string().trim().max(30).optional().default(''), beforeG: nonNeg.max(100_000), afterG: nonNeg.max(100_000) })).max(6),
+  sandPours: z.array(z.object({ cylinderNo: z.string().trim().max(30).optional().default(''), beforeG: nonNeg.max(100_000), afterG: nonNeg.max(100_000) })).max(6),
+  canVolumeCm3: pos.max(100_000)
+})
+
 export const fdtInputSchema = z.object({
+  labRefNo: z.string().trim().max(80).optional().default(''),
+  materialDescription: z.string().trim().max(200).optional().default(''),
+  structureLayer: z.string().trim().max(120).optional().default(''),
+  testPosition: z.string().trim().max(200).optional().default(''),
+  minCompactionSpecPct: nonNeg.max(150).nullable().optional().default(null),
+  remark: z.string().trim().max(1000).optional().default(''),
   sandBulkDensityMgM3: pos.max(3.5),
   coneCorrectionMassG: nonNeg.max(20_000),
   initialSandPlusCylinderMassG: pos.max(100_000),
@@ -53,7 +87,9 @@ export const fdtInputSchema = z.object({
   containerMassG: nonNeg.max(10_000).nullable().optional().default(null),
   wetSoilPlusContainerG: nonNeg.max(50_000).nullable().optional().default(null),
   drySoilPlusContainerG: nonNeg.max(50_000).nullable().optional().default(null),
-  mddMgM3: pos.max(3.5).nullable().optional().default(null)
+  mddMgM3: pos.max(3.5).nullable().optional().default(null),
+  points: z.array(fdtPointSchema).max(12).optional(),
+  calibration: fdtCalibrationSchema.optional()
 })
 
 export const reboundHammerInputSchema = z.object({

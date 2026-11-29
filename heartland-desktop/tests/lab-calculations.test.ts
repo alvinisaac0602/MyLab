@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CALCULATION_ENGINE_VERSION, runLabCalculation } from '../src/main/engineering/lab'
+import { sieveInputSchema } from '../src/shared/schemas-lab'
 import type {
   AtterbergResult,
   CbrResult,
@@ -155,6 +156,90 @@ describe('sieve analysis calculation', () => {
     expect(res.finesPct).toBe(36.9)
     expect(res.gradingModulus).toBe(1.583)
     expect(res.finenessModulus).toBe(4.31)
+  })
+
+  it('derives initial dry mass from pre-soaking wet soil mass and two moisture tins (KSBP sheet)', () => {
+    const payload = {
+      totalDryMassG: 0,
+      dryMassAfterWashingG: 1400,
+      panMassG: 0,
+      washingUsed: true,
+      wetSoilBeforeSoakingLabel: 'KSBP',
+      wetSoilBeforeSoakingMassG: 2214.61,
+      preSoakMoistureTrials: [
+        { containerId: 'Tin 1', containerMassG: 13.7, wetSoilPlusContainerG: 143.3, drySoilPlusContainerG: 128 },
+        { containerId: 'Tin 2', containerMassG: 13.6, wetSoilPlusContainerG: 177.7, drySoilPlusContainerG: 157.7 }
+      ],
+      sieves: [{ sieveSizeMm: 2.0, massRetainedG: 1400 }]
+    }
+    expect(() => sieveInputSchema.parse(payload)).not.toThrow()
+    const out = runLabCalculation('SIEVE_ANALYSIS', 'BS EN ISO 17892-4', payload)
+    const res = out.results as SieveResult
+    expect(out.validation).toEqual([])
+    expect(res.wetSoilBeforeSoakingLabel).toBe('KSBP')
+    expect(res.wetSoilBeforeSoakingMassG).toBe(2214.61)
+    expect(res.preSoakMoistureTrials?.[0].moisturePct).toBe(13.4)
+    expect(res.preSoakMoistureTrials?.[1].moisturePct).toBe(13.9)
+    expect(res.averagePreSoakMoisturePct).toBe(13.6)
+    expect(res.initialDryMassBeforeSoakingG).toBe(1948.92)
+    expect(res.totalDryMassG).toBe(1948.92)
+  })
+
+  it('matches HEL/26/02/050 full washed PSD when driven from pre-soaking wet mass and moisture tins', () => {
+    const out = runLabCalculation('SIEVE_ANALYSIS', 'BS EN ISO 17892-4', {
+      totalDryMassG: 0,
+      dryMassAfterWashingG: 1607.7,
+      panMassG: 2.9,
+      washingUsed: true,
+      wetSoilBeforeSoakingMassG: 2835.9,
+      preSoakMoistureTrials: [
+        { containerId: 'Tin 1', containerMassG: 36.9, wetSoilPlusContainerG: 223.9, drySoilPlusContainerG: 204.2 },
+        { containerId: 'Tin 2', containerMassG: 36.6, wetSoilPlusContainerG: 216.2, drySoilPlusContainerG: 198.2 }
+      ],
+      sieves: [
+        { sieveSizeMm: 75.0, massRetainedG: 0 },
+        { sieveSizeMm: 63.0, massRetainedG: 0 },
+        { sieveSizeMm: 50.0, massRetainedG: 0 },
+        { sieveSizeMm: 37.5, massRetainedG: 0 },
+        { sieveSizeMm: 28.0, massRetainedG: 0 },
+        { sieveSizeMm: 19.0, massRetainedG: 0 },
+        { sieveSizeMm: 9.5, massRetainedG: 263.0 },
+        { sieveSizeMm: 6.3, massRetainedG: 278.2 },
+        { sieveSizeMm: 4.75, massRetainedG: 178.7 },
+        { sieveSizeMm: 2.0, massRetainedG: 341.8 },
+        { sieveSizeMm: 1.18, massRetainedG: 117.9 },
+        { sieveSizeMm: 0.6, massRetainedG: 120.2 },
+        { sieveSizeMm: 0.425, massRetainedG: 61.2 },
+        { sieveSizeMm: 0.3, massRetainedG: 43.3 },
+        { sieveSizeMm: 0.15, massRetainedG: 123.9 },
+        { sieveSizeMm: 0.075, massRetainedG: 76.6 }
+      ]
+    })
+    const res = out.results as SieveResult
+    expect(out.validation).toEqual([])
+    expect(res.averagePreSoakMoisturePct).toBe(11.5)
+    expect(res.initialDryMassBeforeSoakingG).toBe(2544.39)
+    expect(res.washLossG).toBe(936.69)
+    expect(res.gravelPct).toBe(41.7)
+    expect(res.sandPct).toBe(21.3)
+    expect(res.finesPct).toBe(36.9)
+    expect(res.gradingModulus).toBe(1.583)
+  })
+
+  it('flags invalid pre-soak moisture tin masses without crashing', () => {
+    const out = runLabCalculation('SIEVE_ANALYSIS', 'BS EN ISO 17892-4', {
+      totalDryMassG: 500,
+      panMassG: 0,
+      washingUsed: false,
+      wetSoilBeforeSoakingMassG: 600,
+      preSoakMoistureTrials: [
+        { containerId: 'Tin 1', containerMassG: 20, wetSoilPlusContainerG: 25, drySoilPlusContainerG: 18 }
+      ],
+      sieves: [{ sieveSizeMm: 2.0, massRetainedG: 500 }]
+    })
+    expect(
+      out.validation.some((v) => v.severity === 'error' && v.field?.includes('preSoakMoistureTrials'))
+    ).toBe(true)
   })
 })
 
