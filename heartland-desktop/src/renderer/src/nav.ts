@@ -15,6 +15,7 @@ import {
   Package,
   Thermometer,
   Scale,
+  Ruler,
   type LucideIcon
 } from 'lucide-react'
 import type { PermissionKey } from '@shared/permissions'
@@ -66,6 +67,13 @@ export const NAV: NavModule[] = [
     icon: Scale,
     anyOf: ['balance.view'],
     description: 'HEL/F/15 C Excel-format balance verification sheets, Shewhart control cards (±2s/±3s) and rule alerts.'
+  },
+  {
+    path: '/equipment-verification',
+    label: 'Equip. Verification',
+    icon: Ruler,
+    anyOf: ['equipverif.view'],
+    description: 'HEL/F/15d Excel-format dimensional checks for LSM, MDD/CBR moulds, rammers, SSD molds, flakiness gauge & ACV.'
   },
   { path: '/reports', label: 'Reports', icon: FileText, description: 'Individual and consolidated PDF reports with revision control.' },
   { path: '/users', label: 'Users and Permissions', icon: Users, anyOf: ['users.manage', 'audit.view'] },

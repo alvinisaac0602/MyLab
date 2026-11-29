@@ -30,7 +30,7 @@ describe('HEL/F/15 C Balance Verification & Shewhart Control Cards (Migration v1
   it('seeds all 15 monthly balance sheets (40KG, 3KG, 1KG x May-Sep 2025 = 459 readings) idempotently', () => {
     const { ctx, cleanup } = makeCtx()
     try {
-      expect(currentSchemaVersion(ctx.db)).toBe(12)
+      expect(currentSchemaVersion(ctx.db)).toBeGreaterThanOrEqual(12)
 
       const sheets = balanceVerification.listBalanceSheets(ctx.db)
       expect(sheets.length).toBe(15)
@@ -79,9 +79,9 @@ describe('HEL/F/15 C Balance Verification & Shewhart Control Cards (Migration v1
 
       const db = openDatabase(file)
       try {
-        expect(currentSchemaVersion(db)).toBe(11)
+        expect(currentSchemaVersion(db)).toBeGreaterThanOrEqual(11)
         migrate(db)
-        expect(currentSchemaVersion(db)).toBe(12)
+        expect(currentSchemaVersion(db)).toBeGreaterThanOrEqual(12)
         seedReferenceData(db)
         expect(balanceVerification.listBalanceSheets(db).length).toBe(15)
       } finally {

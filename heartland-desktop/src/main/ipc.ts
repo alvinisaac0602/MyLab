@@ -36,7 +36,17 @@ import * as qmsEvidence from './services/qmsEvidence'
 import * as inventory from './services/inventory'
 import * as environment from './services/environment'
 import * as balanceVerification from './services/balanceVerification'
+import * as equipVerification from './services/equipVerification'
 import { QMS_FILE_EXTENSIONS } from '@shared/qms'
+import {
+  equipVerifCreateSchema,
+  equipVerifExportSchema,
+  equipVerifGetSchema,
+  equipVerifItemUpdateSchema,
+  equipVerifListSchema,
+  equipVerifSheetUpdateSchema,
+  equipVerifSignOffSchema
+} from '@shared/schemas-equipVerification'
 import {
   balanceExportSchema,
   balanceReadingUpsertSchema,
@@ -953,6 +963,80 @@ export function registerIpc(ctx: AppContext): void {
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (res.canceled || !res.filePath) return { saved: false }
       const out = await balanceVerification.exportBalancePdf(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+
+  /* ----------------------------- Equipment Verification (HEL/F/15d) ----------------------------- */
+  define('equipVerif:sheets:list', {
+    permission: 'equipverif.view',
+    schema: equipVerifListSchema,
+    run: ({ ctx }, i) => equipVerification.listEquipVerifSheets(ctx.db, i)
+  })
+  define('equipVerif:sheets:get', {
+    permission: 'equipverif.view',
+    schema: equipVerifGetSchema,
+    run: ({ ctx }, i) => equipVerification.getEquipVerifSheet(ctx.db, i.sheetId)
+  })
+  define('equipVerif:sheets:create', {
+    permission: 'equipverif.record',
+    schema: equipVerifCreateSchema,
+    run: ({ ctx, user }, i) => equipVerification.createEquipVerifSheet(ctx.db, user, i)
+  })
+  define('equipVerif:sheets:update', {
+    permission: 'equipverif.record',
+    schema: equipVerifSheetUpdateSchema,
+    run: ({ ctx, user }, i) => equipVerification.updateEquipVerifSheet(ctx.db, user, i)
+  })
+  define('equipVerif:sheets:signOff', {
+    permission: 'equipverif.approve',
+    schema: equipVerifSignOffSchema,
+    run: ({ ctx, user }, i) => equipVerification.signOffEquipVerifSheet(ctx.db, user, i)
+  })
+  define('equipVerif:item:update', {
+    permission: 'equipverif.record',
+    schema: equipVerifItemUpdateSchema,
+    run: ({ ctx, user }, i) => equipVerification.updateEquipVerifItem(ctx.db, user, i)
+  })
+  define('equipVerif:exportXlsx', {
+    permission: 'equipverif.view',
+    schema: equipVerifExportSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.allSheets
+        ? 'all'
+        : i.apparatusType
+          ? i.apparatusType.toLowerCase()
+          : `sheet-${i.sheetId ?? 'selected'}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/F/15d Equipment Verification (.xlsx)',
+        defaultPath: `HEL-F-15d-equipment-verification-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = equipVerification.exportEquipVerifXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('equipVerif:exportPdf', {
+    permission: 'equipverif.view',
+    schema: equipVerifExportSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.allSheets
+        ? 'all'
+        : i.apparatusType
+          ? i.apparatusType.toLowerCase()
+          : `sheet-${i.sheetId ?? 'selected'}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/F/15d Equipment Verification (PDF)',
+        defaultPath: `HEL-F-15d-equipment-verification-${suffix}.pdf`,
+        filters: [{ name: 'PDF Documents', extensions: ['pdf'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = await equipVerification.exportEquipVerifPdf(ctx.db, user, res.filePath, i)
       return { saved: true, ...out }
     }
   })

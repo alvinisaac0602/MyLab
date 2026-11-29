@@ -37,7 +37,10 @@ export const PERMISSIONS = [
   { key: 'environment.approve', label: 'Review, approve and reopen monthly monitoring logs', group: 'Environmental Monitoring' },
   { key: 'balance.view', label: 'View balance verification records and control cards (HEL/F/15 C)', group: 'Balance Verification' },
   { key: 'balance.record', label: 'Record and edit daily balance verification weights', group: 'Balance Verification' },
-  { key: 'balance.approve', label: 'Prepare, approve and reopen balance verification control cards', group: 'Balance Verification' }
+  { key: 'balance.approve', label: 'Prepare, approve and reopen balance verification control cards', group: 'Balance Verification' },
+  { key: 'equipverif.view', label: 'View equipment dimensional verification logs (HEL/F/15d)', group: 'Equipment Verification' },
+  { key: 'equipverif.record', label: 'Create and edit equipment verification measurements', group: 'Equipment Verification' },
+  { key: 'equipverif.approve', label: 'Approve and reopen equipment verification forms', group: 'Equipment Verification' }
 ] as const
 
 export type PermissionKey = (typeof PERMISSIONS)[number]['key']
@@ -74,7 +77,10 @@ export const ROLE_DEFAULTS: Record<RoleName, PermissionKey[]> = {
     'environment.approve',
     'balance.view',
     'balance.record',
-    'balance.approve'
+    'balance.approve',
+    'equipverif.view',
+    'equipverif.record',
+    'equipverif.approve'
   ],
   TECHNICIAN: [
     'projects.viewAssigned',
@@ -88,7 +94,9 @@ export const ROLE_DEFAULTS: Record<RoleName, PermissionKey[]> = {
     'environment.view',
     'environment.record',
     'balance.view',
-    'balance.record'
+    'balance.record',
+    'equipverif.view',
+    'equipverif.record'
   ]
 }
 

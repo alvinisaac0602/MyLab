@@ -150,7 +150,16 @@ export const IPC_CHANNELS = [
   'balance:sheets:signOff',
   'balance:reading:upsert',
   'balance:exportXlsx',
-  'balance:exportPdf'
+  'balance:exportPdf',
+
+  'equipVerif:sheets:list',
+  'equipVerif:sheets:get',
+  'equipVerif:sheets:create',
+  'equipVerif:sheets:update',
+  'equipVerif:sheets:signOff',
+  'equipVerif:item:update',
+  'equipVerif:exportXlsx',
+  'equipVerif:exportPdf'
 ] as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]

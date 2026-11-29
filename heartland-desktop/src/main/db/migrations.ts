@@ -6,6 +6,7 @@ import { seedQmsReferenceData } from './qmsSeed'
 import { seedHelInventoryData } from './inventorySeed'
 import { seedEnvMonitoringData } from './environmentSeed'
 import { seedBalanceVerificationData } from './balanceSeed'
+import { seedEquipVerificationData } from './equipVerificationSeed'
 
 export interface Migration {
   version: number
@@ -1006,6 +1007,55 @@ CREATE TABLE balance_verification_readings (
 );
 CREATE INDEX idx_bal_readings_sheet ON balance_verification_readings(sheet_id, reading_date);
 `
+  },
+  {
+    version: 13,
+    name: 'equipment_dimensional_verification',
+    sql: `
+CREATE TABLE equip_verification_sheets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  apparatus_type TEXT NOT NULL,
+  sheet_group TEXT NOT NULL,
+  equipment_code TEXT NOT NULL,
+  verification_date TEXT NOT NULL,
+  verified_by_name TEXT,
+  doc_no TEXT NOT NULL DEFAULT 'HEL/F/15d',
+  issue_no TEXT NOT NULL DEFAULT '2',
+  rev_no TEXT NOT NULL DEFAULT '1',
+  effective_date TEXT,
+  revision_date TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'APPROVED')),
+  remarks TEXT NOT NULL DEFAULT '',
+  approved_by INTEGER REFERENCES users(id),
+  approved_by_name TEXT,
+  approved_at TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (equipment_code, verification_date)
+);
+CREATE INDEX idx_ev_sheets_type ON equip_verification_sheets(apparatus_type, sheet_group);
+
+CREATE TABLE equip_verification_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sheet_id INTEGER NOT NULL REFERENCES equip_verification_sheets(id) ON DELETE CASCADE,
+  sort_order INTEGER NOT NULL,
+  component_name TEXT NOT NULL,
+  unit TEXT NOT NULL DEFAULT 'mm',
+  measured_value REAL,
+  recommended_spec TEXT NOT NULL DEFAULT '',
+  min_limit REAL,
+  max_limit REAL,
+  secondary_measured REAL,
+  secondary_recommended TEXT,
+  secondary_min REAL,
+  secondary_max REAL,
+  remarks TEXT,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_ev_items_sheet ON equip_verification_items(sheet_id, sort_order);
+`
   }
 ]
 
@@ -1228,6 +1278,7 @@ export function seedReferenceData(db: Db): void {
     seedHelInventoryData(db)
     seedEnvMonitoringData(db)
     seedBalanceVerificationData(db)
+    seedEquipVerificationData(db)
     db.exec('COMMIT')
   } catch (e) {
     db.exec('ROLLBACK')
