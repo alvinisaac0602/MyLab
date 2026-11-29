@@ -39,12 +39,16 @@ import { SpecificGravityPanel } from './lab/SpecificGravityPanel'
 import { UcsTestPanel } from './lab/UcsTestPanel'
 import { AggregateSievePanel } from './lab/AggregateSievePanel'
 import { AggregateSgAbsorptionPanel } from './lab/AggregateSgAbsorptionPanel'
+import { AggregateAivPanel } from './lab/AggregateAivPanel'
+import { AggregateTfvPanel } from './lab/AggregateTfvPanel'
 import { BulkDensityVoidsPanel, OrganicImpuritiesPanel, SandBulkingPanel, SiltClayPanel } from './lab/AggregatePhysicalPanel'
 import { AcvAivPanel, LaAbrasionPanel, ShapeIndexPanel } from './lab/AggregateMechanicalPanel'
 import type {
   AcvAivResult,
   AggregateAcvRawInput,
   AggregateAivRawInput,
+  AggregateTfvRawInput,
+  AggregateTfvResult,
   AggregateSieveRawInput,
   AggregateSieveResult,
   AggregateSgResult,
@@ -310,6 +314,8 @@ export function LabTestDetailPage() {
       {(test.testTypeCode === 'FA_SPECIFIC_GRAVITY' || test.testTypeCode === 'CA_SPECIFIC_GRAVITY') && (
         <AggregateSgAbsorptionPanel
           key={`${test.id}-${latestMeas?.id ?? 0}`}
+          testId={test.id}
+          projectId={test.projectId}
           kind={test.testTypeCode === 'FA_SPECIFIC_GRAVITY' ? 'FINE' : 'COARSE'}
           initialInput={(latestMeas?.rawInput as FineAggSgRawInput | CoarseAggSgRawInput | undefined) ?? null}
           result={(activeRun?.results as AggregateSgResult | undefined) ?? null}
@@ -363,12 +369,38 @@ export function LabTestDetailPage() {
         />
       )}
 
-      {(test.testTypeCode === 'CA_ACV' || test.testTypeCode === 'CA_AIV') && (
+      {test.testTypeCode === 'CA_ACV' && (
         <AcvAivPanel
           key={`${test.id}-${latestMeas?.id ?? 0}`}
-          kind={test.testTypeCode === 'CA_ACV' ? 'ACV' : 'AIV'}
-          initialInput={(latestMeas?.rawInput as AggregateAcvRawInput | AggregateAivRawInput | undefined) ?? null}
+          kind="ACV"
+          initialInput={(latestMeas?.rawInput as AggregateAcvRawInput | undefined) ?? null}
           result={(activeRun?.results as AcvAivResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {test.testTypeCode === 'CA_AIV' && (
+        <AggregateAivPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          testId={test.id}
+          projectId={test.projectId}
+          initialInput={(latestMeas?.rawInput as AggregateAivRawInput | undefined) ?? null}
+          result={(activeRun?.results as AcvAivResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {test.testTypeCode === 'CA_TFV' && (
+        <AggregateTfvPanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          testId={test.id}
+          projectId={test.projectId}
+          initialInput={(latestMeas?.rawInput as AggregateTfvRawInput | undefined) ?? null}
+          result={(activeRun?.results as AggregateTfvResult | undefined) ?? null}
           canEdit={canEdit}
           busy={busy}
           onSave={handleSave}
@@ -378,6 +410,8 @@ export function LabTestDetailPage() {
       {(test.testTypeCode === 'CA_FLAKINESS' || test.testTypeCode === 'CA_ELONGATION') && (
         <ShapeIndexPanel
           key={`${test.id}-${latestMeas?.id ?? 0}`}
+          testId={test.id}
+          projectId={test.projectId}
           kind={test.testTypeCode === 'CA_FLAKINESS' ? 'FLAKINESS' : 'ELONGATION'}
           initialInput={(latestMeas?.rawInput as FlakinessRawInput | ElongationRawInput | undefined) ?? null}
           result={(activeRun?.results as ShapeIndexResult | undefined) ?? null}

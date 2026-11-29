@@ -1,81 +1,183 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
-import { HeartPulse, KeyRound, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import {
+  ChevronRight,
+  HeartPulse,
+  KeyRound,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search
+} from 'lucide-react'
 import clsx from 'clsx'
 import { useAuth } from '../auth'
-import { NAV } from '../nav'
+import { NAV, NAV_SECTIONS, type NavModule } from '../nav'
 import { ROLE_LABELS } from '@shared/permissions'
 import { call } from '../api'
 import { Alert, Field, Modal, PasswordInput, useToast } from './ui'
+import { CommandPalette } from './CommandPalette'
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { can } = useAuth()
-  const items = NAV.filter((n) => !n.anyOf || n.anyOf.some(can))
+  const [hoveredItem, setHoveredItem] = useState<{ item: NavModule; top: number } | null>(null)
+
   return (
     <aside
       className={clsx(
-        'flex shrink-0 flex-col bg-navy-900 text-slate-300 transition-all duration-200',
-        collapsed ? 'w-16' : 'w-64'
+        'relative flex shrink-0 flex-col bg-navy-900 text-slate-300 transition-all duration-200 select-none border-r border-navy-800 z-30',
+        collapsed ? 'w-[68px]' : 'w-64'
       )}
     >
+      {/* Brand Header */}
       <div
         className={clsx(
-          'flex items-center py-4',
-          collapsed ? 'flex-col gap-2 px-2' : 'justify-between gap-2 px-4'
+          'flex h-16 items-center border-b border-navy-800/80',
+          collapsed ? 'justify-center px-2' : 'justify-between px-4'
         )}
       >
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white">
+        <div className="flex items-center gap-3 overflow-hidden">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-brand-600 to-sky-400 text-white shadow-xs">
             <HeartPulse className="h-5 w-5" />
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <div className="truncate text-base font-semibold leading-tight text-white">Heartland</div>
-              <div className="truncate text-[11px] uppercase tracking-widest text-slate-400">Laboratory LIMS</div>
+              <div className="truncate text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
+                Heartland LIMS
+                <span className="rounded bg-sky-500/20 px-1.5 py-0.2 text-[9px] font-semibold text-sky-300">2.0</span>
+              </div>
+              <div className="truncate text-[10px] font-medium uppercase tracking-widest text-slate-400">
+                Civil Engineering Lab
+              </div>
             </div>
           )}
         </div>
-        <button
-          type="button"
-          onClick={onToggle}
-          title={collapsed ? 'Expand sidebar (Ctrl+B)' : 'Shrink sidebar (Ctrl+B)'}
-          aria-label={collapsed ? 'Expand sidebar' : 'Shrink sidebar'}
-          className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-navy-700 hover:text-white"
-        >
-          {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-        </button>
-      </div>
-      <nav className={clsx('flex-1 space-y-0.5 overflow-y-auto pb-4', collapsed ? 'px-2' : 'px-3')}>
-        {items.map((n) => (
-          <NavLink
-            key={n.path}
-            to={n.path}
-            end={n.path === '/'}
-            title={n.label}
-            className={({ isActive }) =>
-              clsx(
-                'flex items-center rounded-md py-2 text-sm transition-colors',
-                collapsed ? 'justify-center px-2' : 'gap-3 px-3',
-                isActive ? 'bg-navy-600 font-medium text-white' : 'hover:bg-navy-700 hover:text-white'
-              )
-            }
+        {!collapsed && (
+          <button
+            type="button"
+            onClick={onToggle}
+            title="Shrink sidebar (Ctrl+B)"
+            aria-label="Shrink sidebar"
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-navy-800 hover:text-white"
           >
-            <n.icon className="h-4 w-4 shrink-0" />
-            {!collapsed && <span className="flex-1 truncate">{n.label}</span>}
-            {!collapsed && n.phase && (
-              <span className="rounded bg-navy-700 px-1.5 py-0.5 text-[10px] text-slate-400">Phase {n.phase}</span>
-            )}
-          </NavLink>
-        ))}
-      </nav>
-      <div
-        className={clsx(
-          'border-t border-navy-700 py-3 text-[11px] text-slate-500',
-          collapsed ? 'px-2 text-center' : 'px-5'
+            <PanelLeftClose className="h-4 w-4" />
+          </button>
         )}
-        title="Offline · local workstation"
-      >
-        {collapsed ? 'Local' : 'Offline · local workstation'}
+      </div>
+
+      {/* Navigation Sections */}
+      <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
+        {NAV_SECTIONS.map((section) => {
+          const visibleItems = section.items.filter((item) => !item.anyOf || item.anyOf.some(can))
+          if (visibleItems.length === 0) return null
+
+          return (
+            <div key={section.id} className="space-y-1">
+              {!collapsed ? (
+                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {section.title}
+                </div>
+              ) : (
+                <div className="my-1.5 mx-auto h-[1px] w-6 bg-navy-800" />
+              )}
+
+              {visibleItems.map((n) => (
+                <div
+                  key={n.path}
+                  className="relative"
+                  onMouseEnter={(e) => {
+                    if (collapsed) {
+                      const rect = e.currentTarget.getBoundingClientRect()
+                      setHoveredItem({ item: n, top: rect.top })
+                    }
+                  }}
+                  onMouseLeave={() => {
+                    if (collapsed) setHoveredItem(null)
+                  }}
+                >
+                  <NavLink
+                    to={n.path}
+                    end={n.path === '/'}
+                    className={({ isActive }) =>
+                      clsx(
+                        'group flex items-center rounded-xl py-2 text-xs transition-all duration-150',
+                        collapsed ? 'justify-center px-2' : 'gap-3 px-3',
+                        isActive
+                          ? 'bg-gradient-to-r from-brand-600/30 via-brand-600/20 to-transparent font-semibold text-white shadow-xs border-l-2 border-brand-400'
+                          : 'text-slate-400 hover:bg-navy-800/80 hover:text-slate-200'
+                      )
+                    }
+                  >
+                    <n.icon
+                      className={clsx(
+                        'h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-105',
+                        'text-slate-400 group-hover:text-white'
+                      )}
+                    />
+                    {!collapsed && <span className="flex-1 truncate">{n.label}</span>}
+                    {!collapsed && n.badge && (
+                      <span className="rounded bg-navy-800 px-1.5 py-0.5 text-[9px] font-semibold text-slate-400 group-hover:text-slate-300">
+                        {n.badge}
+                      </span>
+                    )}
+                  </NavLink>
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </nav>
+
+      {/* Floating Tooltip Flyout for Collapsed State */}
+      {collapsed && hoveredItem && (
+        <div
+          className="fixed left-[76px] z-50 w-52 rounded-xl border border-navy-700 bg-navy-800 p-2.5 text-xs text-white shadow-xl animate-in fade-in zoom-in-95 duration-100"
+          style={{ top: hoveredItem.top }}
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-white">{hoveredItem.item.label}</span>
+            {hoveredItem.item.badge && (
+              <span className="rounded bg-navy-900 px-1.5 py-0.5 text-[9px] text-sky-300">
+                {hoveredItem.item.badge}
+              </span>
+            )}
+          </div>
+          {hoveredItem.item.description && (
+            <p className="mt-1 text-[11px] leading-tight text-slate-400">
+              {hoveredItem.item.description}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Sidebar Footer with Live Status */}
+      <div className="border-t border-navy-800/90 p-3 bg-navy-950/60">
+        {collapsed ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            title="Expand sidebar (Ctrl+B)"
+            aria-label="Expand sidebar"
+            className="flex w-full items-center justify-center rounded-lg py-2 text-slate-400 hover:bg-navy-800 hover:text-white transition-colors"
+          >
+            <PanelLeftOpen className="h-4 w-4" />
+          </button>
+        ) : (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                </span>
+                <span className="text-[11px] font-semibold text-emerald-400">Workstation Online</span>
+              </div>
+              <span className="text-[10px] text-slate-400 font-mono">Ctrl+B</span>
+            </div>
+            <div className="text-[10px] text-slate-400 truncate">
+              Local SQLite Engine · Offline-ready
+            </div>
+          </div>
+        )}
       </div>
     </aside>
   )
@@ -87,65 +189,156 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const [next, setNext] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
   const submit = async () => {
     setBusy(true)
     setErr(null)
     try {
       await call('auth:changePassword', { currentPassword: cur, newPassword: next })
-      toast('success', 'Password changed')
+      toast('success', 'Password changed successfully')
       onClose()
     } catch (e) {
       setErr((e as Error).message)
       setBusy(false)
     }
   }
+
   return (
     <Modal
-      title="Change password"
+      title="Change Password"
       onClose={onClose}
       footer={
         <>
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={busy || !cur || !next} onClick={submit}>Change password</button>
+          <button className="btn-primary" disabled={busy || !cur || !next} onClick={submit}>
+            {busy ? 'Updating...' : 'Change Password'}
+          </button>
         </>
       }
     >
-      <div className="space-y-3">
-        <Field label="Current password"><PasswordInput value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" /></Field>
-        <Field label="New password" hint="At least 10 characters with upper-case, lower-case and a digit">
+      <div className="space-y-3.5">
+        <Field label="Current password">
+          <PasswordInput value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
+        </Field>
+        <Field label="New password" hint="At least 10 characters with upper-case, lower-case, and a digit">
           <PasswordInput value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" />
         </Field>
-        {err && <Alert>{err}</Alert>}
+        {err && <Alert kind="error">{err}</Alert>}
       </div>
     </Modal>
   )
 }
 
-export function TopBar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+export function TopBar({
+  collapsed,
+  onToggle,
+  onOpenCommand
+}: {
+  collapsed: boolean
+  onToggle: () => void
+  onOpenCommand: () => void
+}) {
   const { user, logout } = useAuth()
+  const location = useLocation()
   const [pw, setPw] = useState(false)
+
   if (!user) return null
+
+  // Derive dynamic breadcrumbs from location pathname
+  const currentPath = location.pathname
+  const activeNav = NAV.find((n) => n.path === currentPath || (n.path !== '/' && currentPath.startsWith(n.path)))
+  const subPath = currentPath.split('/').filter(Boolean)[1]
+
+  const initials = user.fullName
+    ? user.fullName
+        .split(' ')
+        .map((p) => p[0])
+        .slice(0, 2)
+        .join('')
+        .toUpperCase()
+    : 'U'
+
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/90 px-6 backdrop-blur-md">
+      {/* Left: Sidebar toggle & Dynamic Breadcrumbs */}
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={onToggle}
           title={collapsed ? 'Expand sidebar (Ctrl+B)' : 'Shrink sidebar (Ctrl+B)'}
-          className="btn-secondary btn-sm px-2"
+          className="btn-secondary btn-sm px-2 text-slate-500 hover:text-slate-900"
         >
           {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </button>
-        <div className="text-sm text-slate-500">Civil Engineering Laboratory Information Management</div>
-      </div>
-      <div className="flex items-center gap-3">
-        <div className="text-right leading-tight">
-          <div className="text-sm font-medium text-slate-900">{user.fullName}</div>
-          <div className="text-xs text-slate-500">{ROLE_LABELS[user.role]} · {user.username}</div>
+
+        <div className="flex items-center gap-1.5 text-xs text-slate-500">
+          <span className="font-medium text-slate-700">Heartland</span>
+          <ChevronRight className="h-3 w-3 text-slate-400" />
+          <span className={clsx('font-semibold', subPath ? 'text-slate-600' : 'text-slate-900')}>
+            {activeNav?.label || 'Dashboard'}
+          </span>
+          {subPath && (
+            <>
+              <ChevronRight className="h-3 w-3 text-slate-400" />
+              <span className="font-mono text-xs font-semibold text-brand-600">
+                #{subPath}
+              </span>
+            </>
+          )}
         </div>
-        <button className="btn-secondary btn-sm" onClick={() => setPw(true)} title="Change password"><KeyRound className="h-4 w-4" /></button>
-        <button className="btn-secondary btn-sm" onClick={() => void logout()} title="Sign out"><LogOut className="h-4 w-4" /> Sign out</button>
       </div>
+
+      {/* Middle: Universal Quick Command Palette Trigger */}
+      <div className="hidden md:flex flex-1 max-w-sm mx-6">
+        <button
+          type="button"
+          onClick={onOpenCommand}
+          className="flex w-full items-center justify-between rounded-xl border border-slate-200/90 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-400 shadow-xs hover:border-slate-300 hover:bg-slate-100/70 transition-all text-left"
+        >
+          <div className="flex items-center gap-2">
+            <Search className="h-3.5 w-3.5 text-slate-400" />
+            <span className="text-slate-500 font-normal">Search modules, tests, specs...</span>
+          </div>
+          <kbd className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 shadow-xs">
+            Ctrl+K
+          </kbd>
+        </button>
+      </div>
+
+      {/* Right: User Profile & Security */}
+      <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-tr from-brand-600 to-indigo-500 font-bold text-xs text-white shadow-xs">
+            {initials}
+          </div>
+          <div className="text-right leading-tight hidden sm:block">
+            <div className="text-xs font-semibold text-slate-900">{user.fullName}</div>
+            <div className="text-[10px] text-slate-500 font-medium">
+              <span className="rounded bg-brand-50 px-1 py-0.2 font-semibold text-brand-700">
+                {ROLE_LABELS[user.role]}
+              </span>{' '}
+              · @{user.username}
+            </div>
+          </div>
+        </div>
+
+        <button
+          className="btn-ghost btn-sm text-slate-600 hover:text-slate-900"
+          onClick={() => setPw(true)}
+          title="Change account password"
+        >
+          <KeyRound className="h-3.5 w-3.5" />
+        </button>
+        <button
+          className="btn-secondary btn-sm"
+          onClick={() => void logout()}
+          title="Sign out of Heartland workstation"
+        >
+          <LogOut className="h-3.5 w-3.5 text-slate-500" />
+          <span className="hidden sm:inline">Sign out</span>
+        </button>
+      </div>
+
       {pw && <ChangePasswordModal onClose={() => setPw(false)} />}
     </header>
   )
@@ -160,6 +353,8 @@ export function AppLayout() {
     }
   })
 
+  const [commandOpen, setCommandOpen] = useState(false)
+
   const toggleSidebar = () => {
     setCollapsed((prev) => {
       const next = !prev
@@ -172,11 +367,15 @@ export function AppLayout() {
     })
   }
 
+  // Global hotkeys for modern UX: Ctrl+B (sidebar) and Ctrl+K (command palette)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault()
         toggleSidebar()
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCommandOpen((prev) => !prev)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -184,14 +383,20 @@ export function AppLayout() {
   }, [])
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full w-full overflow-hidden bg-slate-50/70">
       <Sidebar collapsed={collapsed} onToggle={toggleSidebar} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar collapsed={collapsed} onToggle={toggleSidebar} />
-        <main className="flex-1 overflow-y-auto p-6">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <TopBar
+          collapsed={collapsed}
+          onToggle={toggleSidebar}
+          onOpenCommand={() => setCommandOpen(true)}
+        />
+        <main className="flex-1 overflow-y-auto p-5 sm:p-6 lg:p-7">
           <Outlet />
         </main>
       </div>
+
+      <CommandPalette isOpen={commandOpen} onClose={() => setCommandOpen(false)} />
     </div>
   )
 }

@@ -55,7 +55,7 @@ describe('standards registry and seeding', () => {
     const impl = t.ctx.db.prepare("SELECT code FROM test_types WHERE category = 'LABORATORY' AND is_implemented = 1").all() as {
       code: string
     }[]
-    expect(impl).toHaveLength(23)
+    expect(impl).toHaveLength(24)
   })
 })
 

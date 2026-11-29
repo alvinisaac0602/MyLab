@@ -28,6 +28,10 @@ import * as labTests from './services/labTests'
 import * as fieldTests from './services/fieldTests'
 import * as dcpExport from './services/dcpExport'
 import * as sptExport from './services/sptExport'
+import * as aggSgExport from './services/aggregateSgExport'
+import * as aggShapeExport from './services/aggregateShapeExport'
+import * as aggAivExport from './services/aggregateAivExport'
+import * as aggTfvExport from './services/aggregateTfvExport'
 import * as analysis from './services/analysis'
 import * as qa from './services/qa'
 import * as reports from './services/reports'
@@ -150,6 +154,12 @@ import {
   labCalculateSchema,
   labSubmitSchema
 } from '@shared/schemas-lab'
+import {
+  aggSgExportXlsxSchema,
+  aggShapeExportXlsxSchema,
+  aggAivExportXlsxSchema,
+  aggTfvExportXlsxSchema
+} from '@shared/schemas-aggregates'
 import { ATTACHMENT_EXTENSIONS } from '@shared/projects'
 import {
   clientSchema,
@@ -451,6 +461,70 @@ export function registerIpc(ctx: AppContext): void {
   })
   define('lab:calculate', { schema: labCalculateSchema, run: ({ ctx, user }, i) => labTests.calculateLabTest(ctx.db, user, i) })
   define('lab:submit', { schema: labSubmitSchema, run: ({ ctx, user }, i) => labTests.submitLabTest(ctx.db, user, i) })
+  define('lab:exportAggSgXlsx', {
+    schema: aggSgExportXlsxSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.id ? `test-${i.id}` : `project-${i.projectId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/TF/2-B Specific Gravity & Water Absorption (.xlsx)',
+        defaultPath: `HEL-TF-2-B-SG-WA-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = aggSgExport.exportAggSgXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('lab:exportAggShapeXlsx', {
+    schema: aggShapeExportXlsxSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.id ? `test-${i.id}` : `project-${i.projectId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/TF/2-E Flakiness & Elongation Workbook (.xlsx)',
+        defaultPath: `HEL-TF-2-E-FI-EI-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = aggShapeExport.exportAggShapeXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('lab:exportAggAivXlsx', {
+    schema: aggAivExportXlsxSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.id ? `test-${i.id}` : `project-${i.projectId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/TF/2-G A.I.V. Workbook (.xlsx)',
+        defaultPath: `HEL-TF-2-G-AIV-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = aggAivExport.exportAggAivXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('lab:exportAggTfvXlsx', {
+    schema: aggTfvExportXlsxSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.id ? `test-${i.id}` : `project-${i.projectId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/TF/2-F 10% Fines Value Workbook (.xlsx)',
+        defaultPath: `HEL-TF-2-F-TFV-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = aggTfvExport.exportAggTfvXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
 
   /* ----------------------------- Phase 4: field investigations ----------------------------- */
   define('field:standards', { schema: fieldStandardsQuerySchema, run: ({ ctx }, i) => fieldTests.listFieldStandards(ctx.db, i) })

@@ -46,10 +46,18 @@ export const coarseAggSgInputSchema = z.object({
   method: z.enum(['WIRE_BASKET', 'VESSEL']).optional().default('WIRE_BASKET'),
   source: z.string().trim().max(150).optional().default(''),
   materialDescription: z.string().trim().max(200).optional().default(''),
+  projectName: z.string().trim().max(200).optional().default(''),
+  clientName: z.string().trim().max(200).optional().default(''),
+  sampleNo: z.string().trim().max(100).optional().default(''),
+  technicianName: z.string().trim().max(100).optional().default(''),
+  testedBy: z.string().trim().max(100).optional().default(''),
+  checkedBy: z.string().trim().max(100).optional().default(''),
+  approvedBy: z.string().trim().max(100).optional().default(''),
   trials: z
     .array(
       z.object({
         trialId: z.string().trim().max(40).default(''),
+        vesselNo: z.string().trim().max(40).optional().default(''),
         ovenDryMassInAirAG: pos.max(50_000),
         ssdMassInAirBG: pos.max(50_000),
         apparentMassInWaterCG: z.number().finite().min(0).max(50_000),
@@ -121,33 +129,98 @@ const acvAivTrialSchema = z.object({
   blows: z.number().int().min(1).max(100).nullable().optional().default(null)
 })
 
-export const acvInputSchema = z.object({
+const acvAivHeaderFieldsSchema = {
+  projectName: z.string().trim().max(200).optional().default(''),
+  clientName: z.string().trim().max(200).optional().default(''),
+  sampleReference: z.string().trim().max(120).optional().default(''),
+  samplingDate: z.string().trim().max(40).optional().default(''),
+  testingDate: z.string().trim().max(40).optional().default(''),
+  technicianName: z.string().trim().max(100).optional().default(''),
   sampleDescription: z.string().trim().max(150).optional().default(''),
   source: z.string().trim().max(150).optional().default(''),
+  specifiedLimit: z.string().trim().max(200).optional().default(''),
+  preparedBy: z.string().trim().max(100).optional().default(''),
+  checkedBy: z.string().trim().max(100).optional().default(''),
+  approvedBy: z.string().trim().max(100).optional().default('')
+}
+
+export const acvInputSchema = z.object({
+  ...acvAivHeaderFieldsSchema,
   observations: z.string().trim().max(1000).default(''),
   trials: z.array(acvAivTrialSchema).min(1, 'At least one ACV test specimen is required').max(10)
 })
 
 export const aivInputSchema = z.object({
-  sampleDescription: z.string().trim().max(150).optional().default(''),
-  source: z.string().trim().max(150).optional().default(''),
+  ...acvAivHeaderFieldsSchema,
   observations: z.string().trim().max(1000).default(''),
   trials: z.array(acvAivTrialSchema).min(1, 'At least one AIV test specimen is required').max(10)
+})
+
+const tfvTrialSchema = z.object({
+  trialId: z.string().trim().max(40).default(''),
+  crushingForceKn: nonNeg.max(5000),
+  massAfterCrushingM1G: nonNeg.max(20_000),
+  massRetainedM3G: nonNeg.max(20_000).nullable().optional().default(null),
+  massPassingM2G: nonNeg.max(20_000),
+  discarded: z.boolean().optional().default(false)
+})
+
+export const tfvInputSchema = z.object({
+  projectName: z.string().trim().max(200).optional().default(''),
+  clientName: z.string().trim().max(200).optional().default(''),
+  sampleReference: z.string().trim().max(120).optional().default(''),
+  samplingDate: z.string().trim().max(40).optional().default(''),
+  testingDate: z.string().trim().max(40).optional().default(''),
+  source: z.string().trim().max(150).optional().default(''),
+  technicianName: z.string().trim().max(100).optional().default(''),
+  sampleDescription: z.string().trim().max(150).optional().default(''),
+  testSieveMm: pos.max(20).optional().default(2.36),
+  specMinTfvKn: pos.max(1000).nullable().optional().default(110),
+  specMinWetDryPct: pos.max(100).nullable().optional().default(75),
+  testedBy: z.string().trim().max(100).optional().default(''),
+  checkedBy: z.string().trim().max(100).optional().default(''),
+  approvedBy: z.string().trim().max(100).optional().default(''),
+  observations: z.string().trim().max(1000).default(''),
+  dryTrials: z.array(tfvTrialSchema).min(1, 'At least one Dry TFV specimen is required').max(6),
+  soakedTrials: z.array(tfvTrialSchema).max(6).optional().default([])
 })
 
 const shapeFractionSchema = z.object({
   fractionLabel: z.string().trim().min(1).max(60),
   sieveRangeMm: z.string().trim().max(60).default(''),
-  fractionMassG: pos.max(50_000),
-  gaugeMassG: nonNeg.max(50_000)
+  passingMm: nonNeg.max(200).nullable().optional().default(null),
+  retainedMm: nonNeg.max(200).nullable().optional().default(null),
+  gaugeDimensionMm: nonNeg.max(200).nullable().optional().default(null),
+  fractionMassG: nonNeg.max(50_000),
+  gaugeMassG: nonNeg.max(50_000),
+  retainedMassG: nonNeg.max(50_000).nullable().optional().default(null)
 })
 
+const shapeHeaderFieldsSchema = {
+  projectName: z.string().trim().max(200).optional().default(''),
+  clientName: z.string().trim().max(200).optional().default(''),
+  sampleReference: z.string().trim().max(120).optional().default(''),
+  samplingDate: z.string().trim().max(40).optional().default(''),
+  testingDate: z.string().trim().max(40).optional().default(''),
+  technicianName: z.string().trim().max(100).optional().default(''),
+  sampleDescription: z.string().trim().max(200).optional().default(''),
+  materialSource: z.string().trim().max(150).optional().default(''),
+  totalSampleMassG: nonNeg.max(100_000).nullable().optional().default(null),
+  preparedBy: z.string().trim().max(100).optional().default(''),
+  checkedBy: z.string().trim().max(100).optional().default(''),
+  approvedBy: z.string().trim().max(100).optional().default(''),
+  companionTotalSampleMassG: nonNeg.max(100_000).nullable().optional().default(null),
+  companionFractions: z.array(shapeFractionSchema).max(20).optional().default([])
+}
+
 export const flakinessInputSchema = z.object({
+  ...shapeHeaderFieldsSchema,
   observations: z.string().trim().max(1000).default(''),
   fractions: z.array(shapeFractionSchema).min(1, 'At least one aggregate fraction is required').max(20)
 })
 
 export const elongationInputSchema = z.object({
+  ...shapeHeaderFieldsSchema,
   observations: z.string().trim().max(1000).default(''),
   fractions: z.array(shapeFractionSchema).min(1, 'At least one aggregate fraction is required').max(20)
 })
@@ -179,4 +252,24 @@ export const bulkDensityVoidsInputSchema = z.object({
   observations: z.string().trim().max(1000).default(''),
   trials: z.array(bulkDensityTrialSchema).min(1, 'At least one bulk density trial is required').max(10),
   looseTrials: z.array(bulkDensityTrialSchema).max(10).optional()
+})
+
+export const aggSgExportXlsxSchema = z.object({
+  id: z.number().int().positive().optional(),
+  projectId: z.number().int().positive().optional()
+})
+
+export const aggShapeExportXlsxSchema = z.object({
+  id: z.number().int().positive().optional(),
+  projectId: z.number().int().positive().optional()
+})
+
+export const aggAivExportXlsxSchema = z.object({
+  id: z.number().int().positive().optional(),
+  projectId: z.number().int().positive().optional()
+})
+
+export const aggTfvExportXlsxSchema = z.object({
+  id: z.number().int().positive().optional(),
+  projectId: z.number().int().positive().optional()
 })

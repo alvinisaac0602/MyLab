@@ -9,10 +9,14 @@ import { Alert, Field, Modal, Spinner, useToast } from '../../components/ui'
 
 export function LabTestCreateModal({
   fixedProjectId,
+  initialSubCategory,
+  initialTestTypeCode,
   onClose,
   onCreated
 }: {
   fixedProjectId?: number
+  initialSubCategory?: LabTestSubCategory
+  initialTestTypeCode?: ImplementedLabTestCode
   onClose: () => void
   onCreated: (detail: LabTestDetail) => void
 }) {
@@ -43,8 +47,16 @@ export function LabTestCreateModal({
   )
 
   const [sampleId, setSampleId] = useState('')
-  const [subCategory, setSubCategory] = useState<'ALL' | LabTestSubCategory>('ALL')
-  const [testTypeCode, setTestTypeCode] = useState<ImplementedLabTestCode>('SIEVE_ANALYSIS')
+  const [subCategory, setSubCategory] = useState<'ALL' | LabTestSubCategory>(
+    () => initialSubCategory ?? (initialTestTypeCode ? LAB_TEST_SUBCATEGORIES[initialTestTypeCode] : 'ALL')
+  )
+  const [testTypeCode, setTestTypeCode] = useState<ImplementedLabTestCode>(
+    () =>
+      initialTestTypeCode ??
+      (initialSubCategory
+        ? (IMPLEMENTED_LAB_TESTS.find((t) => LAB_TEST_SUBCATEGORIES[t] === initialSubCategory) ?? 'SIEVE_ANALYSIS')
+        : 'SIEVE_ANALYSIS')
+  )
 
   const filteredTestTypes =
     subCategory === 'ALL'
@@ -85,11 +97,17 @@ export function LabTestCreateModal({
 
   useEffect(() => {
     if (matchingStandards.length > 0 && !matchingStandards.some((s) => String(s.id) === standardEditionId)) {
-      setStandardEditionId(String(matchingStandards[0].id))
+      const preferred =
+        testTypeCode === 'CA_SPECIFIC_GRAVITY'
+          ? (matchingStandards.find(
+              (s) => (s.standardCode === 'BS EN 1097-6' && s.editionYear === '2013') || s.testMethod.includes('HEL/TF/2-B')
+            ) ?? matchingStandards[0])
+          : matchingStandards[0]
+      setStandardEditionId(String(preferred.id))
     } else if (matchingStandards.length === 0) {
       setStandardEditionId('')
     }
-  }, [matchingStandards, standardEditionId])
+  }, [matchingStandards, standardEditionId, testTypeCode])
 
   const submit = async () => {
     if (!activePid || !sampleId || !standardEditionId) {

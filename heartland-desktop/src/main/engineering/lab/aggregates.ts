@@ -2,6 +2,8 @@ import type {
   AcvAivResult,
   AggregateAcvRawInput,
   AggregateAivRawInput,
+  AggregateTfvRawInput,
+  AggregateTfvResult,
   AggregateSgResult,
   AggregateSieveRawInput,
   AggregateSieveResult,
@@ -23,9 +25,14 @@ import type {
   OrganicImpuritiesResult,
   SandBulkingRawInput,
   SandBulkingResult,
+  ShapeFractionRowInput,
   ShapeIndexResult,
+  ShapeSectionSummaryResult,
   SiltClayRawInput,
   SiltClayResult,
+  TfvSectionResult,
+  TfvTrialInput,
+  TfvTrialResult,
   ValidationIssue
 } from '@shared/lab'
 import { round } from './moisture'
@@ -328,10 +335,12 @@ export function calculateCoarseAggregateSg(
     rawAbs.push(waterAbsorptionPct)
     trials.push({
       trialId: id,
+      vesselNo: t.vesselNo?.trim() || undefined,
       ssdMassAG: round(a, 1),
       basketSampleWaterBG: t.basketSampleInWaterBG != null ? round(t.basketSampleInWaterBG, 1) : null,
       emptyBasketWaterCG: t.emptyBasketInWaterCG != null ? round(t.emptyBasketInWaterCG, 1) : null,
       ovenDryMassDG: round(d, 1),
+      displacedWaterG: round(denomBulk, 1),
       bulkSgOd: round(bulkSgOd, 3),
       bulkSgSsd: round(bulkSgSsd, 3),
       apparentSg: round(apparentSg, 3),
@@ -351,6 +360,13 @@ export function calculateCoarseAggregateSg(
       method: input.method ?? 'WIRE_BASKET',
       source: input.source?.trim() || '',
       materialDescription: input.materialDescription?.trim() || '',
+      projectName: input.projectName?.trim() || '',
+      clientName: input.clientName?.trim() || '',
+      sampleNo: input.sampleNo?.trim() || '',
+      technicianName: input.technicianName?.trim() || '',
+      testedBy: input.testedBy?.trim() || '',
+      checkedBy: input.checkedBy?.trim() || '',
+      approvedBy: input.approvedBy?.trim() || '',
       trials,
       averageBulkSgOd: avg(rawBulkOd, 3),
       averageBulkSgSsd: avg(rawBulkSsd, 3),
@@ -524,11 +540,12 @@ function calculateFractionLossTest(
     let massCheckDiffG: number | null = null
     if (t.retainedMassG != null) {
       massCheckDiffG = round(t.retainedMassG + t.passingMassG - baseMass, 1)
-      if (testKind === 'ACV' && Math.abs(massCheckDiffG) > 10) {
+      const massLimitG = testKind === 'ACV' ? 10 : 1
+      if (Math.abs(massCheckDiffG) > massLimitG) {
         validation.push({
           severity: 'warning',
           field: 'trials',
-          message: `${id}: C + D (${round(t.retainedMassG + t.passingMassG, 1)} g) differs from B (${round(baseMass, 1)} g) by ${Math.abs(massCheckDiffG).toFixed(1)} g (> 10 g) — repeat the test`
+          message: `${id}: C + D (${round(t.retainedMassG + t.passingMassG, 1)} g) differs from B (${round(baseMass, 1)} g) by ${Math.abs(massCheckDiffG).toFixed(1)} g (> ${massLimitG} g) — repeat the test`
         })
       }
     }
@@ -565,8 +582,18 @@ function calculateFractionLossTest(
     engineVersion,
     results: {
       testKind,
+      projectName: input.projectName?.trim() || '',
+      clientName: input.clientName?.trim() || '',
+      sampleReference: input.sampleReference?.trim() || '',
+      samplingDate: input.samplingDate?.trim() || '',
+      testingDate: input.testingDate?.trim() || '',
+      technicianName: input.technicianName?.trim() || '',
       sampleDescription: input.sampleDescription?.trim() || '',
       source: input.source?.trim() || '',
+      specifiedLimit: input.specifiedLimit?.trim() || '',
+      preparedBy: input.preparedBy?.trim() || '',
+      checkedBy: input.checkedBy?.trim() || '',
+      approvedBy: input.approvedBy?.trim() || '',
       observations: input.observations,
       trials,
       averagePct,
@@ -583,51 +610,318 @@ export const calculateAcv = (input: AggregateAcvRawInput, engineVersion: string)
 export const calculateAiv = (input: AggregateAivRawInput, engineVersion: string) =>
   calculateFractionLossTest('AIV', input, engineVersion)
 
+function computeTfvSection(
+  condition: 'DRY' | 'SOAKED',
+  rawTrials: TfvTrialInput[],
+  validation: ValidationIssue[],
+  requireAtLeastOne: boolean
+): TfvSectionResult {
+  const trials: TfvTrialResult[] = []
+  let hasError = false
+
+  rawTrials.forEach((t, idx) => {
+    const id = t.trialId || `${idx + 1}`
+    const active = t.crushingForceKn > 0 || t.massAfterCrushingM1G > 0 || t.massPassingM2G > 0
+    if (!active) {
+      trials.push({
+        trialId: id,
+        crushingForceKn: 0,
+        massAfterCrushingM1G: 0,
+        massRetainedM3G: t.massRetainedM3G ?? null,
+        massPassingM2G: 0,
+        massCheckDiffG: null,
+        finesPctM: null,
+        withinSpecRange: false,
+        discarded: !!t.discarded,
+        active: false
+      })
+      return
+    }
+
+    if (t.crushingForceKn <= 0) {
+      hasError = true
+      validation.push({
+        severity: 'error',
+        field: condition === 'DRY' ? 'dryTrials' : 'soakedTrials',
+        message: `${condition} Test ${id}: Crushing force (f) must be positive`
+      })
+    }
+    if (t.massAfterCrushingM1G <= 0) {
+      hasError = true
+      validation.push({
+        severity: 'error',
+        field: condition === 'DRY' ? 'dryTrials' : 'soakedTrials',
+        message: `${condition} Test ${id}: Mass after crushing (M1) must be positive`
+      })
+    }
+    if (t.massPassingM2G > t.massAfterCrushingM1G && t.massAfterCrushingM1G > 0) {
+      hasError = true
+      validation.push({
+        severity: 'error',
+        field: condition === 'DRY' ? 'dryTrials' : 'soakedTrials',
+        message: `${condition} Test ${id}: Mass passing 2.36 mm (M2) cannot exceed M1`
+      })
+    }
+
+    const finesPctM =
+      t.massAfterCrushingM1G > 0 && t.massPassingM2G <= t.massAfterCrushingM1G
+        ? round((t.massPassingM2G / t.massAfterCrushingM1G) * 100, 2)
+        : null
+    const withinSpecRange = finesPctM != null && finesPctM >= 7.5 && finesPctM <= 12.5
+
+    let massCheckDiffG: number | null = null
+    if (t.massRetainedM3G != null && t.massAfterCrushingM1G > 0) {
+      massCheckDiffG = round(t.massRetainedM3G + t.massPassingM2G - t.massAfterCrushingM1G, 1)
+      if (Math.abs(massCheckDiffG) > 10) {
+        validation.push({
+          severity: 'warning',
+          field: condition === 'DRY' ? 'dryTrials' : 'soakedTrials',
+          message: `${condition} Test ${id}: M3 + M2 (${round(t.massRetainedM3G + t.massPassingM2G, 1)} g) differs from M1 (${round(t.massAfterCrushingM1G, 1)} g) by ${Math.abs(massCheckDiffG).toFixed(1)} g (> 10 g)`
+        })
+      }
+    }
+
+    if (finesPctM != null && !t.discarded && !withinSpecRange) {
+      validation.push({
+        severity: 'warning',
+        field: condition === 'DRY' ? 'dryTrials' : 'soakedTrials',
+        message: `${condition} Test ${id}: m = ${finesPctM.toFixed(2)}% is outside BS 812-111 range (7.5%–12.5%) — discard or adjust crushing force`
+      })
+    }
+
+    trials.push({
+      trialId: id,
+      crushingForceKn: round(t.crushingForceKn, 1),
+      massAfterCrushingM1G: round(t.massAfterCrushingM1G, 1),
+      massRetainedM3G: t.massRetainedM3G != null ? round(t.massRetainedM3G, 1) : null,
+      massPassingM2G: round(t.massPassingM2G, 1),
+      massCheckDiffG,
+      finesPctM,
+      withinSpecRange,
+      discarded: !!t.discarded,
+      active: true
+    })
+  })
+
+  const included = trials.filter(
+    (t) => t.active && !t.discarded && t.finesPctM != null && t.crushingForceKn > 0
+  )
+
+  if (requireAtLeastOne && included.length === 0) {
+    validation.push({
+      severity: 'error',
+      field: 'dryTrials',
+      message: 'Enter at least one valid non-discarded Dry TFV specimen'
+    })
+    return { condition, trials, averageFinesPctM: null, averageForceKn: null, tfvKn: null }
+  }
+
+  if (hasError || included.length === 0) {
+    return { condition, trials, averageFinesPctM: null, averageForceKn: null, tfvKn: null }
+  }
+
+  const averageFinesPctM = round(included.reduce((a, b) => a + b.finesPctM!, 0) / included.length, 2)
+  const averageForceKn = round(included.reduce((a, b) => a + b.crushingForceKn, 0) / included.length, 1)
+  const tfvKn = round((14 * averageForceKn) / (averageFinesPctM + 4), 1)
+
+  return {
+    condition,
+    trials,
+    averageFinesPctM,
+    averageForceKn,
+    tfvKn
+  }
+}
+
+export function calculateTfv(
+  input: AggregateTfvRawInput,
+  engineVersion: string
+): CalculationOutput<AggregateTfvResult> {
+  const validation: ValidationIssue[] = []
+  const specMinTfvKn = input.specMinTfvKn ?? 110
+  const specMinWetDryPct = input.specMinWetDryPct ?? 75
+
+  const dry = computeTfvSection('DRY', input.dryTrials, validation, true)
+  const soaked = computeTfvSection('SOAKED', input.soakedTrials ?? [], validation, false)
+
+  const wetDryRatioPct =
+    dry.tfvKn != null && dry.tfvKn > 0 && soaked.tfvKn != null
+      ? round((soaked.tfvKn / dry.tfvKn) * 100, 1)
+      : null
+
+  const drySpecPass = dry.tfvKn != null ? dry.tfvKn >= specMinTfvKn : null
+  const soakedSpecPass = soaked.tfvKn != null ? soaked.tfvKn >= specMinTfvKn : null
+  const wetDrySpecPass = wetDryRatioPct != null ? wetDryRatioPct >= specMinWetDryPct : null
+
+  if (soakedSpecPass === false) {
+    validation.push({
+      severity: 'warning',
+      field: 'soakedTrials',
+      message: `Soaked TFV (${soaked.tfvKn} kN) is below minimum specification (> ${specMinTfvKn} kN)`
+    })
+  }
+  if (wetDrySpecPass === false) {
+    validation.push({
+      severity: 'warning',
+      field: 'soakedTrials',
+      message: `Wet / Dry TFV ratio (${wetDryRatioPct}%) is below minimum specification (> ${specMinWetDryPct}%)`
+    })
+  }
+
+  return {
+    engineVersion,
+    results: {
+      projectName: input.projectName?.trim() || '',
+      clientName: input.clientName?.trim() || '',
+      sampleReference: input.sampleReference?.trim() || '',
+      samplingDate: input.samplingDate?.trim() || '',
+      testingDate: input.testingDate?.trim() || '',
+      source: input.source?.trim() || '',
+      technicianName: input.technicianName?.trim() || '',
+      sampleDescription: input.sampleDescription?.trim() || '',
+      testSieveMm: input.testSieveMm ?? 2.36,
+      specMinTfvKn,
+      specMinWetDryPct,
+      testedBy: input.testedBy?.trim() || '',
+      checkedBy: input.checkedBy?.trim() || '',
+      approvedBy: input.approvedBy?.trim() || '',
+      observations: input.observations,
+      dry,
+      soaked,
+      wetDryRatioPct,
+      drySpecPass,
+      soakedSpecPass,
+      wetDrySpecPass
+    },
+    units: {
+      tfvKn: 'kN',
+      wetDryRatioPct: '%'
+    },
+    validation
+  }
+}
+
+function computeShapeSection(
+  indexKind: 'FLAKINESS' | 'ELONGATION',
+  rawFractions: ShapeFractionRowInput[],
+  totalSampleMassG: number | null | undefined,
+  validation: ValidationIssue[],
+  isPrimary: boolean
+): ShapeSectionSummaryResult {
+  const prefix = isPrimary ? '' : `${indexKind === 'FLAKINESS' ? 'FI' : 'EI'} `
+  const fractions: ShapeSectionSummaryResult['fractions'] = []
+  let sectionHasErrors = false
+
+  const subTotalMassRaw = rawFractions.reduce((a, f) => a + Math.max(0, f.fractionMassG), 0)
+
+  rawFractions.forEach((f, idx) => {
+    const label = f.fractionLabel || `Fraction ${idx + 1}`
+    if (f.fractionMassG < 0) {
+      sectionHasErrors = true
+      validation.push({ severity: 'error', field: 'fractions', message: `${prefix}${label}: Fraction mass cannot be negative` })
+      return
+    }
+    if (f.gaugeMassG > f.fractionMassG) {
+      sectionHasErrors = true
+      validation.push({
+        severity: 'error',
+        field: 'fractions',
+        message: `${prefix}${label}: Gauge mass cannot exceed fraction tested mass`
+      })
+      return
+    }
+    const pctFracExact = subTotalMassRaw > 0 ? (f.fractionMassG / subTotalMassRaw) * 100 : 0
+    const pctFraction = round(pctFracExact, 2)
+    const excludedBelow5Pct = f.fractionMassG <= 0 || pctFracExact < 5
+    const retainedMassG =
+      indexKind === 'FLAKINESS'
+        ? (f.retainedMassG != null ? round(f.retainedMassG, 1) : round(Math.max(0, f.fractionMassG - f.gaugeMassG), 1))
+        : round(f.gaugeMassG, 1)
+
+    fractions.push({
+      fractionLabel: label,
+      sieveRangeMm: f.sieveRangeMm,
+      passingMm: f.passingMm ?? null,
+      retainedMm: f.retainedMm ?? null,
+      gaugeDimensionMm: f.gaugeDimensionMm ?? null,
+      fractionMassG: round(f.fractionMassG, 1),
+      pctFraction,
+      gaugeMassG: round(f.gaugeMassG, 1),
+      retainedMassG,
+      pctInFraction: f.fractionMassG > 0 ? round((f.gaugeMassG / f.fractionMassG) * 100, 1) : 0,
+      excludedBelow5Pct
+    })
+  })
+
+  if (isPrimary && subTotalMassRaw <= 0) {
+    sectionHasErrors = true
+    validation.push({
+      severity: 'error',
+      field: 'fractions',
+      message: 'At least one aggregate fraction must have a positive mass'
+    })
+  }
+
+  const subTotalMassG = round(fractions.reduce((a, b) => a + b.fractionMassG, 0), 1)
+  const subTotalGaugeMassG = round(fractions.reduce((a, b) => a + b.gaugeMassG, 0), 1)
+
+  const included = fractions.filter((f) => !f.excludedBelow5Pct && f.fractionMassG > 0)
+  const totalTestedMassG = included.length > 0 ? round(included.reduce((a, b) => a + b.fractionMassG, 0), 1) : subTotalMassG
+  const totalGaugeMassG = included.length > 0 ? round(included.reduce((a, b) => a + b.gaugeMassG, 0), 1) : subTotalGaugeMassG
+
+  const indexPct = !sectionHasErrors && totalTestedMassG > 0 ? round((totalGaugeMassG / totalTestedMassG) * 100, 1) : null
+
+  return {
+    indexKind,
+    totalSampleMassG: totalSampleMassG ?? null,
+    fractions,
+    subTotalMassG,
+    subTotalGaugeMassG,
+    totalTestedMassG,
+    totalGaugeMassG,
+    indexPct
+  }
+}
+
 function calculateShapeIndex(
   indexKind: 'FLAKINESS' | 'ELONGATION',
   input: FlakinessRawInput | ElongationRawInput,
   engineVersion: string
 ): CalculationOutput<ShapeIndexResult> {
   const validation: ValidationIssue[] = []
-  const fractions: ShapeIndexResult['fractions'] = []
+  const primary = computeShapeSection(indexKind, input.fractions, input.totalSampleMassG, validation, true)
 
-  input.fractions.forEach((f, idx) => {
-    const label = f.fractionLabel || `Fraction ${idx + 1}`
-    if (f.fractionMassG <= 0) {
-      validation.push({ severity: 'error', field: 'fractions', message: `${label}: Fraction mass must be positive` })
-      return
-    }
-    if (f.gaugeMassG > f.fractionMassG) {
-      validation.push({
-        severity: 'error',
-        field: 'fractions',
-        message: `${label}: Gauge mass cannot exceed fraction tested mass`
-      })
-      return
-    }
-    fractions.push({
-      fractionLabel: label,
-      sieveRangeMm: f.sieveRangeMm,
-      fractionMassG: round(f.fractionMassG, 1),
-      gaugeMassG: round(f.gaugeMassG, 1),
-      pctInFraction: round((f.gaugeMassG / f.fractionMassG) * 100, 1)
-    })
-  })
-
-  const totalTestedMassG = round(fractions.reduce((a, b) => a + b.fractionMassG, 0), 1)
-  const totalGaugeMassG = round(fractions.reduce((a, b) => a + b.gaugeMassG, 0), 1)
-  const hasErrors = validation.some((v) => v.severity === 'error')
-  const indexPct = !hasErrors && totalTestedMassG > 0 ? round((totalGaugeMassG / totalTestedMassG) * 100, 1) : null
+  const compFractions = input.companionFractions ?? []
+  const hasCompanion = compFractions.some((f) => f.fractionMassG > 0)
+  const companionKind: 'FLAKINESS' | 'ELONGATION' = indexKind === 'FLAKINESS' ? 'ELONGATION' : 'FLAKINESS'
+  const companionResult = hasCompanion
+    ? computeShapeSection(companionKind, compFractions, input.companionTotalSampleMassG, validation, false)
+    : null
 
   return {
     engineVersion,
     results: {
       indexKind,
       observations: input.observations,
-      fractions,
-      totalTestedMassG,
-      totalGaugeMassG,
-      indexPct
+      projectName: input.projectName?.trim() || '',
+      clientName: input.clientName?.trim() || '',
+      sampleReference: input.sampleReference?.trim() || '',
+      samplingDate: input.samplingDate?.trim() || '',
+      testingDate: input.testingDate?.trim() || '',
+      technicianName: input.technicianName?.trim() || '',
+      sampleDescription: input.sampleDescription?.trim() || '',
+      materialSource: input.materialSource?.trim() || '',
+      totalSampleMassG: primary.totalSampleMassG ?? null,
+      preparedBy: input.preparedBy?.trim() || '',
+      checkedBy: input.checkedBy?.trim() || '',
+      approvedBy: input.approvedBy?.trim() || '',
+      fractions: primary.fractions,
+      subTotalMassG: primary.subTotalMassG,
+      subTotalGaugeMassG: primary.subTotalGaugeMassG,
+      totalTestedMassG: primary.totalTestedMassG,
+      totalGaugeMassG: primary.totalGaugeMassG,
+      indexPct: primary.indexPct,
+      companionResult
     },
     units: { indexPct: '%' },
     validation

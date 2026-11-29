@@ -3,6 +3,7 @@ import type {
   AcvAivResult,
   AggregateSgResult,
   AggregateSieveResult,
+  AggregateTfvResult,
   AtterbergRawInput,
   AtterbergResult,
   BulkDensityVoidsResult,
@@ -745,7 +746,8 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
       const r = res as unknown as AggregateSgResult
       const isVessel = r.method === 'VESSEL'
       drawKeyValueGrid(doc, [
-        ['Method', isVessel ? 'Vessel' : 'Wire Basket (BS 812: Part 2: 1975)'],
+        ['Controlled Form', 'HEL/TF/2-B (Rev 2, Issue 3) | Effective 2025-05-01'],
+        ['Standard / Method', isVessel ? 'BS EN 1097-6:2013 (Pycnometer / Vessel Method)' : 'BS 812: Part 2: 1975 / ASTM C127 (Wire Basket Method)'],
         ['Source / Material', `${r.source || '—'} / ${r.materialDescription || '—'}`],
         [
           'Mean RD (OD / SSD / Apparent)',
@@ -761,6 +763,12 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
         doc,
         ['Parameter', 'Sym', ...r.trials.map((t) => t.trialId), 'Mean'],
         [
+          [
+            isVessel ? 'Vessel No.' : 'Basket No.',
+            '—',
+            ...r.trials.map((t) => t.vesselNo || '—'),
+            '—'
+          ],
           [
             'Mass of saturated surface-dry aggregate in air (g)',
             'A',
@@ -872,29 +880,141 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     }
     case 'CA_AIV': {
       const r = res as unknown as AcvAivResult
+      const kpiRows: [string, string][] = [
+        ['Controlled Form', 'HEL/TF/2-G (Rev 2, Issue 3) | Effective 2025-05-01'],
+        ['Standard', 'BS 812: Part 112: 1990 (Form Ref: BS 812 Part 110:1990)'],
+        ['Sample description / Source', `${r.sampleDescription || '—'} / ${r.source || '—'}`],
+        [
+          'Average A.I.V (%) / Spread',
+          `${r.averagePct != null ? `${r.averagePct.toFixed(1)} %` : '—'} / ${r.spreadPct != null ? `${r.spreadPct.toFixed(1)} %` : '—'}`
+        ]
+      ]
+      if (r.specifiedLimit) {
+        kpiRows.push(['Specified Limits', r.specifiedLimit])
+      }
+      drawKeyValueGrid(doc, kpiRows)
+      const headers = ['Parameter', ...r.trials.map((t) => t.trialId)]
+      const aivRows: string[][] = [
+        ['(A) Wt Before Test (g)', ...r.trials.map((t) => t.initialMassG.toFixed(1))],
+        ['(B) Wt After Test (g)', ...r.trials.map((t) => (t.massAfterCrushingG ?? t.initialMassG).toFixed(1))],
+        ['(C) Wt Retained After Test (g)', ...r.trials.map((t) => (t.retainedMassG != null ? t.retainedMassG.toFixed(1) : '—'))],
+        [`(D) Wt Passing Sieve ${r.trials[0]?.testSieveMm ?? 2.36} mm (g)`, ...r.trials.map((t) => t.passingMassG.toFixed(1))],
+        ['A.I.V (%)  (D / B) × 100', ...r.trials.map((t) => t.valuePct.toFixed(1))],
+        ['AVERAGE RESULTS %', r.averagePct != null ? r.averagePct.toFixed(1) : '—', ...r.trials.slice(1).map(() => '')]
+      ]
+      drawTable(doc, headers, aivRows)
+      ensureSpace(doc, 16)
+      doc.font('Helvetica').fontSize(8).fillColor('#475569').text('NB: If (C + D) differs from B by more than 1 g, repeat the test.', 42)
+      break
+    }
+    case 'CA_TFV': {
+      const r = res as unknown as AggregateTfvResult
       drawKeyValueGrid(doc, [
-        [`Average ${r.testKind}`, r.averagePct != null ? `${r.averagePct.toFixed(1)} %` : '—'],
-        ['Replicate spread', r.spreadPct != null ? `${r.spreadPct.toFixed(1)} %` : '—']
+        ['Controlled Form', 'HEL/TF/2-F (Rev 2, Issue 3) | Effective 2025-05-01'],
+        ['Standard', 'BS 812: Part 111: 1990 (Form Ref: BS 812 PART 111:112:1990)'],
+        ['Sample description / Source', `${r.sampleDescription || '—'} / ${r.source || '—'}`],
+        ['TFV Dry / TFV Soaked', `${r.dry.tfvKn != null ? `${r.dry.tfvKn.toFixed(1)} kN` : '—'} / ${r.soaked.tfvKn != null ? `${r.soaked.tfvKn.toFixed(1)} kN` : '—'}`],
+        ['Wet / Dry Ratio', r.wetDryRatioPct != null ? `${r.wetDryRatioPct.toFixed(1)}% (Spec > ${r.specMinWetDryPct}%)` : '—']
       ])
-      drawTable(
-        doc,
-        ['Trial', 'Fraction', 'Test sieve (mm)', 'Initial (g)', 'Passing (g)', `${r.testKind} (%)`],
-        r.trials.map((t) => [t.trialId, t.aggregateFraction, String(t.testSieveMm), t.initialMassG.toFixed(1), t.passingMassG.toFixed(1), `${t.valuePct.toFixed(1)}%`])
+
+      const drawTfvPdfSection = (title: string, sec: AggregateTfvResult['dry']) => {
+        const active = sec.trials.filter((t) => t.active)
+        if (active.length === 0) return
+        ensureSpace(doc, 22)
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('#0f172a').text(title, 42)
+        const hdr = ['Parameter', ...active.map((t) => `Test ${t.trialId}${t.discarded ? ' (Disc.)' : ''}`)]
+        const rows = [
+          ['Crushing force f (kN)', ...active.map((t) => t.crushingForceKn.toFixed(1))],
+          ['Wt after crushing M1 (g)', ...active.map((t) => t.massAfterCrushingM1G.toFixed(1))],
+          [`Wt retained ${r.testSieveMm} mm M3 (g)`, ...active.map((t) => (t.massRetainedM3G != null ? t.massRetainedM3G.toFixed(1) : '—'))],
+          [`Wt passing ${r.testSieveMm} mm M2 (g)`, ...active.map((t) => t.massPassingM2G.toFixed(1))],
+          ['10% Fines Value m = M2/M1×100 (%)', ...active.map((t) => (t.finesPctM != null ? `${t.finesPctM.toFixed(2)}%` : '—'))],
+          ['Average m (%) / Force f (kN)', `${sec.averageFinesPctM?.toFixed(2) ?? '—'}% / ${sec.averageForceKn?.toFixed(1) ?? '—'} kN`, ...active.slice(1).map(() => '')],
+          ['F = (14 × f) / (m + 4) (kN)', sec.tfvKn != null ? `${sec.tfvKn.toFixed(1)} kN` : '—', ...active.slice(1).map(() => '')]
+        ]
+        drawTable(doc, hdr, rows)
+      }
+
+      drawTfvPdfSection('10% FINE VALUE DRY', r.dry)
+      drawTfvPdfSection('10% FINE VALUE SOAKED', r.soaked)
+      ensureSpace(doc, 16)
+      doc.font('Helvetica').fontSize(8).fillColor('#475569').text(
+        `F = 14f/(m+4) · Validity window: 7.5%–12.5% (BS 812-111) · Spec: TFV > ${r.specMinTfvKn} kN, Wet/Dry > ${r.specMinWetDryPct}%`,
+        42
       )
       break
     }
     case 'CA_FLAKINESS':
     case 'CA_ELONGATION': {
       const r = res as unknown as ShapeIndexResult
-      drawKeyValueGrid(doc, [
-        [r.indexKind === 'FLAKINESS' ? 'Flakiness Index' : 'Elongation Index', r.indexPct != null ? `${r.indexPct.toFixed(1)} %` : '—'],
-        ['Total tested / gauged', `${r.totalTestedMassG.toFixed(1)} g / ${r.totalGaugeMassG.toFixed(1)} g`]
-      ])
-      drawTable(
-        doc,
-        ['Fraction', 'Sieve range', 'Fraction mass (g)', 'Gauge mass (g)', '% in fraction'],
-        r.fractions.map((f) => [f.fractionLabel, f.sieveRangeMm || '—', f.fractionMassG.toFixed(1), f.gaugeMassG.toFixed(1), `${f.pctInFraction.toFixed(1)}%`])
-      )
+      const comp = r.companionResult
+      const isFi = r.indexKind === 'FLAKINESS'
+      const kpiPairs: [string, string][] = [
+        ['Controlled Form', 'HEL/TF/2-E (Rev 2, Issue 3) | Effective 2025-05-01'],
+        ['Standard', isFi ? 'BS 812: 105.1: 1989 / BS 812: 105.2: 1990' : 'BS 812: 105.2: 1990 / BS 812: 105.1: 1989'],
+        ['Sample Description / Source', `${r.sampleDescription || '—'} / ${r.materialSource || '—'}`],
+        [
+          isFi ? 'Flakiness Index (FI)' : 'Elongation Index (EI)',
+          r.indexPct != null ? `${r.indexPct.toFixed(1)} % (excl. < 5% fractions)` : '—'
+        ]
+      ]
+      if (comp && comp.indexPct != null) {
+        kpiPairs.push([
+          comp.indexKind === 'FLAKINESS' ? 'Companion Flakiness Index (FI)' : 'Companion Elongation Index (EI)',
+          `${comp.indexPct.toFixed(1)} %`
+        ])
+      }
+      drawKeyValueGrid(doc, kpiPairs)
+
+      const drawShapeSectionTable = (sec: {
+        indexKind: 'FLAKINESS' | 'ELONGATION'
+        fractions: ShapeIndexResult['fractions']
+        subTotalMassG?: number
+        subTotalGaugeMassG?: number
+        totalTestedMassG: number
+        totalGaugeMassG: number
+        indexPct: number | null
+      }) => {
+        const secFi = sec.indexKind === 'FLAKINESS'
+        const dimHeader = secFi ? 'Slot Width (mm)' : 'Pin Gap (mm)'
+        const gaugeHeader = secFi ? 'Passing (g)' : 'Retained (g)'
+        const subMass = sec.subTotalMassG ?? sec.fractions.reduce((a, f) => a + f.fractionMassG, 0)
+        const subGauge = sec.subTotalGaugeMassG ?? sec.fractions.reduce((a, f) => a + f.gaugeMassG, 0)
+        const rows = sec.fractions.map((f) => [
+          f.sieveRangeMm || f.fractionLabel,
+          f.fractionMassG.toFixed(1),
+          f.pctFraction != null ? `${f.pctFraction.toFixed(1)}%${f.excludedBelow5Pct && f.fractionMassG > 0 ? ' *' : ''}` : '—',
+          f.gaugeDimensionMm != null ? f.gaugeDimensionMm.toFixed(2) : '—',
+          f.gaugeMassG.toFixed(1),
+          `${f.pctInFraction.toFixed(1)}%`
+        ])
+        rows.push(['Sub-total', subMass.toFixed(1), subMass > 0 ? '100.0%' : '—', '—', subGauge.toFixed(1), '—'])
+        rows.push([
+          'Excl. < 5% fractions',
+          sec.totalTestedMassG.toFixed(1),
+          '* excluded',
+          secFi ? 'FI (%)' : 'EI (%)',
+          sec.totalGaugeMassG.toFixed(1),
+          sec.indexPct != null ? `${sec.indexPct.toFixed(1)}%` : '—'
+        ])
+        drawTable(doc, ['Sieve (mm)', 'Total Mass (g)', '% Fraction', dimHeader, gaugeHeader, '% in Fraction'], rows)
+      }
+
+      drawShapeSectionTable(r)
+      if (comp && comp.fractions.some((f) => f.fractionMassG > 0)) {
+        ensureSpace(doc, 22)
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(9)
+          .fillColor('#0f172a')
+          .text(
+            comp.indexKind === 'FLAKINESS'
+              ? 'Section I — Companion Flakiness Index (FI) (BS 812: 105.1: 1989)'
+              : 'Section II — Companion Elongation Index (EI) (BS 812: 105.2: 1990)',
+            42
+          )
+        drawShapeSectionTable(comp)
+      }
       break
     }
     case 'CA_LA_ABRASION': {

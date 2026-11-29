@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
-import type { LabTestSubCategory, LabTestSummary, LabTestTypeCode, TestWorkflowStatus } from '@shared/lab'
+import type { ImplementedLabTestCode, LabTestSubCategory, LabTestSummary, LabTestTypeCode, TestWorkflowStatus } from '@shared/lab'
 import {
   IMPLEMENTED_LAB_TESTS,
   LAB_SUBCATEGORY_LABELS,
@@ -26,7 +26,10 @@ export function LaboratoryTestsPage() {
   const [testTypeCode, setTestTypeCode] = useState('')
   const [status, setStatus] = useState('')
   const [workflowBucket, setWorkflowBucket] = useState<'ALL' | 'IN_PROGRESS' | 'AWAITING_APPROVAL' | 'APPROVED'>('ALL')
-  const [creating, setCreating] = useState(false)
+  const [createDefaults, setCreateDefaults] = useState<{
+    subCategory?: LabTestSubCategory
+    testTypeCode?: ImplementedLabTestCode
+  } | null>(null)
 
   const visibleTestTypes = subCategory
     ? IMPLEMENTED_LAB_TESTS.filter((t) => LAB_TEST_SUBCATEGORIES[t] === subCategory)
@@ -59,10 +62,18 @@ export function LaboratoryTestsPage() {
     <>
       <PageHeader
         title="Laboratory Tests"
-        subtitle="Soil and concrete testing across accessible projects"
+        subtitle="Soil, concrete, fine and coarse aggregate testing across accessible projects"
         actions={
           can('measurements.enter') ? (
-            <button className="btn-primary" onClick={() => setCreating(true)}>
+            <button
+              className="btn-primary"
+              onClick={() =>
+                setCreateDefaults({
+                  subCategory: subCategory || undefined,
+                  testTypeCode: (testTypeCode as ImplementedLabTestCode) || undefined
+                })
+              }
+            >
               <Plus className="h-4 w-4" /> New laboratory test
             </button>
           ) : undefined
@@ -122,6 +133,55 @@ export function LaboratoryTestsPage() {
           ))}
         </div>
       </div>
+
+      {subCategory && can('measurements.enter') && (
+        <div className="card mb-4 border-brand-200/80 bg-brand-50/40 p-3.5">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-brand-900">
+              Available {LAB_SUBCATEGORY_LABELS[subCategory]} Test Forms (Quick Create)
+            </span>
+            <span className="text-[11px] text-slate-500">Click any form to start a new test</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {visibleTestTypes.map((t) => {
+              const shortLabel = LAB_TEST_LABELS[t]
+                .replace(/^Coarse Aggregate — /, '')
+                .replace(/^Fine Aggregate — /, '')
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setCreateDefaults({ subCategory, testTypeCode: t })}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 shadow-xs transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-800"
+                >
+                  <Plus className="h-3.5 w-3.5 text-brand-600" />
+                  <span>{shortLabel}</span>
+                  {t === 'CA_SPECIFIC_GRAVITY' && (
+                    <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
+                      HEL/TF/2-B
+                    </span>
+                  )}
+                  {(t === 'CA_FLAKINESS' || t === 'CA_ELONGATION') && (
+                    <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
+                      HEL/TF/2-E
+                    </span>
+                  )}
+                  {(t === 'CA_ACV' || t === 'CA_AIV') && (
+                    <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
+                      HEL/TF/2-G
+                    </span>
+                  )}
+                  {t === 'CA_TFV' && (
+                    <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
+                      HEL/TF/2-F
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="card mb-4 flex flex-wrap items-end gap-3 p-3.5">
         <div className="min-w-[220px] flex-1">
@@ -219,11 +279,13 @@ export function LaboratoryTestsPage() {
         />
       )}
 
-      {creating && (
+      {createDefaults && (
         <LabTestCreateModal
-          onClose={() => setCreating(false)}
+          initialSubCategory={createDefaults.subCategory}
+          initialTestTypeCode={createDefaults.testTypeCode}
+          onClose={() => setCreateDefaults(null)}
           onCreated={(created) => {
-            setCreating(false)
+            setCreateDefaults(null)
             reload()
             navigate(`/laboratory/${created.id}`)
           }}

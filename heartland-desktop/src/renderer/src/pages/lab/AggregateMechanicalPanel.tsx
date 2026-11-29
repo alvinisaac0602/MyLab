@@ -5,16 +5,13 @@ import type {
   AggregateAcvRawInput,
   AggregateAivRawInput,
   AggregateFractionLossTrialInput,
-  ElongationRawInput,
-  FlakinessRawInput,
   LaAbrasionRawInput,
   LaAbrasionResult,
-  LaGradingCode,
-  ShapeFractionRowInput,
-  ShapeIndexResult
+  LaGradingCode
 } from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
 import { Field, StatusBadge } from '../../components/ui'
+export { DEFAULT_ELONGATION_INPUT, DEFAULT_FLAKINESS_INPUT, ShapeIndexPanel } from './AggregateShapePanel'
 
 export const DEFAULT_ACV_INPUT: AggregateAcvRawInput = {
   sampleDescription: 'C/A 10-14',
@@ -62,22 +59,6 @@ export const DEFAULT_AIV_INPUT: AggregateAivRawInput = {
   trials: [
     { trialId: 'AIV-1', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 350, passingMassG: 56, appliedLoadKn: null, blows: 15 },
     { trialId: 'AIV-2', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 350, passingMassG: 59, appliedLoadKn: null, blows: 15 }
-  ]
-}
-
-export const DEFAULT_FLAKINESS_INPUT: FlakinessRawInput = {
-  observations: '',
-  fractions: [
-    { fractionLabel: '20–14 mm', sieveRangeMm: '20 / 14', fractionMassG: 1200, gaugeMassG: 180 },
-    { fractionLabel: '14–10 mm', sieveRangeMm: '14 / 10', fractionMassG: 900, gaugeMassG: 145 }
-  ]
-}
-
-export const DEFAULT_ELONGATION_INPUT: ElongationRawInput = {
-  observations: '',
-  fractions: [
-    { fractionLabel: '20–14 mm', sieveRangeMm: '20 / 14', fractionMassG: 1200, gaugeMassG: 210 },
-    { fractionLabel: '14–10 mm', sieveRangeMm: '14 / 10', fractionMassG: 900, gaugeMassG: 165 }
   ]
 }
 
@@ -508,115 +489,6 @@ export function AcvAivPanel({
           <tr className="bg-slate-100 font-bold">
             <td colSpan={6} className="border border-slate-400 px-2.5 py-1.5">Average {kind} (%)</td>
             <td className="border border-slate-400 px-2 py-1.5 text-right font-mono">{avg != null ? `${avg.toFixed(1)}%` : '—'}</td>
-            {canEdit && <td className="border border-slate-400" />}
-          </tr>
-        </tbody>
-      </table>
-
-      <Field label="Observations">
-        <textarea className="input" rows={2} disabled={!canEdit} value={observations} onChange={(e) => setObservations(e.target.value)} />
-      </Field>
-    </div>
-  )
-}
-
-export function ShapeIndexPanel({
-  kind,
-  initialInput,
-  result,
-  canEdit,
-  busy,
-  onSave
-}: {
-  kind: 'FLAKINESS' | 'ELONGATION'
-  initialInput: FlakinessRawInput | ElongationRawInput | null
-  result: ShapeIndexResult | null
-  canEdit: boolean
-  busy: boolean
-  onSave: (input: FlakinessRawInput | ElongationRawInput) => Promise<void>
-}) {
-  const init = initialInput ?? (kind === 'FLAKINESS' ? DEFAULT_FLAKINESS_INPUT : DEFAULT_ELONGATION_INPUT)
-  const [observations, setObservations] = useState(init.observations)
-  const [fractions, setFractions] = useState<ShapeFractionRowInput[]>(init.fractions)
-
-  const totals = useMemo(() => {
-    const tested = fractions.reduce((a, b) => a + Math.max(0, b.fractionMassG), 0)
-    const gauged = fractions.reduce((a, b) => a + Math.max(0, b.gaugeMassG), 0)
-    return { tested, gauged, pct: tested > 0 ? (gauged / tested) * 100 : null }
-  }, [fractions])
-
-  return (
-    <div className="card space-y-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-bold text-slate-900">
-            COARSE AGGREGATE — {kind === 'FLAKINESS' ? 'FLAKINESS INDEX' : 'ELONGATION INDEX'}
-          </h3>
-          <StatusBadge tone={result ? 'green' : 'blue'}>{result ? 'Calculated result stored' : 'Live worksheet'}</StatusBadge>
-        </div>
-        {canEdit && (
-          <div className="flex gap-2">
-            <button
-              className="btn-secondary btn-sm"
-              onClick={() => setFractions((p) => [...p, { fractionLabel: `Fraction ${p.length + 1}`, sieveRangeMm: '', fractionMassG: 500, gaugeMassG: 0 }])}
-            >
-              <Plus className="h-3.5 w-3.5" /> Add fraction
-            </button>
-            <button className="btn-primary btn-sm" disabled={busy} onClick={() => void onSave({ observations, fractions })}>
-              Save raw measurements
-            </button>
-          </div>
-        )}
-      </div>
-
-      <table className="w-full border-collapse border border-slate-400 text-xs">
-        <thead>
-          <tr className="bg-slate-100 font-semibold">
-            <th className="border border-slate-400 px-2 py-1.5">Aggregate fraction</th>
-            <th className="border border-slate-400 px-2 py-1.5">Sieve range (mm)</th>
-            <th className="border border-slate-400 px-2 py-1.5">Fraction mass (g)</th>
-            <th className="border border-slate-400 px-2 py-1.5">
-              {kind === 'FLAKINESS' ? 'Passing thickness gauge (g)' : 'Retained on length gauge (g)'}
-            </th>
-            <th className="border border-slate-400 px-2 py-1.5">% in fraction</th>
-            {canEdit && <th className="w-8 border border-slate-400" />}
-          </tr>
-        </thead>
-        <tbody>
-          {fractions.map((f, i) => {
-            const pct = f.fractionMassG > 0 && f.gaugeMassG <= f.fractionMassG ? (f.gaugeMassG / f.fractionMassG) * 100 : null
-            return (
-              <tr key={i}>
-                <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={txtCls} disabled={!canEdit} value={f.fractionLabel} onChange={(e) => setFractions((p) => p.map((x, idx) => (idx === i ? { ...x, fractionLabel: e.target.value } : x)))} />
-                </td>
-                <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={txtCls} disabled={!canEdit} value={f.sieveRangeMm} onChange={(e) => setFractions((p) => p.map((x, idx) => (idx === i ? { ...x, sieveRangeMm: e.target.value } : x)))} />
-                </td>
-                <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={f.fractionMassG} onChange={(e) => setFractions((p) => p.map((x, idx) => (idx === i ? { ...x, fractionMassG: Number(e.target.value) } : x)))} />
-                </td>
-                <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={f.gaugeMassG} onChange={(e) => setFractions((p) => p.map((x, idx) => (idx === i ? { ...x, gaugeMassG: Number(e.target.value) } : x)))} />
-                </td>
-                <td className="border border-slate-300 px-2 text-right font-mono font-semibold">{pct != null ? `${pct.toFixed(1)}%` : '—'}</td>
-                {canEdit && (
-                  <td className="border border-slate-300 text-center">
-                    {fractions.length > 1 && (
-                      <button className="text-slate-400 hover:text-red-600" onClick={() => setFractions((p) => p.filter((_, idx) => idx !== i))}>
-                        <Trash2 className="inline h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </td>
-                )}
-              </tr>
-            )
-          })}
-          <tr className="bg-slate-100 font-bold">
-            <td colSpan={2} className="border border-slate-400 px-2.5 py-1.5">Total / {kind === 'FLAKINESS' ? 'Flakiness Index' : 'Elongation Index'}</td>
-            <td className="border border-slate-400 px-2 py-1.5 text-right font-mono">{totals.tested.toFixed(1)} g</td>
-            <td className="border border-slate-400 px-2 py-1.5 text-right font-mono">{totals.gauged.toFixed(1)} g</td>
-            <td className="border border-slate-400 px-2 py-1.5 text-right font-mono">{totals.pct != null ? `${totals.pct.toFixed(1)}%` : '—'}</td>
             {canEdit && <td className="border border-slate-400" />}
           </tr>
         </tbody>

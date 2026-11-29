@@ -1,6 +1,7 @@
 import type {
   AggregateAcvRawInput,
   AggregateAivRawInput,
+  AggregateTfvRawInput,
   AggregateSieveRawInput,
   AtterbergRawInput,
   BulkDensityVoidsRawInput,
@@ -34,7 +35,8 @@ import {
   calculateLaAbrasion,
   calculateOrganicImpurities,
   calculateSandBulking,
-  calculateSiltClay
+  calculateSiltClay,
+  calculateTfv
 } from './aggregates'
 import { calculateAtterbergLimits } from './atterberg'
 import { calculateCbr } from './cbr'
@@ -89,6 +91,8 @@ export function runLabCalculation(
       return calculateAcv(rawInput as AggregateAcvRawInput, CALCULATION_ENGINE_VERSION)
     case 'CA_AIV':
       return calculateAiv(rawInput as AggregateAivRawInput, CALCULATION_ENGINE_VERSION)
+    case 'CA_TFV':
+      return calculateTfv(rawInput as AggregateTfvRawInput, CALCULATION_ENGINE_VERSION)
     case 'CA_FLAKINESS':
       return calculateFlakiness(rawInput as FlakinessRawInput, CALCULATION_ENGINE_VERSION)
     case 'CA_ELONGATION':

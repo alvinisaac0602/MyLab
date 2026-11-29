@@ -4,11 +4,7 @@ import {
   parseSptBlowsText,
   computeSptExcelRow,
   computeSptWorkbook,
-  hydrateSptExcelRows,
-  roundSpt,
-  SPT_DOC_META,
-  SPT_FOUNDATION_WIDTHS,
-  SPT_WIDTH_COEFFICIENTS
+  hydrateSptExcelRows
 } from '../src/shared/sptMath'
 import type { SptExcelRowInput, SptRawInput } from '../src/shared/field'
 import { makeCtx, seedDirector, seedUser } from './helpers'

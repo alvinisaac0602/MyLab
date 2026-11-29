@@ -1,5 +1,12 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import {
+  FileSpreadsheet,
+  Plus,
+  Save,
+  Trash2,
+  CheckCircle2,
+  AlertTriangle
+} from 'lucide-react'
 import type {
   AggregateSgResult,
   CoarseAggSgRawInput,
@@ -7,11 +14,13 @@ import type {
   FineAggSgRawInput,
   FineAggSgTrialInput
 } from '@shared/lab'
+import { AGG_SG_DOC_META } from '@shared/aggregates'
 import { toStr } from '../../hooks'
-import { StatusBadge } from '../../components/ui'
+import { StatusBadge, useToast } from '../../components/ui'
+import { call } from '../../api'
 
 export const DEFAULT_FINE_AGG_SG: FineAggSgRawInput = {
-  sampleDescription: '',
+  sampleDescription: 'Fine Aggregate Pycnometer Test',
   trials: [
     { trialId: 'T1', ovenDryMassAG: 492, ssdMassBG: 500, pycnometerWaterMassCG: 650, pycnometerSampleWaterMassDG: 960, waterTempC: 23 },
     { trialId: 'T2', ovenDryMassAG: 492, ssdMassBG: 500, pycnometerWaterMassCG: 650, pycnometerSampleWaterMassDG: 960, waterTempC: 23 }
@@ -19,33 +28,143 @@ export const DEFAULT_FINE_AGG_SG: FineAggSgRawInput = {
 }
 
 export const DEFAULT_COARSE_AGG_SG: CoarseAggSgRawInput = {
-  sampleDescription: 'Sample 3',
-  method: 'WIRE_BASKET',
-  source: '',
-  materialDescription: '',
+  sampleDescription: 'C/Agg 5-10mm',
+  method: 'VESSEL',
+  source: 'GLA QUARRY',
+  materialDescription: 'Coarse Aggregate (5-10mm)',
+  projectName: '',
+  clientName: '',
+  sampleNo: '',
+  technicianName: '',
+  testedBy: '',
+  checkedBy: '',
+  approvedBy: AGG_SG_DOC_META.approvedBy,
   trials: [
     {
       trialId: 'Test 1',
-      ssdMassInAirBG: 1801.9,
-      basketSampleInWaterBG: 1416.5,
-      emptyBasketInWaterCG: 287.8,
-      ovenDryMassInAirAG: 1798.2,
-      apparentMassInWaterCG: 1128.7,
+      vesselNo: 'V-01',
+      ssdMassInAirBG: 1802.4,
+      basketSampleInWaterBG: 3512.6,
+      emptyBasketInWaterCG: 2399.8,
+      ovenDryMassInAirAG: 1797.4,
+      apparentMassInWaterCG: 1112.8,
       waterTempC: 23
     },
     {
       trialId: 'Test 2',
-      ssdMassInAirBG: 1810.9,
-      basketSampleInWaterBG: 1417.5,
-      emptyBasketInWaterCG: 287.8,
-      ovenDryMassInAirAG: 1807.2,
-      apparentMassInWaterCG: 1129.7,
+      vesselNo: 'V-02',
+      ssdMassInAirBG: 1803.1,
+      basketSampleInWaterBG: 3513.0,
+      emptyBasketInWaterCG: 2399.8,
+      ovenDryMassInAirAG: 1798.1,
+      apparentMassInWaterCG: 1113.2,
       waterTempC: 23
     }
   ]
 }
 
+export interface GlaQuarryPreset {
+  name: string
+  sampleDescription: string
+  materialDescription: string
+  source: string
+  method: 'VESSEL'
+  trials: CoarseAggSgTrialInput[]
+}
+
+export const GLA_QUARRY_PRESETS: readonly GlaQuarryPreset[] = [
+  {
+    name: 'GLA QUARRY — C/Agg 5-10mm',
+    sampleDescription: 'C/Agg 5-10mm',
+    materialDescription: 'Crushed Granite 5-10mm',
+    source: 'GLA QUARRY',
+    method: 'VESSEL',
+    trials: [
+      {
+        trialId: 'Test 1',
+        vesselNo: 'V-01',
+        ssdMassInAirBG: 1802.4,
+        basketSampleInWaterBG: 3512.6,
+        emptyBasketInWaterCG: 2399.8,
+        ovenDryMassInAirAG: 1797.4,
+        apparentMassInWaterCG: 1112.8,
+        waterTempC: 23
+      },
+      {
+        trialId: 'Test 2',
+        vesselNo: 'V-02',
+        ssdMassInAirBG: 1803.1,
+        basketSampleInWaterBG: 3513.0,
+        emptyBasketInWaterCG: 2399.8,
+        ovenDryMassInAirAG: 1798.1,
+        apparentMassInWaterCG: 1113.2,
+        waterTempC: 23
+      }
+    ]
+  },
+  {
+    name: 'GLA QUARRY — C/Agg 5-14mm',
+    sampleDescription: 'C/Agg 5-14mm',
+    materialDescription: 'Crushed Granite 5-14mm',
+    source: 'GLA QUARRY',
+    method: 'VESSEL',
+    trials: [
+      {
+        trialId: 'Test 1',
+        vesselNo: 'V-01',
+        ssdMassInAirBG: 1810.5,
+        basketSampleInWaterBG: 3518.2,
+        emptyBasketInWaterCG: 2401.1,
+        ovenDryMassInAirAG: 1801.1,
+        apparentMassInWaterCG: 1117.1,
+        waterTempC: 23
+      },
+      {
+        trialId: 'Test 2',
+        vesselNo: 'V-02',
+        ssdMassInAirBG: 1811.2,
+        basketSampleInWaterBG: 3518.9,
+        emptyBasketInWaterCG: 2401.1,
+        ovenDryMassInAirAG: 1801.8,
+        apparentMassInWaterCG: 1117.8,
+        waterTempC: 23
+      }
+    ]
+  },
+  {
+    name: 'GLA QUARRY — C/Agg 12-20mm',
+    sampleDescription: 'C/Agg 12-20mm',
+    materialDescription: 'Crushed Granite 12-20mm',
+    source: 'GLA QUARRY',
+    method: 'VESSEL',
+    trials: [
+      {
+        trialId: 'Test 1',
+        vesselNo: 'V-01',
+        ssdMassInAirBG: 1812.8,
+        basketSampleInWaterBG: 3520.4,
+        emptyBasketInWaterCG: 2402.0,
+        ovenDryMassInAirAG: 1803.4,
+        apparentMassInWaterCG: 1118.4,
+        waterTempC: 23
+      },
+      {
+        trialId: 'Test 2',
+        vesselNo: 'V-02',
+        ssdMassInAirBG: 1813.5,
+        basketSampleInWaterBG: 3521.1,
+        emptyBasketInWaterCG: 2402.0,
+        ovenDryMassInAirAG: 1804.1,
+        apparentMassInWaterCG: 1119.1,
+        waterTempC: 23
+      }
+    ]
+  }
+]
+
 export function AggregateSgAbsorptionPanel({
+  testId,
+  projectId,
   kind,
   initialInput,
   result,
@@ -53,6 +172,8 @@ export function AggregateSgAbsorptionPanel({
   busy,
   onSave
 }: {
+  testId?: number
+  projectId?: number
   kind: 'FINE' | 'COARSE'
   initialInput: FineAggSgRawInput | CoarseAggSgRawInput | null
   result: AggregateSgResult | null
@@ -60,24 +181,47 @@ export function AggregateSgAbsorptionPanel({
   busy: boolean
   onSave: (input: FineAggSgRawInput | CoarseAggSgRawInput) => Promise<void>
 }) {
+  const toast = useToast()
   const gridRef = useRef<HTMLDivElement>(null)
+  const [exporting, setExporting] = useState(false)
+
   const initCoarse = kind === 'COARSE' ? (initialInput as CoarseAggSgRawInput | null) : null
-  const [sampleDescription, setSampleDescription] = useState(initialInput?.sampleDescription ?? (kind === 'COARSE' ? DEFAULT_COARSE_AGG_SG.sampleDescription : ''))
-  const [coarseMethod, setCoarseMethod] = useState<'WIRE_BASKET' | 'VESSEL'>(initCoarse?.method ?? 'WIRE_BASKET')
-  const [source, setSource] = useState(initCoarse?.source ?? '')
-  const [materialDescription, setMaterialDescription] = useState(initCoarse?.materialDescription ?? '')
+  const [sampleDescription, setSampleDescription] = useState(
+    initialInput?.sampleDescription ?? (kind === 'COARSE' ? DEFAULT_COARSE_AGG_SG.sampleDescription : '')
+  )
+  const [coarseMethod, setCoarseMethod] = useState<'WIRE_BASKET' | 'VESSEL'>(
+    initCoarse?.method ?? 'VESSEL'
+  )
+  const [source, setSource] = useState(initCoarse?.source ?? (kind === 'COARSE' ? DEFAULT_COARSE_AGG_SG.source ?? '' : ''))
+  const [materialDescription, setMaterialDescription] = useState(
+    initCoarse?.materialDescription ?? (kind === 'COARSE' ? DEFAULT_COARSE_AGG_SG.materialDescription ?? '' : '')
+  )
+  const [projectName, setProjectName] = useState(initCoarse?.projectName ?? '')
+  const [clientName, setClientName] = useState(initCoarse?.clientName ?? '')
+  const [sampleNo, setSampleNo] = useState(initCoarse?.sampleNo ?? '')
+  const [technicianName, setTechnicianName] = useState(initCoarse?.technicianName ?? '')
+  const [testedBy, setTestedBy] = useState(initCoarse?.testedBy ?? '')
+  const [checkedBy, setCheckedBy] = useState(initCoarse?.checkedBy ?? '')
+  const [approvedBy, setApprovedBy] = useState(initCoarse?.approvedBy ?? AGG_SG_DOC_META.approvedBy)
+
   const [fineTrials, setFineTrials] = useState<FineAggSgTrialInput[]>(() =>
     kind === 'FINE' && initialInput ? (initialInput as FineAggSgRawInput).trials : DEFAULT_FINE_AGG_SG.trials
   )
+
   const [coarseTrials, setCoarseTrials] = useState<CoarseAggSgTrialInput[]>(() => {
-    const base = kind === 'COARSE' && initialInput ? (initialInput as CoarseAggSgRawInput).trials : DEFAULT_COARSE_AGG_SG.trials
-    return base.map((t) => ({
+    const base =
+      kind === 'COARSE' && initialInput && (initialInput as CoarseAggSgRawInput).trials?.length
+        ? (initialInput as CoarseAggSgRawInput).trials
+        : DEFAULT_COARSE_AGG_SG.trials
+    return base.map((t, idx) => ({
       ...t,
+      vesselNo: t.vesselNo || `V-0${idx + 1}`,
       basketSampleInWaterBG: t.basketSampleInWaterBG ?? t.apparentMassInWaterCG,
       emptyBasketInWaterCG: t.emptyBasketInWaterCG ?? 0
     }))
   })
 
+  // Live calculations
   const live = useMemo(() => {
     if (kind === 'FINE') {
       const rows = fineTrials.map((t) => {
@@ -85,6 +229,7 @@ export function AggregateSgAbsorptionPanel({
         const da = t.ovenDryMassAG + t.pycnometerWaterMassCG - t.pycnometerSampleWaterMassDG
         const ok = t.ovenDryMassAG > 0 && t.ssdMassBG >= t.ovenDryMassAG && db > 0 && da > 0
         return {
+          displacedWater: null as number | null,
           od: ok ? t.ovenDryMassAG / db : null,
           ssd: ok ? t.ssdMassBG / db : null,
           app: ok ? t.ovenDryMassAG / da : null,
@@ -95,8 +240,15 @@ export function AggregateSgAbsorptionPanel({
         const v = arr.filter((x): x is number => x != null)
         return v.length > 0 ? v.reduce((a, b) => a + b, 0) / v.length : null
       }
-      return { rows, avgOd: avg(rows.map((r) => r.od)), avgSsd: avg(rows.map((r) => r.ssd)), avgApp: avg(rows.map((r) => r.app)), avgAbs: avg(rows.map((r) => r.abs)) }
+      return {
+        rows,
+        avgOd: avg(rows.map((r) => r.od)),
+        avgSsd: avg(rows.map((r) => r.ssd)),
+        avgApp: avg(rows.map((r) => r.app)),
+        avgAbs: avg(rows.map((r) => r.abs))
+      }
     }
+
     const rows = coarseTrials.map((t) => {
       const bVal = t.basketSampleInWaterBG ?? t.apparentMassInWaterCG
       const cVal = t.emptyBasketInWaterCG ?? 0
@@ -107,22 +259,26 @@ export function AggregateSgAbsorptionPanel({
       const da = d - submerged
       const ok = d > 0 && a >= d && db > 0 && da > 0
       return {
+        displacedWater: ok ? db : null,
         od: ok ? d / db : null,
         ssd: ok ? a / db : null,
         app: ok ? d / da : null,
         abs: ok ? ((a - d) / d) * 100 : null
       }
     })
+
     const avg = (arr: (number | null)[]) => {
       const v = arr.filter((x): x is number => x != null)
       return v.length > 0 ? v.reduce((a, b) => a + b, 0) / v.length : null
     }
+
     return {
       rows,
       avgA: avg(coarseTrials.map((t) => t.ssdMassInAirBG)),
       avgB: avg(coarseTrials.map((t) => t.basketSampleInWaterBG ?? t.apparentMassInWaterCG)),
       avgC: avg(coarseTrials.map((t) => t.emptyBasketInWaterCG ?? 0)),
       avgD: avg(coarseTrials.map((t) => t.ovenDryMassInAirAG)),
+      avgDisplaced: avg(rows.map((r) => r.displacedWater)),
       avgOd: avg(rows.map((r) => r.od)),
       avgSsd: avg(rows.map((r) => r.ssd)),
       avgApp: avg(rows.map((r) => r.app)),
@@ -139,6 +295,36 @@ export function AggregateSgAbsorptionPanel({
       el.focus()
       el.select()
     }
+  }
+
+  const handleExportXlsx = async () => {
+    if (!testId && !projectId) {
+      toast('error', 'Please save the test before exporting Excel')
+      return
+    }
+    setExporting(true)
+    try {
+      const res = await call<{ saved: boolean; filePath?: string; sheetsCount?: number }>(
+        'lab:exportAggSgXlsx',
+        { id: testId, projectId }
+      )
+      if (res.saved) {
+        toast('success', `Exported HEL/TF/2-B workbook (${res.sheetsCount ?? 2} sheets) successfully!`)
+      }
+    } catch (err) {
+      toast('error', `Failed to export Excel: ${(err as Error).message}`)
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const applyGlaPreset = (preset: GlaQuarryPreset) => {
+    setSampleDescription(preset.sampleDescription)
+    setMaterialDescription(preset.materialDescription)
+    setSource(preset.source)
+    setCoarseMethod(preset.method)
+    setCoarseTrials(preset.trials)
+    toast('success', `Loaded ${preset.name} benchmark preset`)
   }
 
   const numCls =
@@ -158,12 +344,20 @@ export function AggregateSgAbsorptionPanel({
           return { ...merged, apparentMassInWaterCG: Math.max(0, bVal - cVal) }
         })
       )
+
     const handleCoarseSave = () => {
       void onSave({
         sampleDescription,
         method: coarseMethod,
         source,
         materialDescription,
+        projectName,
+        clientName,
+        sampleNo,
+        technicianName,
+        testedBy,
+        checkedBy,
+        approvedBy,
         trials: coarseTrials.map((t) => {
           const bVal = t.basketSampleInWaterBG ?? t.apparentMassInWaterCG
           const cVal = t.emptyBasketInWaterCG ?? 0
@@ -174,106 +368,228 @@ export function AggregateSgAbsorptionPanel({
 
     return (
       <div ref={gridRef} className="space-y-4">
-        <div className="card space-y-4 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold tracking-wide text-slate-900">
-                  SPECIFIC GRAVITY &amp; WATER ABSORPTION — REF : BS 812: PART 2: 1975 (HLE/TF/CA/4)
-                </h3>
-                <StatusBadge tone={result ? 'green' : 'blue'}>{result ? 'Calculated result stored' : 'Live worksheet'}</StatusBadge>
+        {/* Controlled Document Header Banner */}
+        <div className="card overflow-hidden border border-slate-300 p-0 shadow-sm">
+          <div className="border-b border-slate-200 bg-gradient-to-r from-slate-900 via-slate-800 to-brand-900 px-4 py-3 text-white">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded bg-brand-500/30 px-2 py-0.5 font-mono text-xs font-bold text-brand-200 border border-brand-400/40">
+                    {AGG_SG_DOC_META.formCode}
+                  </span>
+                  <span className="rounded bg-slate-700/60 px-2 py-0.5 text-[11px] text-slate-300">
+                    Rev. {AGG_SG_DOC_META.revNo} | Issue {AGG_SG_DOC_META.issueNo}
+                  </span>
+                  <span className="rounded bg-slate-700/60 px-2 py-0.5 text-[11px] text-slate-300">
+                    Effective: {AGG_SG_DOC_META.effectiveDate}
+                  </span>
+                  <StatusBadge tone={result ? 'green' : 'blue'}>
+                    {result ? 'Calculated & Verified' : 'Live Worksheet'}
+                  </StatusBadge>
+                </div>
+                <h2 className="text-base font-bold tracking-tight text-white">
+                  {AGG_SG_DOC_META.title} — {AGG_SG_DOC_META.standard}
+                </h2>
+                <p className="text-xs text-slate-300">
+                  Relative densities (Bulk OD, Bulk SSD, Apparent) and 24-hr Water Absorption for Coarse Aggregates via Pycnometer Vessel / Wire Basket.
+                </p>
               </div>
-              <p className="text-xs text-slate-500">
-                Transposed Wire Basket / Vessel worksheet with BS 812 relative densities and water absorption (%).
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                className="input h-8 py-1 text-xs"
-                disabled={!canEdit}
-                value={coarseMethod}
-                onChange={(e) => setCoarseMethod(e.target.value as 'WIRE_BASKET' | 'VESSEL')}
-              >
-                <option value="WIRE_BASKET">Wire Basket</option>
-                <option value="VESSEL">Vessel</option>
-              </select>
-              {canEdit && (
-                <>
+
+              {/* Action Toolbar */}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Method selector */}
+                <select
+                  aria-label="Testing method"
+                  className="rounded border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs font-medium text-white outline-none focus:border-brand-400"
+                  disabled={!canEdit}
+                  value={coarseMethod}
+                  onChange={(e) => setCoarseMethod(e.target.value as 'WIRE_BASKET' | 'VESSEL')}
+                >
+                  <option value="VESSEL">Vessel (BS EN 1097-6:2013)</option>
+                  <option value="WIRE_BASKET">Wire Basket (BS 812 / ASTM C127)</option>
+                </select>
+
+                {/* Preset Loader */}
+                {canEdit && (
+                  <div className="relative inline-block">
+                    <select
+                      aria-label="Load preset benchmark"
+                      className="rounded border border-amber-500/60 bg-amber-950/80 px-2.5 py-1 text-xs font-semibold text-amber-200 outline-none hover:bg-amber-900/90 focus:border-amber-400"
+                      onChange={(e) => {
+                        const sel = GLA_QUARRY_PRESETS.find((p) => p.name === e.target.value)
+                        if (sel) applyGlaPreset(sel)
+                        e.target.value = ''
+                      }}
+                      defaultValue=""
+                    >
+                      <option value="" disabled>
+                        ⚡ Load Gla Quarry Preset...
+                      </option>
+                      {GLA_QUARRY_PRESETS.map((p) => (
+                        <option key={p.name} value={p.name}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Excel Export Button */}
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm flex items-center gap-1.5 border-slate-600 bg-slate-800 text-xs text-white hover:bg-slate-700"
+                  disabled={exporting}
+                  onClick={handleExportXlsx}
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>{exporting ? 'Exporting...' : 'Export Excel (.xlsx)'}</span>
+                </button>
+
+                {/* Save Button */}
+                {canEdit && (
                   <button
                     type="button"
-                    className="btn-secondary btn-sm"
-                    onClick={() =>
-                      setCoarseTrials((p) => [
-                        ...p,
-                        {
-                          trialId: `Test ${p.length + 1}`,
-                          ssdMassInAirBG: 0,
-                          basketSampleInWaterBG: 0,
-                          emptyBasketInWaterCG: p[0]?.emptyBasketInWaterCG ?? 0,
-                          ovenDryMassInAirAG: 0,
-                          apparentMassInWaterCG: 0,
-                          waterTempC: 23
-                        }
-                      ])
-                    }
+                    className="btn-primary btn-sm flex items-center gap-1.5 text-xs shadow-md"
+                    disabled={busy}
+                    onClick={handleCoarseSave}
                   >
-                    <Plus className="h-3.5 w-3.5" /> Add test column
+                    <Save className="h-3.5 w-3.5" />
+                    <span>Save Measurements</span>
                   </button>
-                  <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={handleCoarseSave}>
-                    Save raw measurements
-                  </button>
-                </>
-              )}
+                )}
+              </div>
             </div>
           </div>
 
-          <table className="w-full border-collapse border border-slate-400 text-xs">
-            <tbody>
-              <tr>
-                <td className="w-40 border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Sample Description</td>
-                <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                  <input
-                    className="h-7 w-full bg-transparent px-2 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600"
-                    disabled={!canEdit}
-                    value={sampleDescription}
-                    onChange={(e) => setSampleDescription(e.target.value)}
-                  />
-                </td>
-                <td className="w-40 border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Material Description</td>
-                <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                  <input
-                    className="h-7 w-full bg-transparent px-2 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600"
-                    disabled={!canEdit}
-                    value={materialDescription}
-                    onChange={(e) => setMaterialDescription(e.target.value)}
-                  />
-                </td>
-                <td className="w-28 border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Source</td>
-                <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                  <input
-                    className="h-7 w-full bg-transparent px-2 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600"
-                    disabled={!canEdit}
-                    value={source}
-                    onChange={(e) => setSource(e.target.value)}
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          {/* Metadata Grid */}
+          <div className="bg-slate-50 p-3">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-4 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600">Project</label>
+                <input
+                  className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
+                  disabled={!canEdit}
+                  value={projectName}
+                  placeholder="Project name"
+                  onChange={(e) => setProjectName(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Client</label>
+                <input
+                  className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
+                  disabled={!canEdit}
+                  value={clientName}
+                  placeholder="Client name"
+                  onChange={(e) => setClientName(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Sample No.</label>
+                <input
+                  className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium font-mono"
+                  disabled={!canEdit}
+                  value={sampleNo}
+                  placeholder="e.g. CA-001"
+                  onChange={(e) => setSampleNo(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Sample Description</label>
+                <input
+                  className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
+                  disabled={!canEdit}
+                  value={sampleDescription}
+                  placeholder="e.g. C/Agg 5-10mm"
+                  onChange={(e) => setSampleDescription(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Material Description</label>
+                <input
+                  className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
+                  disabled={!canEdit}
+                  value={materialDescription}
+                  placeholder="e.g. Crushed Granite 5-10mm"
+                  onChange={(e) => setMaterialDescription(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Source / Quarry</label>
+                <input
+                  className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
+                  disabled={!canEdit}
+                  value={source}
+                  placeholder="e.g. GLA QUARRY"
+                  onChange={(e) => setSource(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Technician</label>
+                <input
+                  className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
+                  disabled={!canEdit}
+                  value={technicianName}
+                  placeholder="Laboratory Technician"
+                  onChange={(e) => setTechnicianName(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse border border-slate-400 text-xs">
+        {/* Live Calculation Table */}
+        <div className="card space-y-3 p-4 border border-slate-300 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold tracking-wide text-slate-900">
+                LABORATORY MEASUREMENTS &amp; DERIVED DENSITIES
+              </h3>
+              <span className="rounded bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 border border-sky-200">
+                {isVessel ? 'BS EN 1097-6:2013 (Pycnometer Vessel)' : 'BS 812 / ASTM C127 (Wire Basket)'}
+              </span>
+            </div>
+
+            {canEdit && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm text-xs flex items-center gap-1"
+                onClick={() =>
+                  setCoarseTrials((p) => [
+                    ...p,
+                    {
+                      trialId: `Test ${p.length + 1}`,
+                      vesselNo: `V-0${p.length + 1}`,
+                      ssdMassInAirBG: 0,
+                      basketSampleInWaterBG: 0,
+                      emptyBasketInWaterCG: p[0]?.emptyBasketInWaterCG ?? 0,
+                      ovenDryMassInAirAG: 0,
+                      apparentMassInWaterCG: 0,
+                      waterTempC: 23
+                    }
+                  ])
+                }
+              >
+                <Plus className="h-3 w-3" /> Add Test Column
+              </button>
+            )}
+          </div>
+
+          <div className="overflow-x-auto rounded border border-slate-300">
+            <table className="w-full min-w-[760px] border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-100 text-center font-bold">
-                  <th className="w-80 border border-slate-400 px-2.5 py-1.5 text-left">
-                    {isVessel ? 'Vessel' : 'Wire Basket'}
+                <tr className="bg-slate-100 text-center font-bold text-slate-800">
+                  <th className="w-80 border-b border-r border-slate-300 px-3 py-2 text-left">
+                    Measurement / Parameter
                   </th>
-                  <th className="w-28 border border-slate-400 px-2 py-1.5">Symbol / Formula</th>
+                  <th className="w-32 border-b border-r border-slate-300 px-2 py-2">
+                    Symbol / Formula
+                  </th>
                   {coarseTrials.map((t, idx) => (
-                    <th key={idx} className="min-w-[110px] border border-slate-400 p-0">
-                      <div className="flex items-center justify-center px-1">
+                    <th key={idx} className="min-w-[120px] border-b border-r border-slate-300 p-0">
+                      <div className="flex items-center justify-between px-2 py-1 bg-slate-100">
                         <input
-                          className={`${txtCls} font-bold`}
+                          className={`${txtCls} font-bold text-brand-900`}
                           disabled={!canEdit}
                           value={t.trialId}
                           onChange={(e) => updateCoarse(idx, { trialId: e.target.value })}
@@ -281,26 +597,49 @@ export function AggregateSgAbsorptionPanel({
                         {canEdit && coarseTrials.length > 1 && (
                           <button
                             type="button"
-                            className="pr-1 text-slate-400 hover:text-red-600"
+                            className="p-1 text-slate-400 hover:text-red-600 transition-colors"
                             onClick={() => setCoarseTrials((p) => p.filter((_, i) => i !== idx))}
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}
                       </div>
                     </th>
                   ))}
-                  <th className="w-24 border border-slate-400 bg-slate-200 px-2 py-1.5">Mean</th>
+                  <th className="w-28 border-b border-slate-300 bg-slate-200 px-2 py-2 text-slate-900">
+                    Mean
+                  </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-200">
+                {/* Vessel No Row */}
+                <tr className="bg-slate-50/70">
+                  <td className="border-r border-slate-300 px-3 py-1.5 font-medium text-slate-700">
+                    {isVessel ? 'Vessel No.' : 'Basket No.'}
+                  </td>
+                  <td className="border-r border-slate-300 text-center font-mono text-slate-400">—</td>
+                  {coarseTrials.map((t, idx) => (
+                    <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                      <input
+                        className={txtCls}
+                        disabled={!canEdit}
+                        placeholder="e.g. V-01"
+                        value={t.vesselNo || ''}
+                        onChange={(e) => updateCoarse(idx, { vesselNo: e.target.value })}
+                      />
+                    </td>
+                  ))}
+                  <td className="bg-slate-100 px-2 py-1 text-center font-mono text-slate-400">—</td>
+                </tr>
+
+                {/* Mass of saturated surface-dry aggregate in air (A) */}
                 <tr>
-                  <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">
+                  <td className="border-r border-slate-300 px-3 py-1.5 font-medium text-slate-800">
                     Mass of saturated surface-dry aggregate in air, g
                   </td>
-                  <td className="border border-slate-300 text-center font-mono font-semibold">A</td>
+                  <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-700">A</td>
                   {coarseTrials.map((t, idx) => (
-                    <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                    <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                       <input
                         className={txtCls}
                         type="number"
@@ -315,17 +654,19 @@ export function AggregateSgAbsorptionPanel({
                       />
                     </td>
                   ))}
-                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono font-semibold">
+                  <td className="bg-slate-50 px-2 py-1.5 text-center font-mono font-semibold text-slate-900">
                     {live.avgA != null ? live.avgA.toFixed(1) : '—'}
                   </td>
                 </tr>
+
+                {/* Mass of Vessel + sample filled with water (B) */}
                 <tr>
-                  <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">
+                  <td className="border-r border-slate-300 px-3 py-1.5 font-medium text-slate-800">
                     {isVessel ? 'Mass of Vessel + sample filled with water, g' : 'Mass of basket + sample in water, g'}
                   </td>
-                  <td className="border border-slate-300 text-center font-mono font-semibold">B</td>
+                  <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-700">B</td>
                   {coarseTrials.map((t, idx) => (
-                    <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                    <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                       <input
                         className={txtCls}
                         type="number"
@@ -340,17 +681,19 @@ export function AggregateSgAbsorptionPanel({
                       />
                     </td>
                   ))}
-                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono font-semibold">
+                  <td className="bg-slate-50 px-2 py-1.5 text-center font-mono font-semibold text-slate-900">
                     {live.avgB != null ? live.avgB.toFixed(1) : '—'}
                   </td>
                 </tr>
+
+                {/* Mass of Vessel filled with water only (C) */}
                 <tr>
-                  <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">
+                  <td className="border-r border-slate-300 px-3 py-1.5 font-medium text-slate-800">
                     {isVessel ? 'Mass of Vessel filled with water only, g' : 'Mass of empty basket in water, g'}
                   </td>
-                  <td className="border border-slate-300 text-center font-mono font-semibold">C</td>
+                  <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-700">C</td>
                   {coarseTrials.map((t, idx) => (
-                    <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                    <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                       <input
                         className={txtCls}
                         type="number"
@@ -365,17 +708,19 @@ export function AggregateSgAbsorptionPanel({
                       />
                     </td>
                   ))}
-                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono font-semibold">
+                  <td className="bg-slate-50 px-2 py-1.5 text-center font-mono font-semibold text-slate-900">
                     {live.avgC != null ? live.avgC.toFixed(1) : '—'}
                   </td>
                 </tr>
+
+                {/* Mass of oven-dry aggregate in air (D) */}
                 <tr>
-                  <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">
+                  <td className="border-r border-slate-300 px-3 py-1.5 font-medium text-slate-800">
                     Mass of oven-dry aggregate in air, g
                   </td>
-                  <td className="border border-slate-300 text-center font-mono font-semibold">D</td>
+                  <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-700">D</td>
                   {coarseTrials.map((t, idx) => (
-                    <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                    <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                       <input
                         className={txtCls}
                         type="number"
@@ -390,264 +735,432 @@ export function AggregateSgAbsorptionPanel({
                       />
                     </td>
                   ))}
-                  <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-mono font-semibold">
+                  <td className="bg-slate-50 px-2 py-1.5 text-center font-mono font-semibold text-slate-900">
                     {live.avgD != null ? live.avgD.toFixed(1) : '—'}
                   </td>
                 </tr>
 
-                <tr className="bg-amber-50/40">
-                  <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">
-                    Relative density on an oven-dry basis, kg/m³
+                {/* Displaced Water Term */}
+                <tr className="bg-slate-50/50">
+                  <td className="border-r border-slate-300 px-3 py-1 font-semibold text-slate-600">
+                    Mass of water displaced, g
                   </td>
-                  <td className="border border-slate-300 text-center font-mono text-[11px]">D / [A − (B − C)]</td>
+                  <td className="border-r border-slate-300 text-center font-mono text-[11px] text-slate-600">
+                    A − (B − C)
+                  </td>
                   {live.rows.map((r, idx) => (
-                    <td key={idx} className="border border-slate-300 px-2 py-1.5 text-center font-mono font-semibold">
+                    <td key={idx} className="border-r border-slate-300 px-2 py-1 text-center font-mono text-slate-700">
+                      {r.displacedWater != null ? r.displacedWater.toFixed(1) : '—'}
+                    </td>
+                  ))}
+                  <td className="bg-slate-100 px-2 py-1 text-center font-mono font-semibold text-slate-700">
+                    {live.avgDisplaced != null ? live.avgDisplaced.toFixed(1) : '—'}
+                  </td>
+                </tr>
+
+                {/* Bulk Specific Gravity (OD Basis) */}
+                <tr className="bg-sky-50/30">
+                  <td className="border-r border-slate-300 px-3 py-1.5 font-semibold text-slate-900">
+                    Relative density on an oven-dry basis (Bulk SG OD)
+                  </td>
+                  <td className="border-r border-slate-300 text-center font-mono text-[11px] font-semibold text-slate-700">
+                    D / [A − (B − C)]
+                  </td>
+                  {live.rows.map((r, idx) => (
+                    <td key={idx} className="border-r border-slate-300 px-2 py-1.5 text-center font-mono font-semibold text-slate-800">
                       {r.od != null ? r.od.toFixed(3) : '—'}
                     </td>
                   ))}
-                  <td className="border border-slate-300 bg-amber-100/60 px-2 py-1.5 text-center font-mono font-bold text-slate-900">
+                  <td className="bg-sky-100/60 px-2 py-1.5 text-center font-mono font-bold text-brand-900">
                     {live.avgOd != null ? live.avgOd.toFixed(3) : '—'}
                   </td>
                 </tr>
-                <tr className="bg-amber-50/40">
-                  <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">
-                    Relative Density on a saturated and surface-dry basis, kg/m³
+
+                {/* Bulk Specific Gravity (SSD Basis) */}
+                <tr className="bg-sky-50/30">
+                  <td className="border-r border-slate-300 px-3 py-1.5 font-semibold text-slate-900">
+                    Relative density on an SSD basis (Bulk SG SSD)
                   </td>
-                  <td className="border border-slate-300 text-center font-mono text-[11px]">A / [A − (B − C)]</td>
+                  <td className="border-r border-slate-300 text-center font-mono text-[11px] font-semibold text-slate-700">
+                    A / [A − (B − C)]
+                  </td>
                   {live.rows.map((r, idx) => (
-                    <td key={idx} className="border border-slate-300 px-2 py-1.5 text-center font-mono font-semibold">
+                    <td key={idx} className="border-r border-slate-300 px-2 py-1.5 text-center font-mono font-semibold text-slate-800">
                       {r.ssd != null ? r.ssd.toFixed(3) : '—'}
                     </td>
                   ))}
-                  <td className="border border-slate-300 bg-amber-100/60 px-2 py-1.5 text-center font-mono font-bold text-slate-900">
+                  <td className="bg-sky-100/60 px-2 py-1.5 text-center font-mono font-bold text-brand-900">
                     {live.avgSsd != null ? live.avgSsd.toFixed(3) : '—'}
                   </td>
                 </tr>
-                <tr className="bg-amber-50/40">
-                  <td className="border border-slate-300 px-2.5 py-1.5 font-semibold">
-                    Apparent Relative Density, kg/m³
+
+                {/* Apparent Specific Gravity */}
+                <tr className="bg-sky-50/30">
+                  <td className="border-r border-slate-300 px-3 py-1.5 font-semibold text-slate-900">
+                    Apparent Relative Density (Apparent SG)
                   </td>
-                  <td className="border border-slate-300 text-center font-mono text-[11px]">D / [D − (B − C)]</td>
+                  <td className="border-r border-slate-300 text-center font-mono text-[11px] font-semibold text-slate-700">
+                    D / [D − (B − C)]
+                  </td>
                   {live.rows.map((r, idx) => (
-                    <td key={idx} className="border border-slate-300 px-2 py-1.5 text-center font-mono font-semibold">
+                    <td key={idx} className="border-r border-slate-300 px-2 py-1.5 text-center font-mono font-semibold text-slate-800">
                       {r.app != null ? r.app.toFixed(3) : '—'}
                     </td>
                   ))}
-                  <td className="border border-slate-300 bg-amber-100/60 px-2 py-1.5 text-center font-mono font-bold text-slate-900">
+                  <td className="bg-sky-100/60 px-2 py-1.5 text-center font-mono font-bold text-brand-900">
                     {live.avgApp != null ? live.avgApp.toFixed(3) : '—'}
                   </td>
                 </tr>
-                <tr className="bg-slate-100 font-bold">
-                  <td className="border border-slate-400 px-2.5 py-1.5">Water Absorption, %</td>
-                  <td className="border border-slate-400 text-center font-mono text-[11px]">((A − D) × 100) / D</td>
+
+                {/* Water Absorption (%) */}
+                <tr className="bg-amber-100/40 font-bold">
+                  <td className="border-r border-slate-300 px-3 py-2 text-slate-900">
+                    Water Absorption, %
+                  </td>
+                  <td className="border-r border-slate-300 text-center font-mono text-[11px] text-amber-900">
+                    ((A − D) × 100) / D
+                  </td>
                   {live.rows.map((r, idx) => (
-                    <td key={idx} className="border border-slate-400 bg-white px-2 py-1.5 text-center font-mono">
-                      {r.abs != null ? r.abs.toFixed(3) : '—'}
+                    <td key={idx} className="border-r border-slate-300 px-2 py-2 text-center font-mono text-amber-950">
+                      {r.abs != null ? `${r.abs.toFixed(3)}%` : '—'}
                     </td>
                   ))}
-                  <td className="border border-slate-400 bg-brand-50 px-2 py-1.5 text-center font-mono text-brand-700">
-                    {live.avgAbs != null ? live.avgAbs.toFixed(3) : '—'}
+                  <td className="bg-amber-200/80 px-2 py-2 text-center font-mono text-sm font-extrabold text-amber-950">
+                    {live.avgAbs != null ? `${live.avgAbs.toFixed(3)}%` : '—'}
                   </td>
                 </tr>
               </tbody>
             </table>
+          </div>
+
+          {/* Elevated KPI Cards */}
+          <div className="grid grid-cols-2 gap-3 pt-2 md:grid-cols-4">
+            <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs">
+              <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Bulk SG (Oven Dry)</span>
+              <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+                {live.avgOd != null ? live.avgOd.toFixed(3) : '—'}
+              </p>
+              <span className="text-[10px] text-slate-400">Target: 2.50 – 2.80</span>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs">
+              <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Bulk SG (SSD)</span>
+              <p className="mt-1 font-mono text-xl font-bold text-brand-700">
+                {live.avgSsd != null ? live.avgSsd.toFixed(3) : '—'}
+              </p>
+              <span className="text-[10px] text-slate-400">Target: 2.55 – 2.85</span>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs">
+              <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Apparent SG</span>
+              <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+                {live.avgApp != null ? live.avgApp.toFixed(3) : '—'}
+              </p>
+              <span className="text-[10px] text-slate-400">Target: 2.60 – 2.90</span>
+            </div>
+
+            <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 shadow-xs">
+              <span className="text-[11px] font-medium text-amber-800 uppercase tracking-wider">Water Absorption (%)</span>
+              <p className="mt-1 font-mono text-xl font-bold text-amber-950">
+                {live.avgAbs != null ? `${live.avgAbs.toFixed(3)}%` : '—'}
+              </p>
+              <div className="flex items-center gap-1 mt-0.5">
+                {live.avgAbs != null && live.avgAbs <= 2.5 ? (
+                  <span className="flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-3 w-3" /> Standard Compliant (&le; 2.5%)
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-0.5 text-[10px] font-semibold text-amber-700">
+                    <AlertTriangle className="h-3 w-3" /> Specification check
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Signatures & Quality Approvals */}
+          <div className="rounded-md border border-slate-200 bg-slate-50/80 p-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+              <div>
+                <label className="font-semibold text-slate-600">Tested By</label>
+                <input
+                  className="mt-1 input h-7 py-1 text-xs w-full bg-white"
+                  disabled={!canEdit}
+                  placeholder="Technician signature / name"
+                  value={testedBy}
+                  onChange={(e) => setTestedBy(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Checked By</label>
+                <input
+                  className="mt-1 input h-7 py-1 text-xs w-full bg-white"
+                  disabled={!canEdit}
+                  placeholder="Senior Laboratory Technician"
+                  value={checkedBy}
+                  onChange={(e) => setCheckedBy(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-600">Approved By (Quality Manager)</label>
+                <input
+                  className="mt-1 input h-7 py-1 text-xs w-full bg-white font-semibold text-brand-900"
+                  disabled={!canEdit}
+                  value={approvedBy}
+                  onChange={(e) => setApprovedBy(e.target.value)}
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>
     )
   }
 
+  // FINE AGGREGATE PYCNOMETER VIEW
   const colCount = fineTrials.length
 
   return (
     <div ref={gridRef} className="space-y-4">
-      <div className="card space-y-4 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold tracking-wide text-slate-900">
+      {/* Controlled Banner */}
+      <div className="card overflow-hidden border border-slate-300 p-0 shadow-sm">
+        <div className="border-b border-slate-200 bg-gradient-to-r from-slate-900 via-slate-800 to-brand-900 px-4 py-3 text-white">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-brand-500/30 px-2 py-0.5 font-mono text-xs font-bold text-brand-200 border border-brand-400/40">
+                  {AGG_SG_DOC_META.formCode}
+                </span>
+                <span className="rounded bg-slate-700/60 px-2 py-0.5 text-[11px] text-slate-300">
+                  Rev. {AGG_SG_DOC_META.revNo} | Issue {AGG_SG_DOC_META.issueNo}
+                </span>
+                <StatusBadge tone={result ? 'green' : 'blue'}>
+                  {result ? 'Calculated Result Stored' : 'Live Worksheet'}
+                </StatusBadge>
+              </div>
+              <h2 className="text-base font-bold tracking-tight text-white">
                 FINE AGGREGATE PYCNOMETER SPECIFIC GRAVITY &amp; WATER ABSORPTION
-              </h3>
-              <StatusBadge tone={result ? 'green' : 'blue'}>{result ? 'Calculated result stored' : 'Live worksheet'}</StatusBadge>
+              </h2>
+              <p className="text-xs text-slate-300">
+                Pycnometer method (BS EN 1097-6 / ASTM C128): Bulk SG (OD), Bulk SG (SSD), Apparent SG, and Water Absorption (%).
+              </p>
             </div>
-            <p className="text-xs text-slate-500">Bulk SG (OD), Bulk SG (SSD), Apparent SG, and Water Absorption (%).</p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn-secondary btn-sm flex items-center gap-1.5 border-slate-600 bg-slate-800 text-xs text-white hover:bg-slate-700"
+                disabled={exporting}
+                onClick={handleExportXlsx}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                <span>{exporting ? 'Exporting...' : 'Export Excel (.xlsx)'}</span>
+              </button>
+
+              {canEdit && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm flex items-center gap-1 text-xs"
+                    onClick={() =>
+                      setFineTrials((p) => [
+                        ...p,
+                        {
+                          trialId: `T${p.length + 1}`,
+                          ovenDryMassAG: 0,
+                          ssdMassBG: 0,
+                          pycnometerWaterMassCG: 0,
+                          pycnometerSampleWaterMassDG: 0,
+                          waterTempC: null
+                        }
+                      ])
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Trial Column
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary btn-sm flex items-center gap-1 text-xs shadow-md"
+                    disabled={busy}
+                    onClick={() => void onSave({ sampleDescription, trials: fineTrials })}
+                  >
+                    <Save className="h-3.5 w-3.5" /> Save Measurements
+                  </button>
+                </>
+              )}
+            </div>
           </div>
-          {canEdit && (
-            <div className="flex gap-2">
-              <button
-                className="btn-secondary btn-sm"
-                onClick={() =>
-                  setFineTrials((p) => [...p, { trialId: `T${p.length + 1}`, ovenDryMassAG: 0, ssdMassBG: 0, pycnometerWaterMassCG: 0, pycnometerSampleWaterMassDG: 0, waterTempC: null }])
-                }
-              >
-                <Plus className="h-3.5 w-3.5" /> Add trial column
-              </button>
-              <button
-                className="btn-primary btn-sm"
-                disabled={busy}
-                onClick={() => void onSave({ sampleDescription, trials: fineTrials })}
-              >
-                Save raw measurements
-              </button>
-            </div>
-          )}
         </div>
 
-        <table className="w-full border-collapse border border-slate-400 text-xs">
-          <thead>
-            <tr className="bg-slate-100 text-center font-bold">
-              <th className="w-64 border border-slate-400 px-2.5 py-1.5 text-left">Measurement / Output</th>
-              <th className="w-16 border border-slate-400 px-2 py-1.5">Units</th>
-              {fineTrials.map((t, idx) => (
-                <th key={idx} className="border border-slate-400 p-0">
-                  <div className="flex items-center justify-center px-1">
-                    <input
-                      className={txtCls}
-                      disabled={!canEdit}
-                      value={t.trialId}
-                      onChange={(e) =>
-                        setFineTrials((p) => p.map((x, i) => (i === idx ? { ...x, trialId: e.target.value } : x)))
-                      }
-                    />
-                    {canEdit && colCount > 1 && (
-                      <button
-                        className="pr-1 text-slate-400 hover:text-red-600"
-                        onClick={() => setFineTrials((p) => p.filter((_, i) => i !== idx))}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td className="border border-slate-300 bg-slate-100 px-2.5 py-1 font-semibold">Sample description</td>
-              <td className="border border-slate-300 bg-slate-50 text-center">—</td>
-              <td colSpan={colCount} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                <input
-                  className="h-7 w-full bg-transparent px-2 text-xs outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600"
-                  disabled={!canEdit}
-                  value={sampleDescription}
-                  onChange={(e) => setSampleDescription(e.target.value)}
-                />
-              </td>
-            </tr>
-            {(
-              [
-                ['Oven-dry sample mass (A)', 'g', 'ovenDryMassAG', 0],
-                ['Saturated surface-dry (SSD) mass (B)', 'g', 'ssdMassBG', 1],
-                ['Pycnometer + water mass (C)', 'g', 'pycnometerWaterMassCG', 2],
-                ['Pycnometer + sample + water mass (D)', 'g', 'pycnometerSampleWaterMassDG', 3]
-              ] as const
-            ).map(([label, unit, field, rowIdx]) => (
-              <tr key={field}>
-                <td className="border border-slate-300 bg-slate-100 px-2.5 py-1 font-semibold">{label}</td>
-                <td className="border border-slate-300 bg-slate-50 text-center font-semibold">{unit}</td>
+        <div className="bg-slate-50 p-3">
+          <label className="text-xs font-semibold text-slate-600">Sample Description</label>
+          <input
+            className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
+            disabled={!canEdit}
+            value={sampleDescription}
+            placeholder="e.g. River Sand Fine Aggregate"
+            onChange={(e) => setSampleDescription(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {/* Measurement Table */}
+      <div className="card space-y-4 p-4 border border-slate-300 shadow-sm">
+        <div className="overflow-x-auto rounded border border-slate-300">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-100 text-center font-bold text-slate-800">
+                <th className="w-72 border-b border-r border-slate-300 px-3 py-2 text-left">Measurement / Output</th>
+                <th className="w-20 border-b border-r border-slate-300 px-2 py-2">Units</th>
                 {fineTrials.map((t, idx) => (
-                  <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                  <th key={idx} className="border-b border-r border-slate-300 p-0">
+                    <div className="flex items-center justify-between px-2 py-1 bg-slate-100">
+                      <input
+                        className={`${txtCls} font-bold text-brand-900`}
+                        disabled={!canEdit}
+                        value={t.trialId}
+                        onChange={(e) =>
+                          setFineTrials((p) => p.map((x, i) => (i === idx ? { ...x, trialId: e.target.value } : x)))
+                        }
+                      />
+                      {canEdit && colCount > 1 && (
+                        <button
+                          type="button"
+                          className="p-1 text-slate-400 hover:text-red-600 transition-colors"
+                          onClick={() => setFineTrials((p) => p.filter((_, i) => i !== idx))}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {(
+                [
+                  ['Oven-dry sample mass (A)', 'g', 'ovenDryMassAG', 0],
+                  ['Saturated surface-dry (SSD) mass (B)', 'g', 'ssdMassBG', 1],
+                  ['Pycnometer + water mass (C)', 'g', 'pycnometerWaterMassCG', 2],
+                  ['Pycnometer + sample + water mass (D)', 'g', 'pycnometerSampleWaterMassDG', 3]
+                ] as const
+              ).map(([label, unit, field, rowIdx]) => (
+                <tr key={field}>
+                  <td className="border-r border-slate-300 px-3 py-1.5 font-medium text-slate-800">{label}</td>
+                  <td className="border-r border-slate-300 text-center font-semibold text-slate-600">{unit}</td>
+                  {fineTrials.map((t, idx) => (
+                    <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                      <input
+                        className={numCls}
+                        type="number"
+                        step="any"
+                        min="0"
+                        disabled={!canEdit}
+                        data-col={idx}
+                        data-row={rowIdx}
+                        onKeyDown={(e) => handleKey(e, idx, rowIdx)}
+                        value={t[field]}
+                        onChange={(e) =>
+                          setFineTrials((p) => p.map((x, i) => (i === idx ? { ...x, [field]: Number(e.target.value) } : x)))
+                        }
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              <tr>
+                <td className="border-r border-slate-300 px-3 py-1.5 font-medium text-slate-800">Water temperature (optional)</td>
+                <td className="border-r border-slate-300 text-center font-semibold text-slate-600">°C</td>
+                {fineTrials.map((t, idx) => (
+                  <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                     <input
                       className={numCls}
                       type="number"
                       step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-col={idx}
-                      data-row={rowIdx}
-                      onKeyDown={(e) => handleKey(e, idx, rowIdx)}
-                      value={t[field]}
+                      data-row={4}
+                      onKeyDown={(e) => handleKey(e, idx, 4)}
+                      value={toStr(t.waterTempC)}
                       onChange={(e) =>
-                        setFineTrials((p) => p.map((x, i) => (i === idx ? { ...x, [field]: Number(e.target.value) } : x)))
+                        setFineTrials((p) =>
+                          p.map((x, i) => (i === idx ? { ...x, waterTempC: e.target.value === '' ? null : Number(e.target.value) } : x))
+                        )
                       }
                     />
                   </td>
                 ))}
               </tr>
-            ))}
-            <tr>
-              <td className="border border-slate-300 bg-slate-100 px-2.5 py-1 font-semibold">Water temperature (optional)</td>
-              <td className="border border-slate-300 bg-slate-50 text-center">°C</td>
-              {fineTrials.map((t, idx) => (
-                <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                  <input
-                    className={numCls}
-                    type="number"
-                    step="any"
-                    disabled={!canEdit}
-                    data-col={idx}
-                    data-row={4}
-                    onKeyDown={(e) => handleKey(e, idx, 4)}
-                    value={toStr(t.waterTempC)}
-                    onChange={(e) =>
-                      setFineTrials((p) =>
-                        p.map((x, i) => (i === idx ? { ...x, waterTempC: e.target.value === '' ? null : Number(e.target.value) } : x))
-                      )
-                    }
-                  />
-                </td>
-              ))}
-            </tr>
 
-            {/* Calculated rows */}
-            <tr>
-              <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-semibold">Bulk Specific Gravity (Oven Dry)</td>
-              <td className="border border-slate-300 bg-slate-50 text-center">—</td>
-              {live.rows.map((r, idx) => (
-                <td key={idx} className="border border-slate-300 bg-white px-2.5 py-1 text-right font-mono font-semibold">
-                  {r.od != null ? r.od.toFixed(3) : '—'}
-                </td>
-              ))}
-            </tr>
-            <tr>
-              <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-semibold">Bulk Specific Gravity (SSD)</td>
-              <td className="border border-slate-300 bg-slate-50 text-center">—</td>
-              {live.rows.map((r, idx) => (
-                <td key={idx} className="border border-slate-300 bg-white px-2.5 py-1 text-right font-mono font-semibold">
-                  {r.ssd != null ? r.ssd.toFixed(3) : '—'}
-                </td>
-              ))}
-            </tr>
-            <tr>
-              <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-semibold">Apparent Specific Gravity</td>
-              <td className="border border-slate-300 bg-slate-50 text-center">—</td>
-              {live.rows.map((r, idx) => (
-                <td key={idx} className="border border-slate-300 bg-white px-2.5 py-1 text-right font-mono font-semibold">
-                  {r.app != null ? r.app.toFixed(3) : '—'}
-                </td>
-              ))}
-            </tr>
-            <tr className="bg-slate-100 font-bold">
-              <td className="border border-slate-400 px-2.5 py-1.5">Water Absorption</td>
-              <td className="border border-slate-400 text-center">%</td>
-              {live.rows.map((r, idx) => (
-                <td key={idx} className="border border-slate-400 bg-white px-2.5 py-1.5 text-right font-mono">
-                  {r.abs != null ? `${r.abs.toFixed(2)}%` : '—'}
-                </td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
+              {/* Calculated Outputs */}
+              <tr className="bg-sky-50/30">
+                <td className="border-r border-slate-300 px-3 py-1.5 font-semibold text-slate-900">Bulk Specific Gravity (Oven Dry)</td>
+                <td className="border-r border-slate-300 text-center text-slate-400">—</td>
+                {live.rows.map((r, idx) => (
+                  <td key={idx} className="border-r border-slate-300 px-2 py-1.5 text-right font-mono font-semibold text-slate-800">
+                    {r.od != null ? r.od.toFixed(3) : '—'}
+                  </td>
+                ))}
+              </tr>
+              <tr className="bg-sky-50/30">
+                <td className="border-r border-slate-300 px-3 py-1.5 font-semibold text-slate-900">Bulk Specific Gravity (SSD)</td>
+                <td className="border-r border-slate-300 text-center text-slate-400">—</td>
+                {live.rows.map((r, idx) => (
+                  <td key={idx} className="border-r border-slate-300 px-2 py-1.5 text-right font-mono font-semibold text-slate-800">
+                    {r.ssd != null ? r.ssd.toFixed(3) : '—'}
+                  </td>
+                ))}
+              </tr>
+              <tr className="bg-sky-50/30">
+                <td className="border-r border-slate-300 px-3 py-1.5 font-semibold text-slate-900">Apparent Specific Gravity</td>
+                <td className="border-r border-slate-300 text-center text-slate-400">—</td>
+                {live.rows.map((r, idx) => (
+                  <td key={idx} className="border-r border-slate-300 px-2 py-1.5 text-right font-mono font-semibold text-slate-800">
+                    {r.app != null ? r.app.toFixed(3) : '—'}
+                  </td>
+                ))}
+              </tr>
+              <tr className="bg-amber-100/40 font-bold">
+                <td className="border-r border-slate-300 px-3 py-2 text-slate-900">Water Absorption</td>
+                <td className="border-r border-slate-300 text-center text-amber-900">%</td>
+                {live.rows.map((r, idx) => (
+                  <td key={idx} className="border-r border-slate-300 px-2 py-2 text-right font-mono text-amber-950">
+                    {r.abs != null ? `${r.abs.toFixed(3)}%` : '—'}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-        <table className="w-full border-collapse border border-slate-400 text-xs">
-          <thead>
-            <tr className="bg-slate-100 text-center font-semibold">
-              <th className="border border-slate-400 px-2 py-1">Avg Bulk SG (OD)</th>
-              <th className="border border-slate-400 px-2 py-1">Avg Bulk SG (SSD)</th>
-              <th className="border border-slate-400 px-2 py-1">Avg Apparent SG</th>
-              <th className="border border-slate-400 px-2 py-1">Avg Water Absorption (%)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="bg-white text-center font-mono text-sm font-bold">
-              <td className="border border-slate-300 py-2">{live.avgOd != null ? live.avgOd.toFixed(3) : '—'}</td>
-              <td className="border border-slate-300 py-2">{live.avgSsd != null ? live.avgSsd.toFixed(3) : '—'}</td>
-              <td className="border border-slate-300 py-2">{live.avgApp != null ? live.avgApp.toFixed(3) : '—'}</td>
-              <td className="border border-slate-300 py-2">{live.avgAbs != null ? `${live.avgAbs.toFixed(2)}%` : '—'}</td>
-            </tr>
-          </tbody>
-        </table>
+        {/* Elevated KPI Summary */}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs">
+            <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Avg Bulk SG (OD)</span>
+            <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+              {live.avgOd != null ? live.avgOd.toFixed(3) : '—'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs">
+            <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Avg Bulk SG (SSD)</span>
+            <p className="mt-1 font-mono text-xl font-bold text-brand-700">
+              {live.avgSsd != null ? live.avgSsd.toFixed(3) : '—'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-xs">
+            <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Avg Apparent SG</span>
+            <p className="mt-1 font-mono text-xl font-bold text-slate-900">
+              {live.avgApp != null ? live.avgApp.toFixed(3) : '—'}
+            </p>
+          </div>
+          <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 shadow-xs">
+            <span className="text-[11px] font-medium text-amber-800 uppercase tracking-wider">Avg Water Absorption</span>
+            <p className="mt-1 font-mono text-xl font-bold text-amber-950">
+              {live.avgAbs != null ? `${live.avgAbs.toFixed(3)}%` : '—'}
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   )

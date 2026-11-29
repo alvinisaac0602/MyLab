@@ -40,6 +40,7 @@ import {
   sieveInputSchema,
   siltClayInputSchema,
   specificGravityInputSchema,
+  tfvInputSchema,
   ucsInputSchema
 } from '@shared/schemas-lab'
 import type { z } from 'zod'
@@ -330,6 +331,8 @@ function validateRawInput(type: ImplementedLabTestCode, rawInput: unknown): LabR
       return acvInputSchema.parse(rawInput)
     case 'CA_AIV':
       return aivInputSchema.parse(rawInput)
+    case 'CA_TFV':
+      return tfvInputSchema.parse(rawInput)
     case 'CA_FLAKINESS':
       return flakinessInputSchema.parse(rawInput)
     case 'CA_ELONGATION':

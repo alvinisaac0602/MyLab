@@ -21,6 +21,7 @@ export const LAB_TEST_TYPES = [
   'CA_SPECIFIC_GRAVITY',
   'CA_ACV',
   'CA_AIV',
+  'CA_TFV',
   'CA_FLAKINESS',
   'CA_ELONGATION',
   'CA_LA_ABRASION',
@@ -53,6 +54,7 @@ export const LAB_TEST_LABELS: Record<LabTestTypeCode, string> = {
   CA_SPECIFIC_GRAVITY: 'Coarse Aggregate — Specific Gravity & Water Absorption',
   CA_ACV: 'Coarse Aggregate — Aggregate Crushing Value (ACV)',
   CA_AIV: 'Coarse Aggregate — Aggregate Impact Value (AIV)',
+  CA_TFV: 'Coarse Aggregate — 10% Fines Value (TFV)',
   CA_FLAKINESS: 'Coarse Aggregate — Flakiness Index',
   CA_ELONGATION: 'Coarse Aggregate — Elongation Index',
   CA_LA_ABRASION: 'Coarse Aggregate — Los Angeles Abrasion',
@@ -79,6 +81,7 @@ export const LAB_TEST_SUBCATEGORIES: Record<LabTestTypeCode, LabTestSubCategory>
   CA_SPECIFIC_GRAVITY: 'COARSE_AGGREGATE',
   CA_ACV: 'COARSE_AGGREGATE',
   CA_AIV: 'COARSE_AGGREGATE',
+  CA_TFV: 'COARSE_AGGREGATE',
   CA_FLAKINESS: 'COARSE_AGGREGATE',
   CA_ELONGATION: 'COARSE_AGGREGATE',
   CA_LA_ABRASION: 'COARSE_AGGREGATE',
@@ -302,6 +305,7 @@ export interface UcsRawInput {
 import type {
   AggregateAcvRawInput,
   AggregateAivRawInput,
+  AggregateTfvRawInput,
   AggregateMoistureRawInput,
   AggregateSieveRawInput,
   BulkDensityVoidsRawInput,
@@ -333,6 +337,7 @@ export type LabRawInput =
   | OrganicImpuritiesRawInput
   | AggregateAcvRawInput
   | AggregateAivRawInput
+  | AggregateTfvRawInput
   | FlakinessRawInput
   | ElongationRawInput
   | LaAbrasionRawInput

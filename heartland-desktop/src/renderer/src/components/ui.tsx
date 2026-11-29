@@ -1,72 +1,161 @@
 import { createContext, useCallback, useContext, useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, Inbox, Loader2, X, XCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Inbox,
+  Info,
+  Loader2,
+  X,
+  XCircle
+} from 'lucide-react'
 import clsx from 'clsx'
 
-export function Spinner({ label = 'Loading…' }: { label?: string }) {
+export function Spinner({ label = 'Loading workstation data…' }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 py-12 text-slate-500" role="status">
-      <Loader2 className="h-5 w-5 animate-spin" /> {label}
-    </div>
-  )
-}
-
-export function Alert({ kind = 'error', children }: { kind?: 'error' | 'success' | 'warning' | 'info'; children: ReactNode }) {
-  const styles = {
-    error: 'border-red-200 bg-red-50 text-red-800',
-    success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    warning: 'border-amber-200 bg-amber-50 text-amber-900',
-    info: 'border-blue-200 bg-blue-50 text-blue-900'
-  }[kind]
-  const Icon = kind === 'success' ? CheckCircle2 : kind === 'error' ? XCircle : AlertTriangle
-  return (
-    <div className={clsx('flex items-start gap-2 rounded-md border px-3 py-2 text-sm', styles)} role="alert">
-      <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-      <div>{children}</div>
-    </div>
-  )
-}
-
-export function EmptyState({ title, hint }: { title: string; hint?: string }) {
-  return (
-    <div className="flex flex-col items-center gap-2 py-12 text-center text-slate-500">
-      <Inbox className="h-8 w-8 text-slate-300" />
-      <div className="font-medium text-slate-700">{title}</div>
-      {hint && <div className="max-w-sm text-xs">{hint}</div>}
-    </div>
-  )
-}
-
-type Tone = 'green' | 'red' | 'amber' | 'blue' | 'slate'
-export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
-  const t = {
-    green: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-    red: 'bg-red-50 text-red-700 ring-red-200',
-    amber: 'bg-amber-50 text-amber-800 ring-amber-200',
-    blue: 'bg-blue-50 text-blue-700 ring-blue-200',
-    slate: 'bg-slate-100 text-slate-600 ring-slate-200'
-  }[tone]
-  return <span className={clsx('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset', t)}>{children}</span>
-}
-
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
-  return (
-    <div className="mb-5 flex items-start justify-between gap-4">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+    <div className="flex flex-col items-center justify-center gap-2.5 py-16 text-slate-400" role="status">
+      <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 shadow-xs">
+        <Loader2 className="h-5 w-5 animate-spin" />
       </div>
-      <div className="flex gap-2">{actions}</div>
+      <span className="text-xs font-medium text-slate-500">{label}</span>
     </div>
   )
 }
 
-export function Field({ label, error, children, hint }: { label: string; error?: string; hint?: string; children: ReactNode }) {
+export function Alert({
+  kind = 'error',
+  children,
+  onDismiss
+}: {
+  kind?: 'error' | 'success' | 'warning' | 'info'
+  children: ReactNode
+  onDismiss?: () => void
+}) {
+  const styles = {
+    error: 'border-rose-200 bg-rose-50/70 text-rose-900 border-l-4 border-l-rose-500',
+    success: 'border-emerald-200 bg-emerald-50/70 text-emerald-900 border-l-4 border-l-emerald-500',
+    warning: 'border-amber-200 bg-amber-50/70 text-amber-900 border-l-4 border-l-amber-500',
+    info: 'border-sky-200 bg-sky-50/70 text-sky-900 border-l-4 border-l-sky-500'
+  }[kind]
+
+  const Icon = kind === 'success' ? CheckCircle2 : kind === 'error' ? XCircle : kind === 'info' ? Info : AlertTriangle
+  const iconColor = kind === 'success' ? 'text-emerald-600' : kind === 'error' ? 'text-rose-600' : kind === 'info' ? 'text-sky-600' : 'text-amber-600'
+
   return (
-    <label className="block">
+    <div className={clsx('flex items-start justify-between gap-3 rounded-xl border p-3.5 text-xs shadow-xs transition-all', styles)} role="alert">
+      <div className="flex items-start gap-2.5">
+        <Icon className={clsx('mt-0.5 h-4 w-4 shrink-0', iconColor)} />
+        <div className="leading-relaxed font-medium">{children}</div>
+      </div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="rounded-md p-1 text-slate-400 hover:text-slate-700"
+          title="Dismiss alert"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function EmptyState({
+  title,
+  hint,
+  icon: CustomIcon,
+  action
+}: {
+  title: string
+  hint?: string
+  icon?: React.ComponentType<{ className?: string }>
+  action?: ReactNode
+}) {
+  const Icon = CustomIcon || Inbox
+  return (
+    <div className="flex flex-col items-center justify-center gap-2.5 py-14 px-4 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 shadow-inner">
+        <Icon className="h-6 w-6" />
+      </div>
+      <div className="text-sm font-semibold text-slate-800">{title}</div>
+      {hint && <div className="max-w-md text-xs text-slate-500 leading-normal">{hint}</div>}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  )
+}
+
+type Tone = 'green' | 'red' | 'amber' | 'blue' | 'slate' | 'purple'
+export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const styles = {
+    green: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+    red: 'bg-rose-50 text-rose-700 border-rose-200/80',
+    amber: 'bg-amber-50 text-amber-800 border-amber-200/80',
+    blue: 'bg-sky-50 text-sky-700 border-sky-200/80',
+    purple: 'bg-purple-50 text-purple-700 border-purple-200/80',
+    slate: 'bg-slate-100 text-slate-600 border-slate-200/80'
+  }[tone]
+
+  const dotColor = {
+    green: 'bg-emerald-500',
+    red: 'bg-rose-500',
+    amber: 'bg-amber-500',
+    blue: 'bg-sky-500',
+    purple: 'bg-purple-500',
+    slate: 'bg-slate-400'
+  }[tone]
+
+  return (
+    <span className={clsx('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-tight shadow-sm', styles)}>
+      <span className={clsx('h-1.5 w-1.5 rounded-full', dotColor)} />
+      {children}
+    </span>
+  )
+}
+
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  badge
+}: {
+  title: string
+  subtitle?: string
+  actions?: ReactNode
+  badge?: ReactNode
+}) {
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/70 pb-4">
+      <div>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">{title}</h1>
+          {badge}
+        </div>
+        {subtitle && <p className="mt-1 text-xs text-slate-500 max-w-2xl">{subtitle}</p>}
+      </div>
+      {actions && <div className="flex items-center gap-2">{actions}</div>}
+    </div>
+  )
+}
+
+export function Field({
+  label,
+  error,
+  children,
+  hint
+}: {
+  label: string
+  error?: string
+  hint?: string
+  children: ReactNode
+}) {
+  return (
+    <label className="block space-y-1">
       <span className="label">{label}</span>
       {children}
-      {hint && !error && <span className="mt-1 block text-xs text-slate-400">{hint}</span>}
-      {error && <span className="mt-1 block text-xs text-red-600">{error}</span>}
+      {hint && !error && <span className="block text-[11px] text-slate-400 leading-tight">{hint}</span>}
+      {error && <span className="block text-[11px] font-medium text-rose-600">{error}</span>}
     </label>
   )
 }
@@ -75,14 +164,18 @@ export function PasswordInput({ className, ...props }: Omit<InputHTMLAttributes<
   const [show, setShow] = useState(false)
   return (
     <div className="relative">
-      <input {...props} type={show ? 'text' : 'password'} className={clsx('input pr-9', className)} />
+      <input
+        {...props}
+        type={show ? 'text' : 'password'}
+        className={clsx('input pr-9 font-mono text-xs', className)}
+      />
       <button
         type="button"
         tabIndex={-1}
         onClick={() => setShow((v) => !v)}
         aria-label={show ? 'Hide password' : 'Show password'}
         title={show ? 'Hide password' : 'Show password'}
-        className="absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-400 hover:text-slate-600"
+        className="absolute inset-y-0 right-0 flex items-center px-2.5 text-slate-400 hover:text-slate-600 transition-colors"
       >
         {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
       </button>
@@ -90,23 +183,57 @@ export function PasswordInput({ className, ...props }: Omit<InputHTMLAttributes<
   )
 }
 
-export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+export function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  wide
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  footer?: ReactNode
+  wide?: boolean
+}) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [onClose])
+
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-navy-900/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className={clsx('card flex max-h-[90vh] w-full flex-col', wide ? 'max-w-3xl' : 'max-w-lg')}>
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h2 className="text-base font-semibold">{title}</h2>
-          <button className="text-slate-400 hover:text-slate-700" onClick={onClose} aria-label="Close">
-            <X className="h-5 w-5" />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm bg-slate-950/40 animate-in fade-in duration-150"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={onClose}
+    >
+      <div
+        className={clsx(
+          'card flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xl animate-in zoom-in-95 duration-150',
+          wide ? 'max-w-4xl' : 'max-w-lg'
+        )}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-5 py-3.5">
+          <h2 className="text-sm font-bold tracking-tight text-slate-900">{title}</h2>
+          <button
+            type="button"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">{footer}</div>}
+        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {footer && (
+          <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -132,6 +259,7 @@ export function ConfirmDialog({
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
   const go = async () => {
     setBusy(true)
     setError(null)
@@ -142,6 +270,7 @@ export function ConfirmDialog({
       setBusy(false)
     }
   }
+
   return (
     <Modal
       title={title}
@@ -151,20 +280,30 @@ export function ConfirmDialog({
           <button className="btn-secondary" onClick={onCancel} disabled={busy}>
             Cancel
           </button>
-          <button className={danger ? 'btn-danger' : 'btn-primary'} onClick={go} disabled={busy || (requireReason && reason.trim().length < 3)}>
-            {busy && <Loader2 className="h-4 w-4 animate-spin" />} {confirmLabel}
+          <button
+            className={danger ? 'btn-danger' : 'btn-primary'}
+            onClick={go}
+            disabled={busy || (requireReason && reason.trim().length < 3)}
+          >
+            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {confirmLabel}
           </button>
         </>
       }
     >
-      <div className="space-y-3 text-sm text-slate-700">
+      <div className="space-y-3.5 text-xs text-slate-700">
         <div>{message}</div>
         {requireReason && (
-          <Field label="Reason (recorded in audit log)">
-            <textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Field label="Reason (recorded in immutable audit log)">
+            <textarea
+              className="input font-sans text-xs"
+              rows={2}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="State justification..."
+            />
           </Field>
         )}
-        {error && <Alert>{error}</Alert>}
+        {error && <Alert kind="error">{error}</Alert>}
       </div>
     </Modal>
   )
@@ -175,28 +314,54 @@ interface Toast {
   kind: 'success' | 'error'
   text: string
 }
+
 const ToastCtx = createContext<(kind: Toast['kind'], text: string) => void>(() => undefined)
 export const useToast = () => useContext(ToastCtx)
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
+
   const push = useCallback((kind: Toast['kind'], text: string) => {
     const id = Date.now() + Math.random()
     setToasts((t) => [...t, { id, kind, text }])
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500)
   }, [])
+
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2">
+      <div className="fixed bottom-5 right-5 z-50 flex w-88 flex-col gap-2">
         {toasts.map((t) => (
-          <Alert key={t.id} kind={t.kind}>
-            {t.text}
-          </Alert>
+          <div
+            key={t.id}
+            className={clsx(
+              'flex items-start justify-between gap-3 rounded-xl border p-3.5 text-xs shadow-xl backdrop-blur-md animate-in slide-in-from-bottom-2 duration-150',
+              t.kind === 'success'
+                ? 'border-emerald-200/90 bg-white/95 text-emerald-950 border-l-4 border-l-emerald-500'
+                : 'border-rose-200/90 bg-white/95 text-rose-950 border-l-4 border-l-rose-500'
+            )}
+          >
+            <div className="flex items-start gap-2.5">
+              {t.kind === 'success' ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              )}
+              <span className="font-semibold leading-relaxed">{t.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
+              className="text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
         ))}
       </div>
     </ToastCtx.Provider>
   )
 }
 
-export const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : '—')
+export const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString() : '—')
+export const fmtDateTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : '—')
