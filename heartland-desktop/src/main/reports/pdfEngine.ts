@@ -973,11 +973,36 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
       drawKeyValueGrid(doc, [
         ['Depth interval', `${r.depthFromM.toFixed(2)} – ${r.depthToM.toFixed(2)} m`],
         ['Measured N-value', `${r.measuredN ?? '—'}${r.refusal ? ' (REFUSAL)' : ''}`],
-        ['Corrected N60', r.n60 != null ? String(r.n60) : 'Not applied'],
+        ['Corrected N60 / N55', r.n60 != null ? String(r.n60) : 'Not applied'],
         ['Seating / Test drive', `${r.seatingBlows} blows (${r.seatingPenetrationMm} mm) / ${r.testDrivePenetrationMm} mm`],
         ['Soil description', sIn?.soilDescription ?? '—'],
         ['Hammer / Groundwater', `${sIn?.hammerType || '—'} / ${sIn?.groundwaterDepthM != null ? `${sIn.groundwaterDepthM} m` : 'None'}`]
       ])
+      if (r.excelRows && r.excelRows.length > 0) {
+        ensureSpace(doc, 100)
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('#1e293b').text('Allowable Bearing Capacity from Standard Penetration Test (HLE/TF/FD/06)', 42)
+        doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text('Evaluated per Bowles (1996) / Meyerhof (1965) for 25 mm permissible settlement across widths B = 1..7 m', 42)
+        doc.moveDown(0.3)
+        drawTable(
+          doc,
+          ['BH No.', 'Depth (m)', 'Blows', 'N', 'CER', 'N55', 'Qall 1m', '2m', '3m', '4m', '5m', '6m', '7m'],
+          r.excelRows.map((er) => [
+            er.bhNo || 'BH-01',
+            `${er.depthFromM.toFixed(1)}–${er.depthToM.toFixed(2)}`,
+            er.blowsText,
+            String(er.measuredN),
+            er.cer.toFixed(4),
+            er.n55.toFixed(2),
+            (er.qall[1] ?? 0).toFixed(1),
+            (er.qall[2] ?? 0).toFixed(1),
+            (er.qall[3] ?? 0).toFixed(1),
+            (er.qall[4] ?? 0).toFixed(1),
+            (er.qall[5] ?? 0).toFixed(1),
+            (er.qall[6] ?? 0).toFixed(1),
+            (er.qall[7] ?? 0).toFixed(1)
+          ])
+        )
+      }
       doc.font('Helvetica').fontSize(8).fillColor('#475569').text(r.correctionNote, 42)
       break
     }
@@ -1015,6 +1040,24 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
           series: [{ name: 'Depth', color: '#245cb8', points: r.penetrationCurve.map((c) => ({ x: c.cumulativeBlows, y: c.depthMm })) }]
         })
         doc.y += 174
+      }
+      if (r.bearingCapacity && r.bearingCapacity.length > 0) {
+        ensureSpace(doc, 90)
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('#1e293b').text('Evaluation of Bearing Capacities Using DCP Data (HLE/TF/S/1-1)', 42)
+        doc.moveDown(0.3)
+        drawTable(
+          doc,
+          ['Depth (m)', 'DN (mm/blow)', 'Approx. N', 'qu (kPa)', 'Cu (kPa)', 'Ult. BC (kPa)', 'Allow. BC (kPa)'],
+          r.bearingCapacity.map((b) => [
+            b.depthM.toFixed(2),
+            b.penetrationIndexMmPerBlow.toFixed(2),
+            b.approxNValue.toFixed(2),
+            b.ucsQuKpa.toFixed(1),
+            b.undrainedCohesionCuKpa.toFixed(1),
+            b.ultimateBearingKpa.toFixed(1),
+            b.allowableBearingKpa.toFixed(1)
+          ])
+        )
       }
       doc.font('Helvetica').fontSize(8).fillColor('#475569').text(r.correlationNote, 42)
       break

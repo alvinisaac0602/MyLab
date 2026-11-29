@@ -10,13 +10,27 @@ const dateStr = z
 const nonNeg = z.number().finite().min(0, 'Value cannot be negative')
 const pos = z.number().finite().positive('Value must be greater than zero')
 
-export const sptInputSchema = z.object({
+export const sptExcelRowInputSchema = z.object({
+  bhNo: z.string().trim().max(100).optional().default(''),
   depthFromM: nonNeg.max(1000),
-  seatingBlows: z.number().int().min(0).max(500),
+  depthToM: nonNeg.max(1000),
+  blowsText: z.string().trim().max(100).default(''),
+  measuredN: z.number().int().min(0).max(500).nullable().optional(),
+  soilConsistency: z.string().trim().max(100).optional().default('Very Dense'),
+  cn: nonNeg.max(10).optional().default(1),
+  eta1: nonNeg.max(10).optional().default(0.91),
+  eta2: nonNeg.max(10).optional().default(0.75),
+  eta3: nonNeg.max(10).optional().default(1),
+  eta4: nonNeg.max(10).optional().default(1)
+})
+
+export const sptInputSchema = z.object({
+  depthFromM: nonNeg.max(1000).default(1.5),
+  seatingBlows: z.number().int().min(0).max(500).default(3),
   seatingPenetrationMm: z.number().finite().min(0).max(300).default(150),
-  increment1Blows: z.number().int().min(0).max(500),
+  increment1Blows: z.number().int().min(0).max(500).default(5),
   increment1PenetrationMm: z.number().finite().min(0).max(300).default(150),
-  increment2Blows: z.number().int().min(0).max(500),
+  increment2Blows: z.number().int().min(0).max(500).default(6),
   increment2PenetrationMm: z.number().finite().min(0).max(300).default(150),
   groundwaterDepthM: nonNeg.max(1000).nullable().optional().default(null),
   soilDescription: z.string().trim().max(500).default(''),
@@ -24,23 +38,71 @@ export const sptInputSchema = z.object({
   energyRatioPct: z.number().finite().min(10).max(120).nullable().optional().default(null),
   cbFactor: z.number().finite().min(0.5).max(1.5).nullable().optional().default(null),
   csFactor: z.number().finite().min(0.5).max(1.5).nullable().optional().default(null),
-  crFactor: z.number().finite().min(0.5).max(1.5).nullable().optional().default(null)
+  crFactor: z.number().finite().min(0.5).max(1.5).nullable().optional().default(null),
+  // Heartland Excel-Format Enhancements (HLE/TF/FD/06)
+  entryMode: z.enum(['HEARTLAND_EXCEL', 'LEGACY']).optional(),
+  bhNo: z.string().trim().max(120).optional().default(''),
+  projectTitle: z.string().trim().max(250).optional().default(''),
+  clientName: z.string().trim().max(150).optional().default(''),
+  clientContact: z.string().trim().max(150).optional().default(''),
+  clientAddress: z.string().trim().max(250).optional().default(''),
+  location: z.string().trim().max(150).optional().default(''),
+  testingDate: z.string().trim().max(40).optional().default(''),
+  technicianName: z.string().trim().max(120).optional().default(''),
+  qualityManagerName: z.string().trim().max(120).optional().default(''),
+  excelRows: z.array(sptExcelRowInputSchema).max(500).optional()
 })
 
-export const dcpInputSchema = z.object({
-  initialDepthMm: nonNeg.max(5000).default(0),
-  soilProfileNotes: z.string().trim().max(500).default(''),
-  includeEmpiricalCbrEstimate: z.boolean().default(false),
-  readings: z
-    .array(
-      z.object({
-        cumulativeBlows: z.number().int().min(0).max(5000),
-        penetrationMm: nonNeg.max(5000)
-      })
-    )
-    .min(2, 'At least two DCP readings are required')
-    .max(500)
-})
+export const dcpInputSchema = z
+  .object({
+    initialDepthMm: nonNeg.max(5000).default(0),
+    soilProfileNotes: z.string().trim().max(500).default(''),
+    includeEmpiricalCbrEstimate: z.boolean().default(false),
+    readings: z
+      .array(
+        z.object({
+          cumulativeBlows: z.number().int().min(0).max(5000),
+          penetrationMm: nonNeg.max(5000)
+        })
+      )
+      .max(500)
+      .default([]),
+    entryMode: z.enum(['HEARTLAND_EXCEL', 'LEGACY']).optional(),
+    testPoint: z.string().trim().max(120).optional().default(''),
+    weather: z.string().trim().max(60).optional().default(''),
+    technicianName: z.string().trim().max(120).optional().default(''),
+    analystName: z.string().trim().max(120).optional().default(''),
+    qualityManagerName: z.string().trim().max(120).optional().default(''),
+    zeroReadingMm: nonNeg.max(5000).optional(),
+    testStartDepthM: nonNeg.max(100).optional(),
+    rodExtensionOffsetMm: nonNeg.max(500).optional(),
+    cbrCorrelation: z.enum(['HEARTLAND_TRL', 'ASTM_USACE']).optional(),
+    bearingIntervalM: pos.max(10).optional(),
+    bearingFactorOfSafety: pos.max(20).optional(),
+    excelRows: z
+      .array(
+        z.object({
+          blows: z.number().int().min(1, 'Blows per reading must be >= 1').max(500),
+          scaleReadingMm: nonNeg.max(5000),
+          rodExtended: z.boolean().optional().default(false)
+        })
+      )
+      .max(500)
+      .optional(),
+    bearingOverrides: z
+      .array(
+        z.object({
+          depthM: pos.max(100),
+          penetrationIndexMmPerBlow: pos.max(2000)
+        })
+      )
+      .max(200)
+      .optional()
+  })
+  .refine(
+    (d) => (d.excelRows && d.excelRows.length >= 1) || d.readings.length >= 2,
+    { message: 'At least two DCP readings (or one Excel reading row) are required' }
+  )
 
 const fdtContainerSchema = z.object({
   containerNo: z.string().trim().max(40).default(''),
@@ -138,3 +200,21 @@ export const fieldSaveMeasurementsSchema = z.object({
 
 export const fieldCalculateSchema = z.object({ id })
 export const fieldSubmitSchema = z.object({ id })
+export const sptExportXlsxSchema = z
+  .object({
+    id: id.optional(),
+    projectId: id.optional()
+  })
+  .refine((d) => d.id !== undefined || d.projectId !== undefined, {
+    message: 'Specify a field test id or projectId'
+  })
+
+export const dcpProjectSummarySchema = z.object({ projectId: id })
+export const dcpExportXlsxSchema = z
+  .object({
+    id: id.optional(),
+    projectId: id.optional()
+  })
+  .refine((d) => d.id !== undefined || d.projectId !== undefined, {
+    message: 'Specify a field test id or projectId'
+  })

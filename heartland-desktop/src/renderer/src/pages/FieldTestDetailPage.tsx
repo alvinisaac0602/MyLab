@@ -168,6 +168,13 @@ export function FieldTestDetailPage() {
       {test.testTypeCode === 'SPT' && (
         <SptTestPanel
           key={`${test.id}-${latestMeas?.id ?? 0}`}
+          testId={test.id}
+          projectId={test.projectId}
+          projectName={test.projectName}
+          locationName={test.locationName}
+          testReference={test.testReference}
+          testDate={test.testDate}
+          technicianName={test.technicianName}
           initialInput={(latestMeas?.rawInput as SptRawInput | undefined) ?? null}
           result={(activeRun?.results as SptResult | undefined) ?? null}
           canEdit={canEdit}
@@ -178,6 +185,13 @@ export function FieldTestDetailPage() {
       {test.testTypeCode === 'DCP' && (
         <DcpTestPanel
           key={`${test.id}-${latestMeas?.id ?? 0}`}
+          testId={test.id}
+          projectId={test.projectId}
+          projectName={test.projectName}
+          locationName={test.locationName}
+          testReference={test.testReference}
+          testDate={test.testDate}
+          technicianName={test.technicianName}
           initialInput={(latestMeas?.rawInput as DcpRawInput | undefined) ?? null}
           result={(activeRun?.results as DcpResult | undefined) ?? null}
           canEdit={canEdit}

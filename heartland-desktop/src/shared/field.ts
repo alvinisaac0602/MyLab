@@ -29,6 +29,34 @@ export const REBOUND_ORIENTATION_LABELS: Record<ReboundOrientation, string> = {
 
 /* ----------------------------- Raw Input Contracts ----------------------------- */
 
+export const SPT_DOC_META = {
+  docNo: 'HLE/TF/FD/06',
+  revNo: '01',
+  issueNo: '1',
+  section: 'Test Forms',
+  effectiveDate: '2025-05-01',
+  revisionDate: '2030-04-30',
+  title: 'STANDARD PENETRATION TEST - ASTM D1586',
+  subtitle: 'Analysis of Bearing Capacity from Standard Penetration Test'
+} as const
+
+export const SPT_FOUNDATION_WIDTHS = [1, 2, 3, 4, 5, 6, 7] as const
+export type SptFoundationWidth = (typeof SPT_FOUNDATION_WIDTHS)[number]
+
+export interface SptExcelRowInput {
+  bhNo?: string
+  depthFromM: number
+  depthToM: number
+  blowsText: string
+  measuredN?: number | null
+  soilConsistency?: string
+  cn?: number
+  eta1?: number
+  eta2?: number
+  eta3?: number
+  eta4?: number
+}
+
 export interface SptRawInput {
   depthFromM: number
   seatingBlows: number
@@ -44,11 +72,48 @@ export interface SptRawInput {
   cbFactor: number | null
   csFactor: number | null
   crFactor: number | null
+  // Heartland Excel-Format Enhancements (HLE/TF/FD/06)
+  entryMode?: 'HEARTLAND_EXCEL' | 'LEGACY'
+  bhNo?: string
+  projectTitle?: string
+  clientName?: string
+  clientContact?: string
+  clientAddress?: string
+  location?: string
+  testingDate?: string
+  technicianName?: string
+  qualityManagerName?: string
+  excelRows?: SptExcelRowInput[]
 }
+
+export const DCP_DOC_META = {
+  docNo: 'HEL/TF/FLD-DCP/03',
+  bcDocNo: 'HLE/TF/S/1-1',
+  plotDocNo: 'HLE/TF/S/1-0',
+  revNo: '2',
+  issueNo: '3',
+  effectiveDate: '2025-05-01',
+  revisionDate: '2030-04-30',
+  title: 'DYNAMIC CONE PENETRATION TEST (Leonald Fernell & co)',
+  bcTitle: 'EVALUATION OF BEARING CAPACITIES USING DCP DATA'
+} as const
+
+export type DcpCbrCorrelation = 'HEARTLAND_TRL' | 'ASTM_USACE'
 
 export interface DcpReadingInput {
   cumulativeBlows: number
   penetrationMm: number
+}
+
+export interface DcpExcelRowInput {
+  blows: number
+  scaleReadingMm: number
+  rodExtended?: boolean
+}
+
+export interface DcpBearingOverrideInput {
+  depthM: number
+  penetrationIndexMmPerBlow: number
 }
 
 export interface DcpRawInput {
@@ -56,6 +121,20 @@ export interface DcpRawInput {
   soilProfileNotes: string
   includeEmpiricalCbrEstimate: boolean
   readings: DcpReadingInput[]
+  entryMode?: 'HEARTLAND_EXCEL' | 'LEGACY'
+  testPoint?: string
+  weather?: string
+  technicianName?: string
+  analystName?: string
+  qualityManagerName?: string
+  zeroReadingMm?: number
+  testStartDepthM?: number
+  rodExtensionOffsetMm?: number
+  cbrCorrelation?: DcpCbrCorrelation
+  bearingIntervalM?: number
+  bearingFactorOfSafety?: number
+  excelRows?: DcpExcelRowInput[]
+  bearingOverrides?: DcpBearingOverrideInput[]
 }
 
 export interface FdtMoistureContainerInput {
@@ -122,6 +201,37 @@ export type FieldRawInput = SptRawInput | DcpRawInput | FdtRawInput | ReboundHam
 
 /* ----------------------------- Calculated Results ----------------------------- */
 
+export interface SptKdResultItem {
+  kd: number
+  actualKd: number
+  qn: number
+}
+
+export interface SptExcelRowResult {
+  rowIndex: number
+  bhNo: string
+  depthFromM: number
+  depthToM: number
+  blowsText: string
+  seatingBlows: number | null
+  driveBlows1: number | null
+  driveBlows2: number | null
+  measuredN: number
+  isRefusal: boolean
+  soilConsistency: string
+  cn: number
+  eta1: number
+  eta2: number
+  eta3: number
+  eta4: number
+  cer: number
+  n55: number
+  // Allowable Bearing Capacity (Qall, kPa) per foundation width B = 1..7 m
+  qall: Record<number, number>
+  // Depth-adjusted Kd & Qn analysis per width B = 1..7 m
+  kdAnalysis: Record<number, SptKdResultItem>
+}
+
 export interface SptResult {
   depthFromM: number
   depthToM: number
@@ -134,6 +244,11 @@ export interface SptResult {
   n60: number | null
   correctionApplied: boolean
   correctionNote: string
+  // Heartland Excel-Format Enhancements (HLE/TF/FD/06)
+  excelRows?: SptExcelRowResult[]
+  boreholeCount?: number
+  minQallKpa?: number | null
+  maxQallKpa?: number | null
 }
 
 export interface DcpIntervalResult {
@@ -144,6 +259,38 @@ export interface DcpIntervalResult {
   deltaPenetrationMm: number
   dpiMmPerBlow: number
   empiricalCbrEstimatePct: number | null
+}
+
+export interface DcpExcelRowResult {
+  rowIndex: number
+  blows: number
+  totalBlows: number
+  scaleReadingMm: number
+  rodExtended: boolean
+  readingMm: number
+  depthCorrectedMm: number
+  incrementalRateMmPerBlow: number | null
+  cumulativeRateMmPerBlow: number | null
+  cbrPct: number | null
+}
+
+export interface DcpBearingCapacityRow {
+  depthM: number
+  penetrationIndexMmPerBlow: number
+  isManualOverride: boolean
+  sourceRowIndex: number | null
+  approxNValue: number
+  ucsQuKpa: number
+  undrainedCohesionCuKpa: number
+  ultimateBearingKpa: number
+  allowableBearingKpa: number
+}
+
+export interface DcpBearingSummary {
+  intervalM: number
+  factorOfSafety: number
+  minAllowableKpa: number | null
+  maxAllowableKpa: number | null
 }
 
 export interface DcpResult {
@@ -157,6 +304,31 @@ export interface DcpResult {
   intervals: DcpIntervalResult[]
   penetrationCurve: { cumulativeBlows: number; depthMm: number }[]
   dpiCurve: { depthMidMm: number; dpiMmPerBlow: number }[]
+  cbrCorrelation?: DcpCbrCorrelation
+  zeroReadingMm?: number
+  testStartDepthM?: number
+  rodExtensionOffsetMm?: number
+  excelRows?: DcpExcelRowResult[]
+  cbrStepCurve?: { depthMm: number; cbrPct: number }[]
+  bearingCapacity?: DcpBearingCapacityRow[]
+  bearingSummary?: DcpBearingSummary
+}
+
+export interface DcpProjectSummaryItem {
+  id: number
+  testReference: string
+  testPoint: string
+  locationName: string
+  testDate: string | null
+  status: TestWorkflowStatus
+  soilDescription: string
+  zeroReadingMm: number
+  testStartDepthM: number
+  totalBlows: number
+  finalDepthMm: number
+  averageDpiMmPerBlow: number | null
+  bearingCapacity: DcpBearingCapacityRow[]
+  bearingSummary: DcpBearingSummary
 }
 
 export interface FdtMoistureContainerResult {

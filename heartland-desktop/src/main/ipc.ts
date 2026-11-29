@@ -26,6 +26,8 @@ import * as samples from './services/samples'
 import * as attachments from './services/attachments'
 import * as labTests from './services/labTests'
 import * as fieldTests from './services/fieldTests'
+import * as dcpExport from './services/dcpExport'
+import * as sptExport from './services/sptExport'
 import * as analysis from './services/analysis'
 import * as qa from './services/qa'
 import * as reports from './services/reports'
@@ -128,6 +130,9 @@ import {
   saveInterpretationSchema
 } from '@shared/schemas-analysis'
 import {
+  dcpExportXlsxSchema,
+  dcpProjectSummarySchema,
+  sptExportXlsxSchema,
   fieldStandardsQuerySchema,
   fieldListSchema,
   fieldIdSchema,
@@ -458,6 +463,42 @@ export function registerIpc(ctx: AppContext): void {
   })
   define('field:calculate', { schema: fieldCalculateSchema, run: ({ ctx, user }, i) => fieldTests.calculateFieldTest(ctx.db, user, i) })
   define('field:submit', { schema: fieldSubmitSchema, run: ({ ctx, user }, i) => fieldTests.submitFieldTest(ctx.db, user, i) })
+  define('field:dcpProjectSummary', {
+    schema: dcpProjectSummarySchema,
+    run: ({ ctx, user }, i) => dcpExport.getDcpProjectSummary(ctx.db, user, i.projectId)
+  })
+  define('field:exportDcpXlsx', {
+    schema: dcpExportXlsxSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.id ? `test-${i.id}` : `project-${i.projectId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/TF/FLD-DCP/03 DCP Workbook (.xlsx)',
+        defaultPath: `HEL-TF-FLD-DCP-03-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = dcpExport.exportDcpXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('field:exportSptXlsx', {
+    schema: sptExportXlsxSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.id ? `test-${i.id}` : `project-${i.projectId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HLE/TF/FD/06 SPT Workbook (.xlsx)',
+        defaultPath: `HLE-TF-FD-06-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = sptExport.exportSptXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
 
   /* ----------------------------- Phase 5: standards & analysis ----------------------------- */
   define('standards:listAll', { run: ({ ctx }) => analysis.listAllStandards(ctx.db) })
