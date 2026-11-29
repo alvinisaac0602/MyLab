@@ -62,6 +62,7 @@ export const IPC_CHANNELS = [
   'lab:exportAggShapeXlsx',
   'lab:exportAggAivXlsx',
   'lab:exportAggTfvXlsx',
+  'lab:exportAggFaSieveXlsx',
   'field:standards',
   'field:list',
   'field:get',

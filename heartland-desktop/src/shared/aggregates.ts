@@ -56,6 +56,36 @@ export const AGG_TFV_DOC_META = {
   approvedBy: 'Eng. Lawrence Ojambo'
 } as const
 
+export const AGG_FA_SIEVE_DOC_META = {
+  formCode: 'HEL/TF/3-A',
+  title: 'PARTICLE SIZE DISTRIBUTION',
+  standard: 'BS EN 933-1:2012',
+  specStandard: 'BS 882:1992',
+  section: 'TEST FORMS',
+  revNo: '2',
+  issueNo: '3',
+  effectiveDate: '2025-05-01',
+  revisionDate: '2030-04-30',
+  approvedBy: 'Eng. Lawrence Ojambo'
+} as const
+
+export const AGG_FA_SG_DOC_META = {
+  formCode: 'HEL/TF/3-B',
+  title: 'SPECIFIC GRAVITY & WATER ABSORPTION',
+  standard: 'AASHTO T 84',
+  formStandardLabel: 'ASSHTO: T84',
+  astmStandard: 'ASTM C128',
+  bsStandard: 'BS EN 1097-6:2022',
+  section: 'TEST FORMS',
+  revNo: '2',
+  issueNo: '3',
+  effectiveDate: '2025-05-01',
+  revisionDate: '2030-04-30',
+  approvedBy: 'Eng. Lawrence Ojambo'
+} as const
+
+export const FA_HEL_TF_3A_SIEVES = [10, 6.3, 4.75, 3.36, 2.36, 2, 1.18, 1, 0.6, 0.425, 0.3, 0.15, 0.075] as const
+
 export const BS812_FLAKINESS_FRACTIONS = [
   { passingMm: 63, retainedMm: 50, slotWidthMm: 33.9 },
   { passingMm: 50, retainedMm: 37.5, slotWidthMm: 26.3 },
@@ -83,6 +113,15 @@ export interface AggregateSieveRowInput extends SieveRowInput {
 }
 
 export interface AggregateSieveRawInput {
+  projectName?: string
+  clientName?: string
+  sampleReference?: string
+  samplingDate?: string
+  testingDate?: string
+  technicianName?: string
+  preparedBy?: string
+  checkedBy?: string
+  approvedBy?: string
   sampleDescription: string
   source?: string
   specTitle?: string
@@ -95,6 +134,7 @@ export interface AggregateSieveRawInput {
 
 export interface FineAggSgTrialInput {
   trialId: string
+  pycnometerNo?: string
   ovenDryMassAG: number
   ssdMassBG: number
   pycnometerWaterMassCG: number
@@ -104,6 +144,17 @@ export interface FineAggSgTrialInput {
 
 export interface FineAggSgRawInput {
   sampleDescription: string
+  projectName?: string
+  clientName?: string
+  sampleNo?: string
+  source?: string
+  materialDescription?: string
+  samplingDate?: string
+  testingDate?: string
+  technicianName?: string
+  preparedBy?: string
+  checkedBy?: string
+  approvedBy?: string
   trials: FineAggSgTrialInput[]
 }
 
@@ -332,12 +383,22 @@ export interface AggregateSieveRowResult {
 
 export interface AggregateSieveResult {
   kind: 'FINE' | 'COARSE'
+  projectName?: string
+  clientName?: string
+  sampleReference?: string
+  samplingDate?: string
+  testingDate?: string
+  technicianName?: string
+  preparedBy?: string
+  checkedBy?: string
+  approvedBy?: string
   sampleDescription: string
   source?: string
   specTitle?: string
   totalDryMassG: number
   dryMassAfterWashingG?: number | null
   washLossG?: number | null
+  washLossPct?: number | null
   panMassG: number
   panCumPctRetained?: number
   sumMassRecoveredG: number
@@ -362,6 +423,8 @@ export interface AggregateSgTrialResult {
   ssdMassAG?: number
   basketSampleWaterBG?: number | null
   emptyBasketWaterCG?: number | null
+  pycnometerSampleWaterBG?: number | null
+  pycnometerWaterOnlyCG?: number | null
   ovenDryMassDG?: number
   displacedWaterG?: number
   bulkSgOd: number
@@ -379,8 +442,11 @@ export interface AggregateSgResult {
   projectName?: string
   clientName?: string
   sampleNo?: string
+  samplingDate?: string
+  testingDate?: string
   technicianName?: string
   testedBy?: string
+  preparedBy?: string
   checkedBy?: string
   approvedBy?: string
   trials: AggregateSgTrialResult[]

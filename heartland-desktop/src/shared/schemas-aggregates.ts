@@ -4,6 +4,15 @@ const nonNeg = z.number().finite().min(0, 'Value cannot be negative')
 const pos = z.number().finite().positive('Value must be greater than zero')
 
 export const aggregateSieveInputSchema = z.object({
+  projectName: z.string().trim().max(200).optional().default(''),
+  clientName: z.string().trim().max(200).optional().default(''),
+  sampleReference: z.string().trim().max(200).optional().default(''),
+  samplingDate: z.string().trim().max(200).optional().default(''),
+  testingDate: z.string().trim().max(200).optional().default(''),
+  technicianName: z.string().trim().max(200).optional().default(''),
+  preparedBy: z.string().trim().max(200).optional().default(''),
+  checkedBy: z.string().trim().max(200).optional().default(''),
+  approvedBy: z.string().trim().max(200).optional().default(''),
   sampleDescription: z.string().trim().max(300).default(''),
   source: z.string().trim().max(120).optional().default(''),
   specTitle: z.string().trim().max(120).optional().default(''),
@@ -26,10 +35,22 @@ export const aggregateSieveInputSchema = z.object({
 
 export const fineAggSgInputSchema = z.object({
   sampleDescription: z.string().trim().max(300).default(''),
+  projectName: z.string().trim().max(200).optional().default(''),
+  clientName: z.string().trim().max(200).optional().default(''),
+  sampleNo: z.string().trim().max(200).optional().default(''),
+  source: z.string().trim().max(200).optional().default(''),
+  materialDescription: z.string().trim().max(200).optional().default(''),
+  samplingDate: z.string().trim().max(200).optional().default(''),
+  testingDate: z.string().trim().max(200).optional().default(''),
+  technicianName: z.string().trim().max(200).optional().default(''),
+  preparedBy: z.string().trim().max(200).optional().default(''),
+  checkedBy: z.string().trim().max(200).optional().default(''),
+  approvedBy: z.string().trim().max(200).optional().default(''),
   trials: z
     .array(
       z.object({
         trialId: z.string().trim().max(40).default(''),
+        pycnometerNo: z.string().trim().max(40).optional().default(''),
         ovenDryMassAG: pos.max(20_000),
         ssdMassBG: pos.max(20_000),
         pycnometerWaterMassCG: pos.max(20_000),
@@ -273,3 +294,12 @@ export const aggTfvExportXlsxSchema = z.object({
   id: z.number().int().positive().optional(),
   projectId: z.number().int().positive().optional()
 })
+
+export const aggFaSieveExportXlsxSchema = z
+  .object({
+    id: z.number().int().positive().optional(),
+    projectId: z.number().int().positive().optional()
+  })
+  .refine((d) => d.id !== undefined || d.projectId !== undefined, {
+    message: 'Either id or projectId must be supplied'
+  })

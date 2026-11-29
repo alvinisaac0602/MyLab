@@ -156,6 +156,16 @@ export function LaboratoryTestsPage() {
                 >
                   <Plus className="h-3.5 w-3.5 text-brand-600" />
                   <span>{shortLabel}</span>
+                  {t === 'FA_SIEVE_ANALYSIS' && (
+                    <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
+                      HEL/TF/3-A
+                    </span>
+                  )}
+                  {t === 'FA_SPECIFIC_GRAVITY' && (
+                    <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
+                      HEL/TF/3-B
+                    </span>
+                  )}
                   {t === 'CA_SPECIFIC_GRAVITY' && (
                     <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
                       HEL/TF/2-B

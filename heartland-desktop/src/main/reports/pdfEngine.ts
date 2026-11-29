@@ -652,14 +652,18 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     case 'CA_SIEVE_ANALYSIS': {
       const r = res as unknown as AggregateSieveResult
       const hasLimits = r.rows.some((x) => x.lowerLimitPct != null || x.upperLimitPct != null)
+      const isFine = r.kind === 'FINE'
       drawKeyValueGrid(doc, [
-        ['Aggregate type / Source', `${r.kind === 'FINE' ? 'Fine Aggregate' : 'Coarse Aggregate'}${r.source ? ` · ${r.source}` : ''}`],
+        ...(isFine
+          ? [['Controlled Form / Method', 'HEL/TF/3-A (Rev 2, Issue 3) | BS EN 933-1:2012'] as [string, string]]
+          : []),
+        ['Aggregate type / Source', `${isFine ? 'Fine Aggregate' : 'Coarse Aggregate'}${r.source ? ` · ${r.source}` : ''}`],
         [
-          'Initial dry M₁ / Recovered',
+          isFine ? 'Initial dry M3 / Recovered' : 'Initial dry M1 / Recovered',
           `${r.totalDryMassG.toFixed(1)} g / ${r.sumMassRecoveredG.toFixed(1)} g (${r.massLossPct.toFixed(2)}% loss)`
         ],
         [
-          'After wash M₂ / Wash (M₁−M₂)',
+          isFine ? 'After wash M2 / Wash (M3−M2)' : 'After wash M2 / Wash (M1−M2)',
           r.dryMassAfterWashingG != null
             ? `${r.dryMassAfterWashingG.toFixed(1)} g / ${r.washLossG?.toFixed(1) ?? '0.0'} g`
             : `${r.totalPctRetained.toFixed(2)}% retained / <75µm: ${r.pctPassing75Um != null ? `${r.pctPassing75Um.toFixed(1)}%` : '—'}`
@@ -667,11 +671,7 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
         [
           hasLimits ? `Spec: ${r.specTitle || 'Custom Limits'}` : 'Fineness Modulus / D10-D30-D60',
           hasLimits
-            ? r.specCompliant === true
-              ? 'COMPLIANT'
-              : r.specCompliant === false
-                ? 'OUT OF SPEC'
-                : 'Configured'
+            ? `${r.specCompliant === true ? 'COMPLIANT' : r.specCompliant === false ? 'OUT OF SPEC' : 'Configured'}${isFine ? ` · FM ${r.finenessModulus ?? '—'} · <75µm: ${r.pctPassing75Um != null ? `${r.pctPassing75Um.toFixed(1)}%` : '—'}` : ''}`
             : `${r.finenessModulus ?? '—'} / ${r.d10Mm ?? '—'}-${r.d30Mm ?? '—'}-${r.d60Mm ?? '—'} mm`
         ]
       ])
@@ -730,15 +730,73 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     case 'FA_SPECIFIC_GRAVITY': {
       const r = res as unknown as AggregateSgResult
       drawKeyValueGrid(doc, [
-        ['Bulk SG (Oven Dry)', r.averageBulkSgOd != null ? r.averageBulkSgOd.toFixed(3) : '—'],
-        ['Bulk SG (SSD)', r.averageBulkSgSsd != null ? r.averageBulkSgSsd.toFixed(3) : '—'],
-        ['Apparent SG', r.averageApparentSg != null ? r.averageApparentSg.toFixed(3) : '—'],
-        ['Water Absorption', r.averageWaterAbsorptionPct != null ? `${r.averageWaterAbsorptionPct.toFixed(2)} %` : '—']
+        ['Controlled Form', 'HEL/TF/3-B (Rev 2, Issue 3) | Effective 2025-05-01'],
+        ['Standard / Method', 'AASHTO T 84 / ASTM C128 / BS EN 1097-6 (Pycnometer Method)'],
+        ['Source / Material', `${r.source || '—'} / ${r.materialDescription || r.sampleDescription || 'Fine Aggregate'}`],
+        [
+          'Mean SG (OD / SSD / Apparent)',
+          `${r.averageBulkSgOd?.toFixed(3) ?? '—'} / ${r.averageBulkSgSsd?.toFixed(3) ?? '—'} / ${r.averageApparentSg?.toFixed(3) ?? '—'}`
+        ],
+        ['Mean Water Absorption', r.averageWaterAbsorptionPct != null ? `${r.averageWaterAbsorptionPct.toFixed(2)} %` : '—']
       ])
+      const meanVal = (arr: (number | null | undefined)[], dp: number) => {
+        const nums = arr.filter((x): x is number => x != null)
+        return nums.length > 0 ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(dp) : '—'
+      }
       drawTable(
         doc,
-        ['Trial', 'Bulk SG (OD)', 'Bulk SG (SSD)', 'Apparent SG', 'Water Absorption (%)'],
-        r.trials.map((t) => [t.trialId, t.bulkSgOd.toFixed(3), t.bulkSgSsd.toFixed(3), t.apparentSg.toFixed(3), `${t.waterAbsorptionPct.toFixed(2)}%`])
+        ['Parameter', 'Sym', ...r.trials.map((t) => t.trialId), 'Mean'],
+        [
+          ['Pycnometer No.', '—', ...r.trials.map((t) => t.vesselNo || '—'), '—'],
+          [
+            'Mass of saturated surface-dry aggregate in air (g)',
+            'A',
+            ...r.trials.map((t) => (t.ssdMassAG != null ? t.ssdMassAG.toFixed(1) : '—')),
+            meanVal(r.trials.map((t) => t.ssdMassAG), 1)
+          ],
+          [
+            'Mass of Pycnometer + sample filled with water (g)',
+            'B',
+            ...r.trials.map((t) => (t.pycnometerSampleWaterBG != null ? t.pycnometerSampleWaterBG.toFixed(1) : '—')),
+            meanVal(r.trials.map((t) => t.pycnometerSampleWaterBG), 1)
+          ],
+          [
+            'Mass of Pycnometer filled with water only (g)',
+            'C',
+            ...r.trials.map((t) => (t.pycnometerWaterOnlyCG != null ? t.pycnometerWaterOnlyCG.toFixed(1) : '—')),
+            meanVal(r.trials.map((t) => t.pycnometerWaterOnlyCG), 1)
+          ],
+          [
+            'Mass of oven-dry aggregate in air (g)',
+            'D',
+            ...r.trials.map((t) => (t.ovenDryMassDG != null ? t.ovenDryMassDG.toFixed(1) : '—')),
+            meanVal(r.trials.map((t) => t.ovenDryMassDG), 1)
+          ],
+          [
+            'Bulk Specific Gravity (Oven Dry)',
+            'OD',
+            ...r.trials.map((t) => t.bulkSgOd.toFixed(3)),
+            r.averageBulkSgOd?.toFixed(3) ?? '—'
+          ],
+          [
+            'Bulk Specific Gravity (SSD)',
+            'SSD',
+            ...r.trials.map((t) => t.bulkSgSsd.toFixed(3)),
+            r.averageBulkSgSsd?.toFixed(3) ?? '—'
+          ],
+          [
+            'Apparent Specific Gravity',
+            'App',
+            ...r.trials.map((t) => t.apparentSg.toFixed(3)),
+            r.averageApparentSg?.toFixed(3) ?? '—'
+          ],
+          [
+            'Water Absorption (%)',
+            '%',
+            ...r.trials.map((t) => `${t.waterAbsorptionPct.toFixed(2)}%`),
+            r.averageWaterAbsorptionPct != null ? `${r.averageWaterAbsorptionPct.toFixed(2)}%` : '—'
+          ]
+        ]
       )
       break
     }

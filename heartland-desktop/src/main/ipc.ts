@@ -32,6 +32,7 @@ import * as aggSgExport from './services/aggregateSgExport'
 import * as aggShapeExport from './services/aggregateShapeExport'
 import * as aggAivExport from './services/aggregateAivExport'
 import * as aggTfvExport from './services/aggregateTfvExport'
+import * as aggFaSieveExport from './services/aggregateFaSieveExport'
 import * as analysis from './services/analysis'
 import * as qa from './services/qa'
 import * as reports from './services/reports'
@@ -158,7 +159,8 @@ import {
   aggSgExportXlsxSchema,
   aggShapeExportXlsxSchema,
   aggAivExportXlsxSchema,
-  aggTfvExportXlsxSchema
+  aggTfvExportXlsxSchema,
+  aggFaSieveExportXlsxSchema
 } from '@shared/schemas-aggregates'
 import { ATTACHMENT_EXTENSIONS } from '@shared/projects'
 import {
@@ -466,9 +468,17 @@ export function registerIpc(ctx: AppContext): void {
     run: async ({ ctx, user, event }, i) => {
       const win = BrowserWindow.fromWebContents(event.sender)
       const suffix = i.id ? `test-${i.id}` : `project-${i.projectId}`
+      const codeRow = i.id
+        ? (ctx.db.prepare('SELECT test_type_code FROM laboratory_tests WHERE id = ?').get(i.id) as
+            | { test_type_code: string }
+            | undefined)
+        : undefined
+      const isFine = codeRow?.test_type_code === 'FA_SPECIFIC_GRAVITY'
       const opts: Electron.SaveDialogOptions = {
-        title: 'Export HEL/TF/2-B Specific Gravity & Water Absorption (.xlsx)',
-        defaultPath: `HEL-TF-2-B-SG-WA-${suffix}.xlsx`,
+        title: isFine
+          ? 'Export HEL/TF/3-B Fine Aggregate Specific Gravity & Water Absorption (.xlsx)'
+          : 'Export HEL/TF/2-B Specific Gravity & Water Absorption (.xlsx)',
+        defaultPath: isFine ? `HEL-TF-3-B-FA-SG-WA-${suffix}.xlsx` : `HEL-TF-2-B-SG-WA-${suffix}.xlsx`,
         filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
       }
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
@@ -522,6 +532,22 @@ export function registerIpc(ctx: AppContext): void {
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (res.canceled || !res.filePath) return { saved: false }
       const out = aggTfvExport.exportAggTfvXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('lab:exportAggFaSieveXlsx', {
+    schema: aggFaSieveExportXlsxSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.id ? `test-${i.id}` : `project-${i.projectId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/TF/3-A Fine Aggregate Sieve Workbook (.xlsx)',
+        defaultPath: `HEL-TF-3-A-FA-Sieve-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = aggFaSieveExport.exportAggFaSieveXlsx(ctx.db, user, res.filePath, i)
       return { saved: true, ...out }
     }
   })

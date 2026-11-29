@@ -38,6 +38,7 @@ import { ProctorTestPanel } from './lab/ProctorTestPanel'
 import { SpecificGravityPanel } from './lab/SpecificGravityPanel'
 import { UcsTestPanel } from './lab/UcsTestPanel'
 import { AggregateSievePanel } from './lab/AggregateSievePanel'
+import { FineAggregateSievePanel } from './lab/FineAggregateSievePanel'
 import { AggregateSgAbsorptionPanel } from './lab/AggregateSgAbsorptionPanel'
 import { AggregateAivPanel } from './lab/AggregateAivPanel'
 import { AggregateTfvPanel } from './lab/AggregateTfvPanel'
@@ -299,10 +300,23 @@ export function LabTestDetailPage() {
         />
       )}
 
-      {(test.testTypeCode === 'FA_SIEVE_ANALYSIS' || test.testTypeCode === 'CA_SIEVE_ANALYSIS') && (
+      {test.testTypeCode === 'FA_SIEVE_ANALYSIS' && (
+        <FineAggregateSievePanel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          testId={test.id}
+          projectId={test.projectId}
+          initialInput={(latestMeas?.rawInput as AggregateSieveRawInput | undefined) ?? null}
+          result={(activeRun?.results as AggregateSieveResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {test.testTypeCode === 'CA_SIEVE_ANALYSIS' && (
         <AggregateSievePanel
           key={`${test.id}-${latestMeas?.id ?? 0}`}
-          kind={test.testTypeCode === 'FA_SIEVE_ANALYSIS' ? 'FINE' : 'COARSE'}
+          kind="COARSE"
           initialInput={(latestMeas?.rawInput as AggregateSieveRawInput | undefined) ?? null}
           result={(activeRun?.results as AggregateSieveResult | undefined) ?? null}
           canEdit={canEdit}

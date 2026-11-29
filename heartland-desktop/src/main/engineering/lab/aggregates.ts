@@ -69,11 +69,13 @@ export function calculateAggregateSieve(
     validation.push({
       severity: 'error',
       field: 'dryMassAfterWashingG',
-      message: 'Dry mass after washing (M2) cannot exceed initial dry mass before washing (M1)'
+      message: 'Dry mass after washing (M2) cannot exceed initial dry mass before washing (M3 / M1)'
     })
   }
   const washLossG =
     input.dryMassAfterWashingG != null ? round(input.totalDryMassG - input.dryMassAfterWashingG, 2) : null
+  const washLossPct =
+    washLossG != null && input.totalDryMassG > 0 ? round((washLossG / input.totalDryMassG) * 100, 2) : null
 
   const seen = new Set<number>()
   for (const s of input.sieves) {
@@ -94,10 +96,15 @@ export function calculateAggregateSieve(
   const sortedDesc = [...input.sieves].sort((a, b) => b.sieveSizeMm - a.sieveSizeMm)
   const retainedSum = sortedDesc.reduce((acc, s) => acc + s.massRetainedG, 0)
   const sumMassRecoveredG = round(retainedSum + input.panMassG, 2)
-  const massLossG = round(input.totalDryMassG - sumMassRecoveredG, 2)
-  const massLossPct = input.totalDryMassG > 0 ? round((Math.abs(massLossG) / input.totalDryMassG) * 100, 2) : 0
+  const dryTargetG =
+    input.dryMassAfterWashingG != null && input.dryMassAfterWashingG > 0
+      ? input.dryMassAfterWashingG
+      : input.totalDryMassG
+  const massLossG = round(dryTargetG - sumMassRecoveredG, 2)
+  const massLossPct = dryTargetG > 0 ? round((Math.abs(massLossG) / dryTargetG) * 100, 2) : 0
   const totalPctRetained = input.totalDryMassG > 0 ? round((retainedSum / input.totalDryMassG) * 100, 2) : 0
-  const panCumPctRetained = input.totalDryMassG > 0 ? round((sumMassRecoveredG / input.totalDryMassG) * 100, 2) : 0
+  const panCumPctRetained =
+    input.totalDryMassG > 0 ? round(((sumMassRecoveredG + (washLossG ?? 0)) / input.totalDryMassG) * 100, 2) : 0
 
   if (massLossPct > 1) {
     validation.push({
@@ -106,11 +113,14 @@ export function calculateAggregateSieve(
       message: `Mass balance discrepancy is ${massLossPct}% (> 1.0% limit)`
     })
   }
-  if (sumMassRecoveredG > input.totalDryMassG * 1.02) {
+  if (sumMassRecoveredG > dryTargetG * 1.02) {
     validation.push({
       severity: 'error',
       field: 'sieves',
-      message: 'Total mass recovered exceeds initial dry sample mass by more than 2%'
+      message:
+        input.dryMassAfterWashingG != null && input.dryMassAfterWashingG > 0
+          ? 'Total mass recovered exceeds dry mass after washing (M2) by more than 2%'
+          : 'Total mass recovered exceeds initial dry sample mass by more than 2%'
     })
   }
 
@@ -181,12 +191,22 @@ export function calculateAggregateSieve(
     engineVersion,
     results: {
       kind,
+      projectName: input.projectName?.trim() || '',
+      clientName: input.clientName?.trim() || '',
+      sampleReference: input.sampleReference?.trim() || '',
+      samplingDate: input.samplingDate?.trim() || '',
+      testingDate: input.testingDate?.trim() || '',
+      technicianName: input.technicianName?.trim() || '',
+      preparedBy: input.preparedBy?.trim() || '',
+      checkedBy: input.checkedBy?.trim() || '',
+      approvedBy: input.approvedBy?.trim() || '',
       sampleDescription: input.sampleDescription,
       source: input.source?.trim() || '',
       specTitle: input.specTitle?.trim() || '',
       totalDryMassG: round(input.totalDryMassG, 2),
       dryMassAfterWashingG: input.dryMassAfterWashingG != null ? round(input.dryMassAfterWashingG, 2) : null,
       washLossG,
+      washLossPct,
       panMassG: round(input.panMassG, 2),
       panCumPctRetained,
       sumMassRecoveredG,
@@ -257,6 +277,12 @@ export function calculateFineAggregateSg(
     }
     trials.push({
       trialId: id,
+      vesselNo: t.pycnometerNo?.trim() || '',
+      ssdMassAG: round(b, 2),
+      pycnometerSampleWaterBG: round(d, 2),
+      pycnometerWaterOnlyCG: round(c, 2),
+      ovenDryMassDG: round(a, 2),
+      displacedWaterG: round(denomBulk, 2),
       bulkSgOd: round(bulkSgOd, 3),
       bulkSgSsd: round(bulkSgSsd, 3),
       apparentSg: round(apparentSg, 3),
@@ -273,6 +299,17 @@ export function calculateFineAggregateSg(
     results: {
       kind: 'FINE',
       sampleDescription: input.sampleDescription,
+      projectName: input.projectName?.trim() || '',
+      clientName: input.clientName?.trim() || '',
+      sampleNo: input.sampleNo?.trim() || '',
+      source: input.source?.trim() || '',
+      materialDescription: input.materialDescription?.trim() || '',
+      samplingDate: input.samplingDate?.trim() || '',
+      testingDate: input.testingDate?.trim() || '',
+      technicianName: input.technicianName?.trim() || '',
+      preparedBy: input.preparedBy?.trim() || '',
+      checkedBy: input.checkedBy?.trim() || '',
+      approvedBy: input.approvedBy?.trim() || '',
       trials,
       averageBulkSgOd: avg(trials.map((t) => t.bulkSgOd), 3),
       averageBulkSgSsd: avg(trials.map((t) => t.bulkSgSsd), 3),
