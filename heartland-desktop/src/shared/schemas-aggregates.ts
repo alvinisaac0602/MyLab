@@ -106,6 +106,29 @@ export const siltClayInputSchema = z.object({
     .max(10)
 })
 
+export const passing0063TrialSchema = z.object({
+  trialId: z.string().trim().max(40).default(''),
+  initialDryMassAG: nonNeg.max(50_000),
+  dryMassAfterWashingBG: nonNeg.max(50_000)
+})
+
+export const passing0063InputSchema = z.object({
+  projectName: z.string().trim().max(200).optional().default(''),
+  clientName: z.string().trim().max(200).optional().default(''),
+  sampleReference: z.string().trim().max(200).optional().default(''),
+  samplingDate: z.string().trim().max(200).optional().default(''),
+  testingDate: z.string().trim().max(200).optional().default(''),
+  source: z.string().trim().max(200).optional().default(''),
+  sampleDescription: z.string().trim().max(300).optional().default(''),
+  technicianName: z.string().trim().max(200).optional().default(''),
+  specMaxPassingPct: nonNeg.max(100).nullable().optional().default(null),
+  preparedBy: z.string().trim().max(200).optional().default(''),
+  checkedBy: z.string().trim().max(200).optional().default(''),
+  approvedBy: z.string().trim().max(200).optional().default(''),
+  observations: z.string().trim().max(1000).default(''),
+  trials: z.array(passing0063TrialSchema).min(1, 'At least one trial column is required').max(10)
+})
+
 export const sandBulkingInputSchema = z.object({
   moistureCondition: z.string().trim().max(150).default('Field moisture condition'),
   observations: z.string().trim().max(1000).default(''),
@@ -296,6 +319,15 @@ export const aggTfvExportXlsxSchema = z.object({
 })
 
 export const aggFaSieveExportXlsxSchema = z
+  .object({
+    id: z.number().int().positive().optional(),
+    projectId: z.number().int().positive().optional()
+  })
+  .refine((d) => d.id !== undefined || d.projectId !== undefined, {
+    message: 'Either id or projectId must be supplied'
+  })
+
+export const aggPassing0063ExportXlsxSchema = z
   .object({
     id: z.number().int().positive().optional(),
     projectId: z.number().int().positive().optional()

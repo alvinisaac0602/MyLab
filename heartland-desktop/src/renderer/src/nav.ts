@@ -83,7 +83,7 @@ export const NAV: NavModule[] = [
     label: 'Laboratory Tests',
     icon: FlaskConical,
     description: 'Sieve analysis, Atterberg limits, CBR, Proctor compaction, moisture, SG, UCS and concrete cubes.',
-    badge: '24 Tests',
+    badge: '25 Tests',
     keywords: ['psd', 'sieve', 'atterberg', 'cbr', 'proctor', 'crushing', 'concrete', 'cubes']
   },
   {

@@ -39,6 +39,7 @@ import { SpecificGravityPanel } from './lab/SpecificGravityPanel'
 import { UcsTestPanel } from './lab/UcsTestPanel'
 import { AggregateSievePanel } from './lab/AggregateSievePanel'
 import { FineAggregateSievePanel } from './lab/FineAggregateSievePanel'
+import { AggregatePassing0063Panel } from './lab/AggregatePassing0063Panel'
 import { AggregateSgAbsorptionPanel } from './lab/AggregateSgAbsorptionPanel'
 import { AggregateAivPanel } from './lab/AggregateAivPanel'
 import { AggregateTfvPanel } from './lab/AggregateTfvPanel'
@@ -48,6 +49,8 @@ import type {
   AcvAivResult,
   AggregateAcvRawInput,
   AggregateAivRawInput,
+  AggregatePassing0063RawInput,
+  AggregatePassing0063Result,
   AggregateTfvRawInput,
   AggregateTfvResult,
   AggregateSieveRawInput,
@@ -355,6 +358,19 @@ export function LabTestDetailPage() {
           key={`${test.id}-${latestMeas?.id ?? 0}`}
           initialInput={(latestMeas?.rawInput as SiltClayRawInput | undefined) ?? null}
           result={(activeRun?.results as SiltClayResult | undefined) ?? null}
+          canEdit={canEdit}
+          busy={busy}
+          onSave={handleSave}
+        />
+      )}
+
+      {test.testTypeCode === 'FA_PASSING_0063' && (
+        <AggregatePassing0063Panel
+          key={`${test.id}-${latestMeas?.id ?? 0}`}
+          testId={test.id}
+          projectId={test.projectId}
+          initialInput={(latestMeas?.rawInput as AggregatePassing0063RawInput | undefined) ?? null}
+          result={(activeRun?.results as AggregatePassing0063Result | undefined) ?? null}
           canEdit={canEdit}
           busy={busy}
           onSave={handleSave}

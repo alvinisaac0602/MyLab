@@ -2,6 +2,8 @@ import type {
   AcvAivResult,
   AggregateAcvRawInput,
   AggregateAivRawInput,
+  AggregatePassing0063RawInput,
+  AggregatePassing0063Result,
   AggregateTfvRawInput,
   AggregateTfvResult,
   AggregateSgResult,
@@ -23,6 +25,7 @@ import type {
   OrganicColourPlate,
   OrganicImpuritiesRawInput,
   OrganicImpuritiesResult,
+  Passing0063TrialResult,
   SandBulkingRawInput,
   SandBulkingResult,
   ShapeFractionRowInput,
@@ -457,6 +460,161 @@ export function calculateSiltClay(input: SiltClayRawInput, engineVersion: string
       averagePctFiner75Um
     },
     units: { pctFiner75Um: '%', averagePctFiner75Um: '%' },
+    validation
+  }
+}
+
+export function calculatePassing0063(
+  input: AggregatePassing0063RawInput,
+  engineVersion: string
+): CalculationOutput<AggregatePassing0063Result> {
+  const validation: ValidationIssue[] = []
+  const trials: Passing0063TrialResult[] = []
+  const validPassing: number[] = []
+  const validRetained: number[] = []
+
+  input.trials.forEach((t, idx) => {
+    const id = t.trialId || String(idx + 1)
+    const a = t.initialDryMassAG
+    const b = t.dryMassAfterWashingBG
+    const active = a > 0 || b > 0
+
+    if (!active) {
+      trials.push({
+        trialId: id,
+        active: false,
+        initialDryMassAG: 0,
+        dryMassAfterWashingBG: 0,
+        massPassingG: null,
+        pctPassing0063: null,
+        pctRetained0063: null
+      })
+      return
+    }
+
+    if (a <= 0) {
+      validation.push({
+        severity: 'error',
+        field: 'trials',
+        message: `Test ${id}: Initial dry weight before washing (A) must be greater than zero`
+      })
+      trials.push({
+        trialId: id,
+        active: true,
+        initialDryMassAG: round(a, 2),
+        dryMassAfterWashingBG: round(b, 2),
+        massPassingG: null,
+        pctPassing0063: null,
+        pctRetained0063: null
+      })
+      return
+    }
+
+    if (b > a) {
+      validation.push({
+        severity: 'error',
+        field: 'trials',
+        message: `Test ${id}: Dry weight after washing on 0.063 mm sieve (B) cannot exceed initial dry weight before washing (A)`
+      })
+      trials.push({
+        trialId: id,
+        active: true,
+        initialDryMassAG: round(a, 2),
+        dryMassAfterWashingBG: round(b, 2),
+        massPassingG: null,
+        pctPassing0063: null,
+        pctRetained0063: null
+      })
+      return
+    }
+
+    const passingG = a - b
+    const pctPass = (passingG / a) * 100
+    const pctRet = (b / a) * 100
+    validPassing.push(pctPass)
+    validRetained.push(pctRet)
+
+    trials.push({
+      trialId: id,
+      active: true,
+      initialDryMassAG: round(a, 2),
+      dryMassAfterWashingBG: round(b, 2),
+      massPassingG: round(passingG, 2),
+      pctPassing0063: round(pctPass, 2),
+      pctRetained0063: round(pctRet, 2)
+    })
+  })
+
+  if (!trials.some((t) => t.active)) {
+    validation.push({
+      severity: 'error',
+      field: 'trials',
+      message: 'At least one active test determination with positive initial dry mass (A) is required'
+    })
+  }
+
+  const hasErrors = validation.some((v) => v.severity === 'error')
+  const averagePctPassing0063 =
+    !hasErrors && validPassing.length > 0
+      ? round(validPassing.reduce((x, y) => x + y, 0) / validPassing.length, 2)
+      : null
+  const averagePctRetained0063 =
+    !hasErrors && validRetained.length > 0
+      ? round(validRetained.reduce((x, y) => x + y, 0) / validRetained.length, 2)
+      : null
+
+  if (!hasErrors && validPassing.length >= 2) {
+    const spread = Math.max(...validPassing) - Math.min(...validPassing)
+    if (spread > 2.0) {
+      validation.push({
+        severity: 'warning',
+        field: 'trials',
+        message: `Repeatability spread across tests (${round(spread, 2)}%) exceeds 2.0% threshold`
+      })
+    }
+  }
+
+  const specMax = input.specMaxPassingPct ?? null
+  let specPass: boolean | null = null
+  if (specMax != null && averagePctPassing0063 != null) {
+    specPass = averagePctPassing0063 <= specMax
+    if (!specPass) {
+      validation.push({
+        severity: 'warning',
+        field: 'specMaxPassingPct',
+        message: `Average % Passing 0.063 mm (${averagePctPassing0063}%) exceeds specified limit (<= ${specMax}%)`
+      })
+    }
+  }
+
+  return {
+    engineVersion,
+    results: {
+      projectName: input.projectName?.trim() || '',
+      clientName: input.clientName?.trim() || '',
+      sampleReference: input.sampleReference?.trim() || '',
+      samplingDate: input.samplingDate?.trim() || '',
+      testingDate: input.testingDate?.trim() || '',
+      source: input.source?.trim() || '',
+      sampleDescription: input.sampleDescription?.trim() || '',
+      technicianName: input.technicianName?.trim() || '',
+      specMaxPassingPct: specMax,
+      preparedBy: input.preparedBy?.trim() || '',
+      checkedBy: input.checkedBy?.trim() || '',
+      approvedBy: input.approvedBy?.trim() || '',
+      observations: input.observations,
+      trials,
+      averagePctPassing0063,
+      averagePctRetained0063,
+      specPass
+    },
+    units: {
+      massPassingG: 'g',
+      pctPassing0063: '%',
+      pctRetained0063: '%',
+      averagePctPassing0063: '%',
+      averagePctRetained0063: '%'
+    },
     validation
   }
 }

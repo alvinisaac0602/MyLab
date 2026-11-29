@@ -1136,6 +1136,7 @@ export function seedReferenceData(db: Db): void {
         ['ASTM D1557', 'ASTM', 'Standard Test Methods for Laboratory Compaction Characteristics of Soil Using Modified Effort'],
         ['AASHTO T 180', 'AASHTO', 'Standard Method of Test for Moisture-Density Relations of Soils Using a 4.54-kg (10-lb) Rammer'],
         ['AASHTO T 84', 'AASHTO', 'Standard Method of Test for Specific Gravity and Absorption of Fine Aggregate'],
+        ['AASHTO T 11', 'AASHTO', 'Standard Method of Test for Materials Finer Than 75-µm (No. 200) / 0.063 mm Sieve in Mineral Aggregates by Washing'],
         ['ASTM D854', 'ASTM', 'Standard Test Methods for Specific Gravity of Soil Solids by Water Pycnometer'],
         ['BS 1377-7', 'BS', 'Methods of test for soils for civil engineering purposes — Shear strength tests (total stress)'],
         ['ASTM D2166', 'ASTM', 'Standard Test Method for Unconfined Compressive Strength of Cohesive Soil'],
@@ -1235,6 +1236,7 @@ export function seedReferenceData(db: Db): void {
         ['ASTM C566', 'FA_MOISTURE_CONTENT', '2019', 'Total evaporable moisture content of fine aggregate', 'w = ((W_wet - W_dry) / W_dry) * 100', 'Drying oven (110 ± 5 °C), metal containers, balance', 'Representative damp sample weighed immediately'],
         ['BS EN 1097-5', 'FA_MOISTURE_CONTENT', '2008', 'Oven drying moisture content of fine aggregate', 'w = ((m_wet - m_dry) / m_dry) * 100', 'Ventilated drying oven (110 ± 5 °C), balance', 'Minimum test portion mass per nominal size'],
         ['ASTM C117', 'FA_SILT_CLAY', '2023', 'Material finer than 75 µm by washing', '% finer than 75 µm = ((Initial - Final) / Initial) * 100', '75 µm & 1.18 mm nested sieves, wash container, oven (110 ± 5 °C)', 'Oven-dry initial sample; agitate and decant over 75 µm sieve until clear'],
+        ['AASHTO T 11', 'FA_PASSING_0063', '2020', 'Retained and passing 0.063 mm sieve by washing (HEL/TF/3-D)', 'Weight passing = A - B; % Passing = ((A - B) / A) * 100; % Retained = (B / A) * 100 (HEL/TF/3-D)', 'BS 0.063 mm test sieve, protective 1.18 mm sieve, washing container, drying oven (110 ± 5 °C), balance (0.1 g)', 'Oven-dry test portion (A), wash over 0.063 mm sieve until wash water is clear, oven-dry retained portion (B); run duplicate tests (1 & 2)'],
         ['IS 2386-3', 'FA_BULKING', '1963', 'Bulking of fine aggregate (saturated volume method)', 'Bulking (%) = ((V_wet - V_sat) / V_sat) * 100', 'Graduated glass cylinder (250/500 ml), stirring rod', 'Pour loose damp sand into cylinder, saturate with water & settle'],
         ['ASTM C40', 'FA_ORGANIC_IMPURITIES', '2020', 'NaOH colorimetric organic impurities test', 'Qualitative colour comparison against Gardner/Organic Plate No. 3', '3% NaOH solution, clear graduated glass bottle, standard colour chart', 'Allow undisturbed 24 h reaction before comparing colour'],
         // Coarse Aggregate Tests

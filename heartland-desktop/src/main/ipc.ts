@@ -33,6 +33,7 @@ import * as aggShapeExport from './services/aggregateShapeExport'
 import * as aggAivExport from './services/aggregateAivExport'
 import * as aggTfvExport from './services/aggregateTfvExport'
 import * as aggFaSieveExport from './services/aggregateFaSieveExport'
+import * as aggPassing0063Export from './services/aggregatePassing0063Export'
 import * as analysis from './services/analysis'
 import * as qa from './services/qa'
 import * as reports from './services/reports'
@@ -160,7 +161,8 @@ import {
   aggShapeExportXlsxSchema,
   aggAivExportXlsxSchema,
   aggTfvExportXlsxSchema,
-  aggFaSieveExportXlsxSchema
+  aggFaSieveExportXlsxSchema,
+  aggPassing0063ExportXlsxSchema
 } from '@shared/schemas-aggregates'
 import { ATTACHMENT_EXTENSIONS } from '@shared/projects'
 import {
@@ -548,6 +550,22 @@ export function registerIpc(ctx: AppContext): void {
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (res.canceled || !res.filePath) return { saved: false }
       const out = aggFaSieveExport.exportAggFaSieveXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('lab:exportAggPassing0063Xlsx', {
+    schema: aggPassing0063ExportXlsxSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.id ? `test-${i.id}` : `project-${i.projectId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/TF/3-D Passing 0.063 mm Sieve Workbook (.xlsx)',
+        defaultPath: `HEL-TF-3-D-Passing-0.063-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = aggPassing0063Export.exportAggPassing0063Xlsx(ctx.db, user, res.filePath, i)
       return { saved: true, ...out }
     }
   })

@@ -15,6 +15,7 @@ export const LAB_TEST_TYPES = [
   'FA_SPECIFIC_GRAVITY',
   'FA_MOISTURE_CONTENT',
   'FA_SILT_CLAY',
+  'FA_PASSING_0063',
   'FA_BULKING',
   'FA_ORGANIC_IMPURITIES',
   'CA_SIEVE_ANALYSIS',
@@ -48,6 +49,7 @@ export const LAB_TEST_LABELS: Record<LabTestTypeCode, string> = {
   FA_SPECIFIC_GRAVITY: 'Fine Aggregate — Specific Gravity & Water Absorption',
   FA_MOISTURE_CONTENT: 'Fine Aggregate — Moisture Content',
   FA_SILT_CLAY: 'Fine Aggregate — Silt & Clay (< 75 µm)',
+  FA_PASSING_0063: 'Fine Aggregate — Passing & Retained 0.063 mm Sieve',
   FA_BULKING: 'Fine Aggregate — Bulking of Sand',
   FA_ORGANIC_IMPURITIES: 'Fine Aggregate — Organic Impurities',
   CA_SIEVE_ANALYSIS: 'Coarse Aggregate — Sieve Analysis (PSD)',
@@ -75,6 +77,7 @@ export const LAB_TEST_SUBCATEGORIES: Record<LabTestTypeCode, LabTestSubCategory>
   FA_SPECIFIC_GRAVITY: 'FINE_AGGREGATE',
   FA_MOISTURE_CONTENT: 'FINE_AGGREGATE',
   FA_SILT_CLAY: 'FINE_AGGREGATE',
+  FA_PASSING_0063: 'FINE_AGGREGATE',
   FA_BULKING: 'FINE_AGGREGATE',
   FA_ORGANIC_IMPURITIES: 'FINE_AGGREGATE',
   CA_SIEVE_ANALYSIS: 'COARSE_AGGREGATE',
@@ -305,6 +308,7 @@ export interface UcsRawInput {
 import type {
   AggregateAcvRawInput,
   AggregateAivRawInput,
+  AggregatePassing0063RawInput,
   AggregateTfvRawInput,
   AggregateMoistureRawInput,
   AggregateSieveRawInput,
@@ -333,6 +337,7 @@ export type LabRawInput =
   | CoarseAggSgRawInput
   | AggregateMoistureRawInput
   | SiltClayRawInput
+  | AggregatePassing0063RawInput
   | SandBulkingRawInput
   | OrganicImpuritiesRawInput
   | AggregateAcvRawInput

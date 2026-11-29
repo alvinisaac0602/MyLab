@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit'
 import type {
   AcvAivResult,
+  AggregatePassing0063Result,
   AggregateSgResult,
   AggregateSieveResult,
   AggregateTfvResult,
@@ -889,6 +890,66 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
         doc,
         ['Trial', 'Initial dry (g)', 'Washed dry (g)', 'Loss (g)', '% Finer than 75 µm'],
         r.trials.map((t) => [t.trialId, t.initialDryMassG.toFixed(1), t.finalDryMassG.toFixed(1), t.lossMassG.toFixed(1), `${t.pctFiner75Um.toFixed(2)}%`])
+      )
+      break
+    }
+    case 'FA_PASSING_0063': {
+      const r = res as unknown as AggregatePassing0063Result
+      drawKeyValueGrid(doc, [
+        ['Controlled Form', 'HEL/TF/3-D (Rev 2, Issue 3) | Effective 2025-05-01'],
+        ['Standard / Method', 'AASHTO T 11 / BS EN 933-1 (0.063 mm Sieve Washing)'],
+        ['Source / Description', `${r.source || '—'} / ${r.sampleDescription || 'Fine Aggregate'}`],
+        [
+          'Average Passing / Retained 0.063 mm',
+          `${r.averagePctPassing0063 != null ? `${r.averagePctPassing0063.toFixed(2)}%` : '—'} passing · ${r.averagePctRetained0063 != null ? `${r.averagePctRetained0063.toFixed(2)}%` : '—'} retained`
+        ],
+        [
+          'Specification Limit',
+          r.specMaxPassingPct != null
+            ? `<= ${r.specMaxPassingPct}% (${r.specPass === true ? 'PASS' : r.specPass === false ? 'EXCEEDS LIMIT' : '—'})`
+            : 'Not specified'
+        ]
+      ])
+      const activeTrials = r.trials.filter((t) => t.active)
+      drawTable(
+        doc,
+        ['Parameter', 'Sym', ...activeTrials.map((t) => `Test ${t.trialId}`), 'Average'],
+        [
+          [
+            'Initial dry weight before washing (g)',
+            'A',
+            ...activeTrials.map((t) => t.initialDryMassAG.toFixed(1)),
+            activeTrials.length > 0
+              ? (activeTrials.reduce((a, b) => a + b.initialDryMassAG, 0) / activeTrials.length).toFixed(1)
+              : '—'
+          ],
+          [
+            'Dry weight after washing on 0.063 mm sieve (g)',
+            'B',
+            ...activeTrials.map((t) => t.dryMassAfterWashingBG.toFixed(1)),
+            activeTrials.length > 0
+              ? (activeTrials.reduce((a, b) => a + b.dryMassAfterWashingBG, 0) / activeTrials.length).toFixed(1)
+              : '—'
+          ],
+          [
+            'Weight passing 0.063 mm sieve (g)',
+            'A-B',
+            ...activeTrials.map((t) => (t.massPassingG != null ? t.massPassingG.toFixed(2) : '—')),
+            '—'
+          ],
+          [
+            'Fine passing 0.063 mm sieve (%)',
+            '%',
+            ...activeTrials.map((t) => (t.pctPassing0063 != null ? `${t.pctPassing0063.toFixed(2)}%` : '—')),
+            r.averagePctPassing0063 != null ? `${r.averagePctPassing0063.toFixed(2)}%` : '—'
+          ],
+          [
+            'Fine retained on 0.063 mm sieve (%)',
+            '%',
+            ...activeTrials.map((t) => (t.pctRetained0063 != null ? `${t.pctRetained0063.toFixed(2)}%` : '—')),
+            r.averagePctRetained0063 != null ? `${r.averagePctRetained0063.toFixed(2)}%` : '—'
+          ]
+        ]
       )
       break
     }

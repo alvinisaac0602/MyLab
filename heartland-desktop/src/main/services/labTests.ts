@@ -35,6 +35,7 @@ import {
   labSubmitSchema,
   moistureInputSchema,
   organicImpuritiesInputSchema,
+  passing0063InputSchema,
   proctorInputSchema,
   sandBulkingInputSchema,
   sieveInputSchema,
@@ -323,6 +324,8 @@ function validateRawInput(type: ImplementedLabTestCode, rawInput: unknown): LabR
       return coarseAggSgInputSchema.parse(rawInput)
     case 'FA_SILT_CLAY':
       return siltClayInputSchema.parse(rawInput)
+    case 'FA_PASSING_0063':
+      return passing0063InputSchema.parse(rawInput)
     case 'FA_BULKING':
       return sandBulkingInputSchema.parse(rawInput)
     case 'FA_ORGANIC_IMPURITIES':

@@ -166,6 +166,11 @@ export function LaboratoryTestsPage() {
                       HEL/TF/3-B
                     </span>
                   )}
+                  {t === 'FA_PASSING_0063' && (
+                    <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
+                      HEL/TF/3-D
+                    </span>
+                  )}
                   {t === 'CA_SPECIFIC_GRAVITY' && (
                     <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
                       HEL/TF/2-B

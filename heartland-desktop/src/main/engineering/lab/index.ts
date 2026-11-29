@@ -1,6 +1,7 @@
 import type {
   AggregateAcvRawInput,
   AggregateAivRawInput,
+  AggregatePassing0063RawInput,
   AggregateTfvRawInput,
   AggregateSieveRawInput,
   AtterbergRawInput,
@@ -34,6 +35,7 @@ import {
   calculateFlakiness,
   calculateLaAbrasion,
   calculateOrganicImpurities,
+  calculatePassing0063,
   calculateSandBulking,
   calculateSiltClay,
   calculateTfv
@@ -83,6 +85,8 @@ export function runLabCalculation(
       return calculateCoarseAggregateSg(rawInput as CoarseAggSgRawInput, CALCULATION_ENGINE_VERSION)
     case 'FA_SILT_CLAY':
       return calculateSiltClay(rawInput as SiltClayRawInput, CALCULATION_ENGINE_VERSION)
+    case 'FA_PASSING_0063':
+      return calculatePassing0063(rawInput as AggregatePassing0063RawInput, CALCULATION_ENGINE_VERSION)
     case 'FA_BULKING':
       return calculateSandBulking(rawInput as SandBulkingRawInput, CALCULATION_ENGINE_VERSION)
     case 'FA_ORGANIC_IMPURITIES':

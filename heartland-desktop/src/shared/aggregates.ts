@@ -84,6 +84,20 @@ export const AGG_FA_SG_DOC_META = {
   approvedBy: 'Eng. Lawrence Ojambo'
 } as const
 
+export const AGG_FA_PASSING_0063_DOC_META = {
+  formCode: 'HEL/TF/3-D',
+  title: 'RETAINED AND PASSING 0.063mm SIEVE',
+  standard: 'AASHTO T 11',
+  bsStandard: 'BS EN 933-1',
+  sieveSizeMm: 0.063,
+  section: 'TEST FORMS',
+  revNo: '2',
+  issueNo: '3',
+  effectiveDate: '2025-05-01',
+  revisionDate: '2030-04-30',
+  approvedBy: 'Eng. Lawrence Ojambo'
+} as const
+
 export const FA_HEL_TF_3A_SIEVES = [10, 6.3, 4.75, 3.36, 2.36, 2, 1.18, 1, 0.6, 0.425, 0.3, 0.15, 0.075] as const
 
 export const BS812_FLAKINESS_FRACTIONS = [
@@ -194,6 +208,29 @@ export interface SiltClayRawInput {
   washingMethod: string
   observations: string
   trials: SiltClayTrialInput[]
+}
+
+export interface Passing0063TrialInput {
+  trialId: string
+  initialDryMassAG: number
+  dryMassAfterWashingBG: number
+}
+
+export interface AggregatePassing0063RawInput {
+  projectName?: string
+  clientName?: string
+  sampleReference?: string
+  samplingDate?: string
+  testingDate?: string
+  source?: string
+  sampleDescription?: string
+  technicianName?: string
+  specMaxPassingPct?: number | null
+  preparedBy?: string
+  checkedBy?: string
+  approvedBy?: string
+  observations: string
+  trials: Passing0063TrialInput[]
 }
 
 export interface SandBulkingTrialInput {
@@ -660,4 +697,34 @@ export interface BulkDensityVoidsResult {
   averageLooseGCm3?: number | null
   averageLooseKgM3?: number | null
   averageLooseVoidsPct?: number | null
+}
+
+export interface Passing0063TrialResult {
+  trialId: string
+  active: boolean
+  initialDryMassAG: number
+  dryMassAfterWashingBG: number
+  massPassingG: number | null
+  pctPassing0063: number | null
+  pctRetained0063: number | null
+}
+
+export interface AggregatePassing0063Result {
+  projectName?: string
+  clientName?: string
+  sampleReference?: string
+  samplingDate?: string
+  testingDate?: string
+  source?: string
+  sampleDescription?: string
+  technicianName?: string
+  specMaxPassingPct: number | null
+  preparedBy?: string
+  checkedBy?: string
+  approvedBy?: string
+  observations: string
+  trials: Passing0063TrialResult[]
+  averagePctPassing0063: number | null
+  averagePctRetained0063: number | null
+  specPass: boolean | null
 }
