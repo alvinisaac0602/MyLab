@@ -21,20 +21,20 @@ export const DEFAULT_SILT_CLAY: SiltClayRawInput = {
   washingMethod: 'Decantation washing over 0.075 mm sieve (ASTM C117)',
   observations: '',
   trials: [
-    { trialId: 'T1', initialDryMassG: 500, finalDryMassG: 485 },
-    { trialId: 'T2', initialDryMassG: 500, finalDryMassG: 486 }
+    { trialId: 'T1', initialDryMassG: 0, finalDryMassG: 0 },
+    { trialId: 'T2', initialDryMassG: 0, finalDryMassG: 0 }
   ]
 }
 
 export const DEFAULT_SAND_BULKING: SandBulkingRawInput = {
-  moistureCondition: 'As-received damp sand',
+  moistureCondition: '',
   observations: '',
-  trials: [{ trialId: 'T1', initialWetVolumeMl: 240, saturatedVolumeMl: 200 }]
+  trials: [{ trialId: 'T1', initialWetVolumeMl: 0, saturatedVolumeMl: 0 }]
 }
 
 export const DEFAULT_ORGANIC: OrganicImpuritiesRawInput = {
   preparationMethod: '3% NaOH solution shaken and allowed to stand 24 h (ASTM C40)',
-  colourObserved: 'PLATE_2',
+  colourObserved: 'PLATE_1',
   standardReference: 'ASTM C40 Gardner Colour Standard No. 11 (Organic Plate No. 3)',
   observations: '',
   conclusion: 'SATISFACTORY'
@@ -43,17 +43,17 @@ export const DEFAULT_ORGANIC: OrganicImpuritiesRawInput = {
 export const DEFAULT_BULK_DENSITY_VOIDS: BulkDensityVoidsRawInput = {
   compactionMethod: 'COMPACTED',
   sampleSource: '',
-  sampleDescription: 'C/AGGREGATES',
+  sampleDescription: '',
   observations: '',
   trials: [
-    { trialId: 'A', measureMassG: 926.7, measurePlusAggMassG: 5131.0, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null },
-    { trialId: 'B', measureMassG: 926.7, measurePlusAggMassG: 5103.0, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null },
-    { trialId: 'C', measureMassG: 926.7, measurePlusAggMassG: 5117.0, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null }
+    { trialId: 'A', measureMassG: 0, measurePlusAggMassG: 0, measureVolumeL: 0, volumeCm3: 0, aggregateSg: null },
+    { trialId: 'B', measureMassG: 0, measurePlusAggMassG: 0, measureVolumeL: 0, volumeCm3: 0, aggregateSg: null },
+    { trialId: 'C', measureMassG: 0, measurePlusAggMassG: 0, measureVolumeL: 0, volumeCm3: 0, aggregateSg: null }
   ],
   looseTrials: [
-    { trialId: 'A', measureMassG: 926.7, measurePlusAggMassG: 4778.1, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null },
-    { trialId: 'B', measureMassG: 926.7, measurePlusAggMassG: 4816.1, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null },
-    { trialId: 'C', measureMassG: 926.7, measurePlusAggMassG: 4797.1, measureVolumeL: 2.659427, volumeCm3: 2659.427, aggregateSg: null }
+    { trialId: 'A', measureMassG: 0, measurePlusAggMassG: 0, measureVolumeL: 0, volumeCm3: 0, aggregateSg: null },
+    { trialId: 'B', measureMassG: 0, measurePlusAggMassG: 0, measureVolumeL: 0, volumeCm3: 0, aggregateSg: null },
+    { trialId: 'C', measureMassG: 0, measurePlusAggMassG: 0, measureVolumeL: 0, volumeCm3: 0, aggregateSg: null }
   ]
 }
 

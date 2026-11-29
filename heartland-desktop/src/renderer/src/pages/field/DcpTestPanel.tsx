@@ -6,7 +6,6 @@ import {
   Plus,
   RotateCcw,
   Save,
-  Sparkles,
   Trash2
 } from 'lucide-react'
 import {
@@ -33,80 +32,19 @@ import { call } from '../../api'
 import { useAsync } from '../../hooks'
 import { Alert, EmptyState, useToast } from '../../components/ui'
 
-/** Subset of Nakayomba FDN_RHS_SURFACE field readings (rows 17-42, including rod extension at row 38) for quick demo/verification. */
-const NAKAYOMBA_SAMPLE_ROWS: DcpExcelRowInput[] = [
-  { blows: 1, scaleReadingMm: 160 },
-  { blows: 1, scaleReadingMm: 235 },
-  { blows: 1, scaleReadingMm: 300 },
-  { blows: 1, scaleReadingMm: 356 },
-  { blows: 1, scaleReadingMm: 410 },
-  { blows: 1, scaleReadingMm: 456 },
-  { blows: 1, scaleReadingMm: 497 },
-  { blows: 1, scaleReadingMm: 534 },
-  { blows: 1, scaleReadingMm: 575 },
-  { blows: 1, scaleReadingMm: 609 },
-  { blows: 1, scaleReadingMm: 640 },
-  { blows: 1, scaleReadingMm: 679 },
-  { blows: 1, scaleReadingMm: 711 },
-  { blows: 1, scaleReadingMm: 738 },
-  { blows: 1, scaleReadingMm: 765 },
-  { blows: 1, scaleReadingMm: 796 },
-  { blows: 1, scaleReadingMm: 830 },
-  { blows: 1, scaleReadingMm: 860 },
-  { blows: 1, scaleReadingMm: 890 },
-  { blows: 1, scaleReadingMm: 918 },
-  { blows: 1, scaleReadingMm: 950 },
-  { blows: 2, scaleReadingMm: 80, rodExtended: true },
-  { blows: 2, scaleReadingMm: 142 },
-  { blows: 2, scaleReadingMm: 202 },
-  { blows: 2, scaleReadingMm: 274 },
-  { blows: 2, scaleReadingMm: 345 },
-  { blows: 2, scaleReadingMm: 407 },
-  { blows: 2, scaleReadingMm: 461 },
-  { blows: 2, scaleReadingMm: 508 },
-  { blows: 2, scaleReadingMm: 546 },
-  { blows: 2, scaleReadingMm: 581 },
-  { blows: 2, scaleReadingMm: 604 },
-  { blows: 2, scaleReadingMm: 635 },
-  { blows: 2, scaleReadingMm: 670 },
-  { blows: 2, scaleReadingMm: 701 },
-  { blows: 2, scaleReadingMm: 735 },
-  { blows: 2, scaleReadingMm: 760 },
-  { blows: 2, scaleReadingMm: 794 },
-  { blows: 2, scaleReadingMm: 820 },
-  { blows: 2, scaleReadingMm: 850 },
-  { blows: 2, scaleReadingMm: 879 },
-  { blows: 2, scaleReadingMm: 908 },
-  { blows: 2, scaleReadingMm: 935 },
-  { blows: 2, scaleReadingMm: 963 }
-]
-
 export const DEFAULT_DCP_INPUT: DcpRawInput = {
   initialDepthMm: 0,
   soilProfileNotes: '',
   includeEmpiricalCbrEstimate: true,
   entryMode: 'HEARTLAND_EXCEL',
-  zeroReadingMm: 75,
+  zeroReadingMm: 0,
   testStartDepthM: 0,
-  rodExtensionOffsetMm: 25,
+  rodExtensionOffsetMm: 0,
   cbrCorrelation: 'HEARTLAND_TRL',
   bearingIntervalM: 0.3,
   bearingFactorOfSafety: 3,
-  excelRows: [
-    { blows: 1, scaleReadingMm: 160 },
-    { blows: 1, scaleReadingMm: 235 },
-    { blows: 1, scaleReadingMm: 300 },
-    { blows: 1, scaleReadingMm: 356 },
-    { blows: 1, scaleReadingMm: 410 }
-  ],
-  readings: [
-    { cumulativeBlows: 0, penetrationMm: 0 },
-    { cumulativeBlows: 1, penetrationMm: 85 },
-    { cumulativeBlows: 2, penetrationMm: 160 },
-    { cumulativeBlows: 3, penetrationMm: 225 },
-    { cumulativeBlows: 4, penetrationMm: 281 },
-    { cumulativeBlows: 5, penetrationMm: 335 }
-  ]
+  excelRows: [{ blows: 0, scaleReadingMm: 0 }],
+  readings: []
 }
 
 const SERIES_COLORS = ['#1d4ed8', '#0f766e', '#b45309', '#7c3aed', '#be123c', '#0369a1']
@@ -239,21 +177,6 @@ export function DcpTestPanel({
         rodExtended: false
       }
     ])
-  }
-
-  const handleLoadSample = () => {
-    setTestPoint(testPoint || 'FOUNDATION_RHS_SURFACE')
-    setSoilProfileNotes('Reddish Brown Gravely SILT')
-    setWeather('SUNNY')
-    setZeroReadingMm(75)
-    setTestStartDepthM(0)
-    setRodExtensionOffsetMm(25)
-    setCbrCorrelation('HEARTLAND_TRL')
-    setBearingIntervalM(0.3)
-    setBearingFactorOfSafety(3)
-    setBearingOverrides([])
-    setExcelRows(NAKAYOMBA_SAMPLE_ROWS)
-    toast('success', 'Loaded Nakayomba FDN_RHS_SURFACE sample (44 readings incl. rod extension)')
   }
 
   const parseAndApplyTsv = (rawText: string, replaceAll: boolean) => {
@@ -469,14 +392,6 @@ export function DcpTestPanel({
                   onClick={() => setShowPasteBox((v) => !v)}
                 >
                   <ClipboardPaste className="h-3.5 w-3.5" /> Paste Excel Rows
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  onClick={handleLoadSample}
-                  title="Load Nakayomba Suspension Bridge FDN_RHS_SURFACE verification readings"
-                >
-                  <Sparkles className="h-3.5 w-3.5" /> Load Nakayomba Sample
                 </button>
               </>
             )}

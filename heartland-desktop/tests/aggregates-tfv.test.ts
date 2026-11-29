@@ -19,7 +19,25 @@ import {
   exportAggTfvXlsx,
   generateAggTfvXlsxBuffer
 } from '../src/main/services/aggregateTfvExport'
-import { DEFAULT_TFV_INPUT } from '../src/renderer/src/pages/lab/AggregateTfvPanel'
+const SAMPLE_TFV_INPUT: AggregateTfvRawInput = {
+  sampleDescription: 'Crushed Granite 10–14 mm',
+  source: 'Quarry A',
+  testSieveMm: 2.36,
+  specMinTfvKn: 110,
+  specMinWetDryPct: 75,
+  approvedBy: AGG_TFV_DOC_META.approvedBy,
+  observations: '',
+  dryTrials: [
+    { trialId: '1', crushingForceKn: 215, massAfterCrushingM1G: 2910, massRetainedM3G: 2622, massPassingM2G: 288, discarded: false },
+    { trialId: '2', crushingForceKn: 215, massAfterCrushingM1G: 2905, massRetainedM3G: 2612, massPassingM2G: 293, discarded: false },
+    { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false }
+  ],
+  soakedTrials: [
+    { trialId: '1', crushingForceKn: 190, massAfterCrushingM1G: 2900, massRetainedM3G: 2605, massPassingM2G: 295, discarded: false },
+    { trialId: '2', crushingForceKn: 190, massAfterCrushingM1G: 2895, massRetainedM3G: 2602, massPassingM2G: 293, discarded: false },
+    { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false }
+  ]
+}
 
 describe('Aggregate 10% Fines Value (TFV Dry & Soaked) — HEL/TF/2-F (BS 812: Part 111: 1990)', () => {
   it('defines exact HEL/TF/2-F controlled document metadata and thresholds', () => {
@@ -39,7 +57,7 @@ describe('Aggregate 10% Fines Value (TFV Dry & Soaked) — HEL/TF/2-F (BS 812: P
     // Dry 1: 288 / 2910 * 100 = 9.90%, Dry 2: 293 / 2905 * 100 = 10.09%, mean m = 10.00%, f = 215 -> F_dry = (14*215)/(10+4) = 215.0 kN
     // Soaked 1: 295 / 2900 * 100 = 10.17%, Soaked 2: 293 / 2895 * 100 = 10.12%, mean m = 10.15%, f = 190 -> F_soaked = (14*190)/(14.15) = 188.0 kN
     // Wet/Dry = 188.0 / 215.0 * 100 = 87.4%
-    const out = calculateTfv(DEFAULT_TFV_INPUT, '1.1.0')
+    const out = calculateTfv(SAMPLE_TFV_INPUT, '1.1.0')
     expect(out.validation).toHaveLength(0)
 
     expect(out.results.dry.trials[2].active).toBe(false)
@@ -126,7 +144,7 @@ describe('Aggregate 10% Fines Value (TFV Dry & Soaked) — HEL/TF/2-F (BS 812: P
       })
 
       const rawInput: AggregateTfvRawInput = {
-        ...DEFAULT_TFV_INPUT,
+        ...SAMPLE_TFV_INPUT,
         projectName: project.name,
         clientName: client.name,
         sampleReference: sample.reference

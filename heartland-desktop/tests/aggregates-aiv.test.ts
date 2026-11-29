@@ -19,7 +19,48 @@ import {
   exportAggAivXlsx,
   generateAggAivXlsxBuffer
 } from '../src/main/services/aggregateAivExport'
-import { DEFAULT_HEL_AIV_INPUT } from '../src/renderer/src/pages/lab/AggregateAivPanel'
+const SAMPLE_HEL_AIV_INPUT: AggregateAivRawInput = {
+  sampleDescription: 'Crushed Granite 10–14 mm',
+  source: 'Quarry A',
+  specifiedLimit: '≤ 30% Wearing Surface / ≤ 45% Other Concrete',
+  approvedBy: AGG_AIV_DOC_META.approvedBy,
+  observations: '',
+  trials: [
+    {
+      trialId: 'Run 1',
+      aggregateFraction: '10–14 mm',
+      testSieveMm: 2.36,
+      initialMassG: 350.0,
+      massAfterCrushingG: 350.0,
+      retainedMassG: 292.2,
+      passingMassG: 57.6,
+      appliedLoadKn: null,
+      blows: 15
+    },
+    {
+      trialId: 'Run 2',
+      aggregateFraction: '10–14 mm',
+      testSieveMm: 2.36,
+      initialMassG: 352.0,
+      massAfterCrushingG: 351.8,
+      retainedMassG: 293.8,
+      passingMassG: 57.8,
+      appliedLoadKn: null,
+      blows: 15
+    },
+    {
+      trialId: 'Run 3',
+      aggregateFraction: '10–14 mm',
+      testSieveMm: 2.36,
+      initialMassG: 348.5,
+      massAfterCrushingG: 348.4,
+      retainedMassG: 290.5,
+      passingMassG: 57.7,
+      appliedLoadKn: null,
+      blows: 15
+    }
+  ]
+}
 
 describe('Aggregate Impact Value (A.I.V.) — HEL/TF/2-G (BS 812: Part 112: 1990)', () => {
   it('defines exact HEL/TF/2-G controlled document metadata', () => {
@@ -36,7 +77,7 @@ describe('Aggregate Impact Value (A.I.V.) — HEL/TF/2-G (BS 812: Part 112: 1990
     // Run 1: 57.6 / 350.0 = 16.5% (check: 292.2 + 57.6 = 349.8 vs 350.0 -> diff -0.2 g, OK)
     // Run 2: 57.8 / 351.8 = 16.4% (check: 293.8 + 57.8 = 351.6 vs 351.8 -> diff -0.2 g, OK)
     // Run 3: 57.7 / 348.4 = 16.6% (check: 290.5 + 57.7 = 348.2 vs 348.4 -> diff -0.2 g, OK)
-    const out = calculateAiv(DEFAULT_HEL_AIV_INPUT, '1.1.0')
+    const out = calculateAiv(SAMPLE_HEL_AIV_INPUT, '1.1.0')
     expect(out.validation).toHaveLength(0)
     expect(out.results.trials.map((t) => t.valuePct)).toEqual([16.5, 16.4, 16.6])
     expect(out.results.averagePct).toBe(16.5)
@@ -155,7 +196,7 @@ describe('Aggregate Impact Value (A.I.V.) — HEL/TF/2-G (BS 812: Part 112: 1990
       })
 
       const rawInput: AggregateAivRawInput = {
-        ...DEFAULT_HEL_AIV_INPUT,
+        ...SAMPLE_HEL_AIV_INPUT,
         projectName: project.name,
         clientName: client.name,
         sampleReference: sample.reference

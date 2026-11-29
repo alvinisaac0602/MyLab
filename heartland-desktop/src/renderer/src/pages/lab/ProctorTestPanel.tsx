@@ -29,8 +29,8 @@ const emptyProctorPt = (n: number): ProctorPointInput => ({
 
 export const DEFAULT_PROCTOR_INPUT: ProctorRawInput = {
   compactionEffort: 'MODIFIED',
-  mouldVolumeCm3: 2086.8,
-  mouldMassG: 5390.0,
+  mouldVolumeCm3: 0,
+  mouldMassG: 0,
   specificGravityGs: null,
   points: [1, 2, 3, 4, 5].map(emptyProctorPt)
 }

@@ -18,7 +18,28 @@ import {
   generateAggSgXlsxBuffer,
   exportAggSgXlsx
 } from '../src/main/services/aggregateSgExport'
-import { GLA_QUARRY_PRESETS } from '../src/renderer/src/pages/lab/AggregateSgAbsorptionPanel'
+const COARSE_SG_FIXTURES = {
+  '5-14mm': {
+    sampleDescription: 'C/Agg 5-14mm',
+    materialDescription: 'Crushed Granite 5-14mm',
+    source: 'Quarry A',
+    method: 'VESSEL' as const,
+    trials: [
+      { trialId: 'Test 1', vesselNo: 'V-01', ssdMassInAirBG: 1810.5, basketSampleInWaterBG: 3518.2, emptyBasketInWaterCG: 2401.1, ovenDryMassInAirAG: 1801.1, apparentMassInWaterCG: 1117.1, waterTempC: 23 },
+      { trialId: 'Test 2', vesselNo: 'V-02', ssdMassInAirBG: 1811.2, basketSampleInWaterBG: 3518.9, emptyBasketInWaterCG: 2401.1, ovenDryMassInAirAG: 1801.8, apparentMassInWaterCG: 1117.8, waterTempC: 23 }
+    ]
+  },
+  '12-20mm': {
+    sampleDescription: 'C/Agg 12-20mm',
+    materialDescription: 'Crushed Granite 12-20mm',
+    source: 'Quarry A',
+    method: 'VESSEL' as const,
+    trials: [
+      { trialId: 'Test 1', vesselNo: 'V-01', ssdMassInAirBG: 1812.8, basketSampleInWaterBG: 3520.4, emptyBasketInWaterCG: 2402.0, ovenDryMassInAirAG: 1803.4, apparentMassInWaterCG: 1118.4, waterTempC: 23 },
+      { trialId: 'Test 2', vesselNo: 'V-02', ssdMassInAirBG: 1813.5, basketSampleInWaterBG: 3521.1, emptyBasketInWaterCG: 2402.0, ovenDryMassInAirAG: 1804.1, apparentMassInWaterCG: 1119.1, waterTempC: 23 }
+    ]
+  }
+}
 
 describe('Aggregate Specific Gravity & Water Absorption (HEL/TF/2-B — BS EN 1097-6:2013)', () => {
   it('has correct controlled document metadata according to HEL/TF/2-B', () => {
@@ -98,36 +119,16 @@ describe('Aggregate Specific Gravity & Water Absorption (HEL/TF/2-B — BS EN 10
     expect(results.averageWaterAbsorptionPct).toBe(0.278)
   })
 
-  it('calculates GLA QUARRY 5-14mm and 12-20mm presets correctly', () => {
-    // 5-14mm preset
-    const p5_14 = GLA_QUARRY_PRESETS.find((p) => p.name.includes('5-14mm'))!
-    const res5_14 = calculateCoarseAggregateSg(
-      {
-        sampleDescription: p5_14.sampleDescription,
-        materialDescription: p5_14.materialDescription,
-        source: p5_14.source,
-        method: p5_14.method,
-        trials: p5_14.trials
-      },
-      '1.0.0'
-    )
+  it('calculates 5-14mm and 12-20mm aggregate SG & absorption fixtures correctly', () => {
+    const p5_14 = COARSE_SG_FIXTURES['5-14mm']
+    const res5_14 = calculateCoarseAggregateSg(p5_14, '1.0.0')
     expect(res5_14.results.averageBulkSgOd).toBe(2.598)
     expect(res5_14.results.averageBulkSgSsd).toBe(2.612)
     expect(res5_14.results.averageApparentSg).toBe(2.634)
     expect(res5_14.results.averageWaterAbsorptionPct).toBe(0.522)
 
-    // 12-20mm preset
-    const p12_20 = GLA_QUARRY_PRESETS.find((p) => p.name.includes('12-20mm'))!
-    const res12_20 = calculateCoarseAggregateSg(
-      {
-        sampleDescription: p12_20.sampleDescription,
-        materialDescription: p12_20.materialDescription,
-        source: p12_20.source,
-        method: p12_20.method,
-        trials: p12_20.trials
-      },
-      '1.0.0'
-    )
+    const p12_20 = COARSE_SG_FIXTURES['12-20mm']
+    const res12_20 = calculateCoarseAggregateSg(p12_20, '1.0.0')
     expect(res12_20.results.averageBulkSgOd).toBe(2.598)
     expect(res12_20.results.averageBulkSgSsd).toBe(2.611)
     expect(res12_20.results.averageApparentSg).toBe(2.633)

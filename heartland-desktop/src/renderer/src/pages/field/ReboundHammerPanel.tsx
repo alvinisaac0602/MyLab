@@ -6,13 +6,13 @@ import { strOrNull } from '../../hooks'
 import { Alert, EmptyState, Field } from '../../components/ui'
 
 export const DEFAULT_REBOUND_INPUT: ReboundHammerRawInput = {
-  concreteElementId: 'Column C1',
+  concreteElementId: '',
   testLocationNote: '',
   hammerSerialNo: '',
   calibrationDate: null,
   orientation: 'HORIZONTAL',
   orientationCorrection: 0,
-  readings: [38, 40, 39, 41, 40, 39, 42, 40, 41, 39]
+  readings: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 }
 
 export function ReboundHammerPanel({

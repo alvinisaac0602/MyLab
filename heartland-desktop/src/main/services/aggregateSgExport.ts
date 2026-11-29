@@ -91,8 +91,8 @@ function resolveSgData(row: AggSgDbRow): {
     let raw: FineAggSgRawInput = {
       sampleDescription: row.sample_reference,
       trials: [
-        { trialId: 'T1', ovenDryMassAG: 492, ssdMassBG: 500, pycnometerWaterMassCG: 650, pycnometerSampleWaterMassDG: 960, waterTempC: 23 },
-        { trialId: 'T2', ovenDryMassAG: 492, ssdMassBG: 500, pycnometerWaterMassCG: 650, pycnometerSampleWaterMassDG: 960, waterTempC: 23 }
+        { trialId: 'Test 1', pycnometerNo: '', ovenDryMassAG: 0, ssdMassBG: 0, pycnometerWaterMassCG: 0, pycnometerSampleWaterMassDG: 0, waterTempC: null },
+        { trialId: 'Test 2', pycnometerNo: '', ovenDryMassAG: 0, ssdMassBG: 0, pycnometerWaterMassCG: 0, pycnometerSampleWaterMassDG: 0, waterTempC: null }
       ]
     }
     if (row.raw_json) {
@@ -112,8 +112,8 @@ function resolveSgData(row: AggSgDbRow): {
   let raw: CoarseAggSgRawInput = {
     sampleDescription: row.sample_reference,
     method: 'VESSEL',
-    source: 'GLA QUARRY',
-    materialDescription: 'C/Agg 5-10mm',
+    source: '',
+    materialDescription: '',
     projectName: row.project_name,
     clientName: row.client_name,
     sampleNo: row.sample_reference,
@@ -121,23 +121,23 @@ function resolveSgData(row: AggSgDbRow): {
     trials: [
       {
         trialId: 'Test 1',
-        vesselNo: 'V-01',
-        ssdMassInAirBG: 1802.4,
-        basketSampleInWaterBG: 3512.6,
-        emptyBasketInWaterCG: 2399.8,
-        ovenDryMassInAirAG: 1797.4,
-        apparentMassInWaterCG: 1112.8,
-        waterTempC: 23
+        vesselNo: '',
+        ssdMassInAirBG: 0,
+        basketSampleInWaterBG: 0,
+        emptyBasketInWaterCG: 0,
+        ovenDryMassInAirAG: 0,
+        apparentMassInWaterCG: 0,
+        waterTempC: null
       },
       {
         trialId: 'Test 2',
-        vesselNo: 'V-02',
-        ssdMassInAirBG: 1805.0,
-        basketSampleInWaterBG: 3515.0,
-        emptyBasketInWaterCG: 2400.0,
-        ovenDryMassInAirAG: 1800.0,
-        apparentMassInWaterCG: 1115.0,
-        waterTempC: 23
+        vesselNo: '',
+        ssdMassInAirBG: 0,
+        basketSampleInWaterBG: 0,
+        emptyBasketInWaterCG: 0,
+        ovenDryMassInAirAG: 0,
+        apparentMassInWaterCG: 0,
+        waterTempC: null
       }
     ]
   }
@@ -829,7 +829,7 @@ export function buildGeneralSummarySheet(
     const methodStr = isCoarse
       ? (coarseRaw.method === 'VESSEL' ? 'Vessel' : 'Wire Basket')
       : 'Pycnometer (AASHTO T 84)'
-    const sourceStr = isCoarse ? (coarseRaw.source || 'GLA QUARRY') : (fineRaw.source || '—')
+    const sourceStr = isCoarse ? (coarseRaw.source || '—') : (fineRaw.source || '—')
     const descStr = isCoarse
       ? (coarseRaw.materialDescription || rec.row.sample_reference)
       : (fineRaw.materialDescription || fineRaw.sampleDescription || rec.row.sample_reference)

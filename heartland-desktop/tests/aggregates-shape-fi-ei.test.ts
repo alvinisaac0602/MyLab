@@ -25,10 +25,41 @@ import {
   exportAggShapeXlsx,
   generateAggShapeXlsxBuffer
 } from '../src/main/services/aggregateShapeExport'
-import {
-  DEFAULT_ELONGATION_INPUT,
-  DEFAULT_FLAKINESS_INPUT
-} from '../src/renderer/src/pages/lab/AggregateShapePanel'
+const SAMPLE_FLAKINESS_INPUT: FlakinessRawInput = {
+  sampleDescription: 'C/Agg 12-20mm',
+  materialSource: 'Quarry A',
+  approvedBy: AGG_SHAPE_DOC_META.approvedBy,
+  observations: '',
+  fractions: BS812_FLAKINESS_FRACTIONS.map((f) => {
+    if (f.passingMm === 28 && f.retainedMm === 20) {
+      return { fractionLabel: '28–20 mm', sieveRangeMm: '28 / 20', passingMm: 28, retainedMm: 20, gaugeDimensionMm: 14.4, fractionMassG: 140, gaugeMassG: 20 }
+    }
+    if (f.passingMm === 20 && f.retainedMm === 14) {
+      return { fractionLabel: '20–14 mm', sieveRangeMm: '20 / 14', passingMm: 20, retainedMm: 14, gaugeDimensionMm: 10.2, fractionMassG: 1850, gaugeMassG: 418 }
+    }
+    if (f.passingMm === 14 && f.retainedMm === 10) {
+      return { fractionLabel: '14–10 mm', sieveRangeMm: '14 / 10', passingMm: 14, retainedMm: 10, gaugeDimensionMm: 7.2, fractionMassG: 810, gaugeMassG: 227 }
+    }
+    return { fractionLabel: `${f.passingMm}–${f.retainedMm} mm`, sieveRangeMm: `${f.passingMm} / ${f.retainedMm}`, passingMm: f.passingMm, retainedMm: f.retainedMm, gaugeDimensionMm: f.slotWidthMm, fractionMassG: 0, gaugeMassG: 0 }
+  })
+}
+
+const SAMPLE_ELONGATION_INPUT: ElongationRawInput = {
+  sampleDescription: 'C/Agg 12-20mm',
+  materialSource: 'Quarry A',
+  approvedBy: AGG_SHAPE_DOC_META.approvedBy,
+  observations: '',
+  fractions: BS812_ELONGATION_FRACTIONS.map((f) => {
+    if (f.passingMm === 20 && f.retainedMm === 14) {
+      return { fractionLabel: '20–14 mm', sieveRangeMm: '20 / 14', passingMm: 20, retainedMm: 14, gaugeDimensionMm: 30.6, fractionMassG: 1500, gaugeMassG: 315 }
+    }
+    if (f.passingMm === 14 && f.retainedMm === 10) {
+      return { fractionLabel: '14–10 mm', sieveRangeMm: '14 / 10', passingMm: 14, retainedMm: 10, gaugeDimensionMm: 21.6, fractionMassG: 700, gaugeMassG: 168 }
+    }
+    return { fractionLabel: `${f.passingMm}–${f.retainedMm} mm`, sieveRangeMm: `${f.passingMm} / ${f.retainedMm}`, passingMm: f.passingMm, retainedMm: f.retainedMm, gaugeDimensionMm: f.pinGapMm, fractionMassG: 0, gaugeMassG: 0 }
+  }),
+  companionFractions: SAMPLE_FLAKINESS_INPUT.fractions
+}
 
 describe('Flakiness Index (FI) & Elongation Index (EI) — HEL/TF/2-E (BS 812: 105.1 / 105.2)', () => {
   it('defines exact HEL/TF/2-E controlled metadata and BS 812 sieve/gauge dimensions', () => {
@@ -51,7 +82,7 @@ describe('Flakiness Index (FI) & Elongation Index (EI) — HEL/TF/2-E (BS 812: 1
   it('calculates Flakiness Index (FI) with zero-mass rows and < 5% fraction exclusion', () => {
     // GLA QUARRY C/Agg 12-20mm default benchmark:
     // 28-20: 140g (5.0% - included), 20-14: 1850g (66.1%), 14-10: 810g (28.9%) -> FI = 665 / 2800 = 23.8%
-    const bench = calculateFlakiness(DEFAULT_FLAKINESS_INPUT, '1.1.0')
+    const bench = calculateFlakiness(SAMPLE_FLAKINESS_INPUT, '1.1.0')
     expect(bench.validation.filter((v) => v.severity === 'error')).toHaveLength(0)
     expect(bench.results.subTotalMassG).toBe(2800)
     expect(bench.results.totalTestedMassG).toBe(2800)
@@ -83,7 +114,7 @@ describe('Flakiness Index (FI) & Elongation Index (EI) — HEL/TF/2-E (BS 812: 1
 
   it('calculates Elongation Index (EI) with < 5% exclusion and companion FI section', () => {
     const input: ElongationRawInput = {
-      ...DEFAULT_ELONGATION_INPUT,
+      ...SAMPLE_ELONGATION_INPUT,
       fractions: [
         { fractionLabel: '50–37.5 mm', sieveRangeMm: '50 / 37.5', passingMm: 50, retainedMm: 37.5, gaugeDimensionMm: 78.75, fractionMassG: 0, gaugeMassG: 0 },
         { fractionLabel: '37.5–28 mm', sieveRangeMm: '37.5 / 28', passingMm: 37.5, retainedMm: 28, gaugeDimensionMm: 58.95, fractionMassG: 60, gaugeMassG: 30 }, // 3% -> excluded
@@ -92,7 +123,7 @@ describe('Flakiness Index (FI) & Elongation Index (EI) — HEL/TF/2-E (BS 812: 1
         { fractionLabel: '14–10 mm', sieveRangeMm: '14 / 10', passingMm: 14, retainedMm: 10, gaugeDimensionMm: 21.6, fractionMassG: 700, gaugeMassG: 140 },
         { fractionLabel: '10–6.3 mm', sieveRangeMm: '10 / 6.3', passingMm: 10, retainedMm: 6.3, gaugeDimensionMm: 14.67, fractionMassG: 0, gaugeMassG: 0 }
       ],
-      companionFractions: DEFAULT_FLAKINESS_INPUT.fractions
+      companionFractions: SAMPLE_FLAKINESS_INPUT.fractions
     }
 
     const res = calculateElongation(input, '1.1.0')
@@ -160,13 +191,13 @@ describe('Flakiness Index (FI) & Elongation Index (EI) — HEL/TF/2-E (BS 812: 1
       })
 
       const rawInput: FlakinessRawInput = {
-        ...DEFAULT_FLAKINESS_INPUT,
+        ...SAMPLE_FLAKINESS_INPUT,
         projectName: project.name,
         clientName: client.name,
         sampleReference: sample.reference,
         totalSampleMassG: 2800,
         companionTotalSampleMassG: 2200,
-        companionFractions: DEFAULT_ELONGATION_INPUT.fractions
+        companionFractions: SAMPLE_ELONGATION_INPUT.fractions
       }
 
       saveLabMeasurements(ctx.db, director, { id: labTest.id, rawInput })

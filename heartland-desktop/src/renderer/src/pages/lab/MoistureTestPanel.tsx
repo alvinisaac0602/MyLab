@@ -5,8 +5,8 @@ import { StatusBadge } from '../../components/ui'
 
 export const DEFAULT_MOISTURE_INPUT: MoistureRawInput = {
   trials: [
-    { containerId: 'Tin 1', containerMassG: 15, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
-    { containerId: 'Tin 2', containerMassG: 15, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
+    { containerId: 'Tin 1', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
+    { containerId: 'Tin 2', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
   ]
 }
 

@@ -22,10 +22,10 @@ const BS882_10_20_LIMITS: Record<number, [number, number]> = {
 export function defaultAggregateSieveInput(kind: 'FINE' | 'COARSE'): AggregateSieveRawInput {
   const stack = kind === 'FINE' ? FA_DEFAULT_SIEVES : CA_DEFAULT_SIEVES
   return {
-    sampleDescription: kind === 'COARSE' ? 'C/Agg 10-20mm' : '',
+    sampleDescription: '',
     source: '',
     specTitle: kind === 'COARSE' ? 'BS 882 : 1992 : TABLE 3' : '',
-    totalDryMassG: kind === 'FINE' ? 500 : 2900,
+    totalDryMassG: 0,
     dryMassAfterWashingG: null,
     panMassG: 0,
     washingUsed: false,
@@ -240,7 +240,7 @@ export function AggregateSievePanel({
                 <input
                   className="h-7 w-full bg-transparent px-2 text-xs text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600"
                   disabled={!canEdit}
-                  placeholder="e.g. C/Agg 10-20mm"
+                  placeholder="Material description"
                   value={sampleDescription}
                   onChange={(e) => setSampleDescription(e.target.value)}
                 />

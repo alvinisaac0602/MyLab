@@ -23,7 +23,56 @@ import {
   exportAggFaSieveXlsx,
   generateAggFaSieveXlsxBuffer
 } from '../src/main/services/aggregateFaSieveExport'
-import { DEFAULT_FA_SIEVE_INPUT, FA_SIEVE_PRESETS } from '../src/renderer/src/pages/lab/FineAggregateSievePanel'
+const FA_SIEVE_FIXTURES = {
+  RIVER_SAND: {
+    sampleDescription: 'Natural River Sand (0–5 mm)',
+    source: 'River Source',
+    specTitle: 'BS 882:1992 (Table 4 — Medium M)',
+    totalDryMassG: 500,
+    dryMassAfterWashingG: 488,
+    panMassG: 5,
+    washingUsed: true,
+    sieves: [
+      { sieveSizeMm: 10, massRetainedG: 0, lowerLimitPct: 100, upperLimitPct: 100 },
+      { sieveSizeMm: 6.3, massRetainedG: 0, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 4.75, massRetainedG: 15, lowerLimitPct: 89, upperLimitPct: 100 },
+      { sieveSizeMm: 3.36, massRetainedG: 18, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 2.36, massRetainedG: 37, lowerLimitPct: 65, upperLimitPct: 100 },
+      { sieveSizeMm: 2, massRetainedG: 14, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 1.18, massRetainedG: 71, lowerLimitPct: 45, upperLimitPct: 100 },
+      { sieveSizeMm: 1, massRetainedG: 18, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 0.6, massRetainedG: 112, lowerLimitPct: 25, upperLimitPct: 80 },
+      { sieveSizeMm: 0.425, massRetainedG: 48, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 0.3, massRetainedG: 72, lowerLimitPct: 5, upperLimitPct: 48 },
+      { sieveSizeMm: 0.15, massRetainedG: 62, lowerLimitPct: 0, upperLimitPct: 15 },
+      { sieveSizeMm: 0.075, massRetainedG: 16, lowerLimitPct: null, upperLimitPct: null }
+    ]
+  },
+  QUARRY_DUST: {
+    sampleDescription: 'Crushed Quarry Dust (0–5 mm)',
+    source: 'Quarry A',
+    specTitle: 'BS 882:1992 (Table 4 — Overall)',
+    totalDryMassG: 500,
+    dryMassAfterWashingG: 440,
+    panMassG: 20,
+    washingUsed: true,
+    sieves: [
+      { sieveSizeMm: 10, massRetainedG: 0, lowerLimitPct: 100, upperLimitPct: 100 },
+      { sieveSizeMm: 6.3, massRetainedG: 0, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 4.75, massRetainedG: 12, lowerLimitPct: 89, upperLimitPct: 100 },
+      { sieveSizeMm: 3.36, massRetainedG: 28, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 2.36, massRetainedG: 45, lowerLimitPct: 60, upperLimitPct: 100 },
+      { sieveSizeMm: 2, massRetainedG: 20, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 1.18, massRetainedG: 62, lowerLimitPct: 30, upperLimitPct: 100 },
+      { sieveSizeMm: 1, massRetainedG: 22, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 0.6, massRetainedG: 70, lowerLimitPct: 15, upperLimitPct: 100 },
+      { sieveSizeMm: 0.425, massRetainedG: 35, lowerLimitPct: null, upperLimitPct: null },
+      { sieveSizeMm: 0.3, massRetainedG: 48, lowerLimitPct: 5, upperLimitPct: 70 },
+      { sieveSizeMm: 0.15, massRetainedG: 45, lowerLimitPct: 0, upperLimitPct: 15 },
+      { sieveSizeMm: 0.075, massRetainedG: 33, lowerLimitPct: null, upperLimitPct: null }
+    ]
+  }
+}
 
 describe('Fine Aggregate Sieve Analysis — HEL/TF/3-A (BS EN 933-1:2012)', () => {
   it('defines exact HEL/TF/3-A controlled metadata and 13-sieve BS stack', () => {
@@ -39,8 +88,7 @@ describe('Fine Aggregate Sieve Analysis — HEL/TF/3-A (BS EN 933-1:2012)', () =
 
   it('computes BS EN 933-1 washing mass balance (M3 & M2), Fineness Modulus, D-values, and BS 882 compliance', () => {
     const washedInput: AggregateSieveRawInput = {
-      ...DEFAULT_FA_SIEVE_INPUT,
-      ...FA_SIEVE_PRESETS.RIVER_SAND,
+      ...FA_SIEVE_FIXTURES.RIVER_SAND,
       projectName: 'Highway Upgrading',
       clientName: 'Client A',
       sampleReference: 'FA-01'
@@ -65,7 +113,7 @@ describe('Fine Aggregate Sieve Analysis — HEL/TF/3-A (BS EN 933-1:2012)', () =
 
     // Non-compliant Quarry Dust sample (excess fines passing 0.15 mm)
     const outOfSpec = calculateAggregateSieve(
-      { ...DEFAULT_FA_SIEVE_INPUT, ...FA_SIEVE_PRESETS.QUARRY_DUST },
+      FA_SIEVE_FIXTURES.QUARRY_DUST,
       'FINE',
       '1.1.0'
     )
@@ -116,8 +164,7 @@ describe('Fine Aggregate Sieve Analysis — HEL/TF/3-A (BS EN 933-1:2012)', () =
       })
 
       const rawInput: AggregateSieveRawInput = {
-        ...DEFAULT_FA_SIEVE_INPUT,
-        ...FA_SIEVE_PRESETS.RIVER_SAND,
+        ...FA_SIEVE_FIXTURES.RIVER_SAND,
         projectName: project.name,
         clientName: client.name,
         sampleReference: sample.reference,

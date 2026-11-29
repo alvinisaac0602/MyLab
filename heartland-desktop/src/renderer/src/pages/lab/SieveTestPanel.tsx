@@ -14,7 +14,7 @@ export const BS_EN_ISO_17892_4_SIEVES = [
 ]
 
 export const DEFAULT_SIEVE_INPUT: SieveRawInput = {
-  totalDryMassG: 1000,
+  totalDryMassG: 0,
   dryMassAfterWashingG: null,
   panMassG: 0,
   washingUsed: true,

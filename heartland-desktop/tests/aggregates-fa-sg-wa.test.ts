@@ -22,7 +22,26 @@ import {
   exportAggSgXlsx,
   generateAggSgXlsxBuffer
 } from '../src/main/services/aggregateSgExport'
-import { DEFAULT_FINE_AGG_SG, FA_SG_PRESETS } from '../src/renderer/src/pages/lab/AggregateSgAbsorptionPanel'
+const SAMPLE_FINE_AGG_SG: FineAggSgRawInput = {
+  sampleDescription: 'Quarry Dust',
+  source: 'Quarry A',
+  materialDescription: 'Quarry Dust (0–5 mm)',
+  approvedBy: AGG_FA_SG_DOC_META.approvedBy,
+  trials: [
+    { trialId: 'Test 1', pycnometerNo: 'P-01', ssdMassBG: 500.0, pycnometerSampleWaterMassDG: 952.1, pycnometerWaterMassCG: 650.0, ovenDryMassAG: 496.5, waterTempC: 23 },
+    { trialId: 'Test 2', pycnometerNo: 'P-02', ssdMassBG: 500.0, pycnometerSampleWaterMassDG: 951.9, pycnometerWaterMassCG: 650.0, ovenDryMassAG: 496.4, waterTempC: 23 }
+  ]
+}
+
+const SAMPLE_FINE_SG_ALT: FineAggSgRawInput = {
+  sampleDescription: 'Quarry Dust',
+  source: 'Quarry B',
+  materialDescription: 'Crushed Granite Quarry Dust',
+  trials: [
+    { trialId: 'Test 1', pycnometerNo: 'P-01', ssdMassBG: 500.0, pycnometerSampleWaterMassDG: 952.6, pycnometerWaterMassCG: 650.0, ovenDryMassAG: 496.8, waterTempC: 23 },
+    { trialId: 'Test 2', pycnometerNo: 'P-02', ssdMassBG: 500.0, pycnometerSampleWaterMassDG: 952.8, pycnometerWaterMassCG: 650.0, ovenDryMassAG: 496.9, waterTempC: 23 }
+  ]
+}
 
 describe('Fine Aggregate Specific Gravity & Water Absorption — HEL/TF/3-B (AASHTO T 84)', () => {
   it('defines exact HEL/TF/3-B controlled document metadata', () => {
@@ -39,7 +58,7 @@ describe('Fine Aggregate Specific Gravity & Water Absorption — HEL/TF/3-B (AAS
     // Test 1: A = 500.0, B = 952.1, C = 650.0, D = 496.5 => disp = 500 + 650 - 952.1 = 197.9
     // Bulk OD = 496.5 / 197.9 = 2.509; Bulk SSD = 500 / 197.9 = 2.527; App = 496.5 / (496.5 + 650 - 952.1) = 496.5 / 194.4 = 2.554
     // Water Abs = ((500 - 496.5) / 496.5) * 100 = 0.70
-    const out = calculateFineAggregateSg(DEFAULT_FINE_AGG_SG, '1.1.0')
+    const out = calculateFineAggregateSg(SAMPLE_FINE_AGG_SG, '1.1.0')
     expect(out.validation.filter((v) => v.severity === 'error')).toHaveLength(0)
 
     const t1 = out.results.trials[0]
@@ -54,17 +73,7 @@ describe('Fine Aggregate Specific Gravity & Water Absorption — HEL/TF/3-B (AAS
     expect(t1.apparentSg).toBe(2.554)
     expect(t1.waterAbsorptionPct).toBe(0.7)
 
-    // GLA QUARRY preset
-    const gla = FA_SG_PRESETS[1]
-    const glaOut = calculateFineAggregateSg(
-      {
-        sampleDescription: gla.sampleDescription,
-        source: gla.source,
-        materialDescription: gla.materialDescription,
-        trials: gla.trials
-      },
-      '1.1.0'
-    )
+    const glaOut = calculateFineAggregateSg(SAMPLE_FINE_SG_ALT, '1.1.0')
     expect(glaOut.validation.filter((v) => v.severity === 'error')).toHaveLength(0)
     expect(glaOut.results.averageBulkSgOd).toBe(2.519)
     expect(glaOut.results.averageWaterAbsorptionPct).toBe(0.63)
@@ -131,7 +140,7 @@ describe('Fine Aggregate Specific Gravity & Water Absorption — HEL/TF/3-B (AAS
       })
 
       const rawInput: FineAggSgRawInput = {
-        ...DEFAULT_FINE_AGG_SG,
+        ...SAMPLE_FINE_AGG_SG,
         projectName: project.name,
         clientName: client.name,
         sampleNo: sample.reference,
@@ -143,7 +152,7 @@ describe('Fine Aggregate Specific Gravity & Water Absorption — HEL/TF/3-B (AAS
       const current = detail.resultsHistory.find((r) => r.isCurrent)
       expect(current).toBeDefined()
       const res = current!.results as AggregateSgResult
-      expect(res.source).toBe('JESANI QUARRY')
+      expect(res.source).toBe('Quarry A')
       expect(res.averageBulkSgOd).toBe(2.508)
       expect(res.averageWaterAbsorptionPct).toBe(0.72)
 

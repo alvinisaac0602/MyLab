@@ -6,7 +6,6 @@ import {
   Plus,
   RotateCcw,
   Save,
-  Sparkles,
   Trash2,
   TrendingDown
 } from 'lucide-react'
@@ -35,43 +34,13 @@ import {
 import { call } from '../../api'
 import { EmptyState, useToast } from '../../components/ui'
 
-/** Benchmark dataset from Katine Ochero Road (BH-01..BH-04) */
-const KATINE_OCHERO_SAMPLE_ROWS: SptExcelRowInput[] = [
-  { bhNo: 'BH-01 Km 34 + 080', depthFromM: 1.5, depthToM: 1.95, blowsText: '4,5,7', measuredN: 12, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-01 Km 34 + 080', depthFromM: 3.0, depthToM: 3.45, blowsText: '5,8,39', measuredN: 47, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-01 Km 34 + 080', depthFromM: 4.5, depthToM: 4.95, blowsText: '30,R,R', measuredN: 60, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02 Km 34 + 380', depthFromM: 1.5, depthToM: 1.95, blowsText: '8,11,13', measuredN: 24, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02 Km 34 + 380', depthFromM: 3.0, depthToM: 3.45, blowsText: '5,4,8', measuredN: 12, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02 Km 34 + 380', depthFromM: 4.5, depthToM: 4.95, blowsText: '3,6,8', measuredN: 14, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-03 Km 34 + 700', depthFromM: 1.5, depthToM: 1.95, blowsText: '3,3,6', measuredN: 9, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-03 Km 34 + 700', depthFromM: 3.0, depthToM: 3.45, blowsText: '3,4,6', measuredN: 10, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-03 Km 34 + 700', depthFromM: 4.5, depthToM: 4.95, blowsText: '8,10,11', measuredN: 21, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-04 Km 35 + 020', depthFromM: 1.5, depthToM: 1.95, blowsText: '4,5,8', measuredN: 13, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-04 Km 35 + 020', depthFromM: 3.0, depthToM: 3.45, blowsText: 'R,R,R', measuredN: 60, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-04 Km 35 + 020', depthFromM: 4.5, depthToM: 4.95, blowsText: 'R,R,R', measuredN: 60, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 }
-]
-
-/** Benchmark dataset from Uganda Human Rights Commission (UHRC) */
-const UHRC_SAMPLE_ROWS: SptExcelRowInput[] = [
-  { bhNo: 'BH-02', depthFromM: 1.5, depthToM: 1.95, blowsText: '2,2,2', measuredN: 4, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02', depthFromM: 3.0, depthToM: 3.45, blowsText: '2,2,2', measuredN: 4, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02', depthFromM: 4.5, depthToM: 4.95, blowsText: '3,3,4', measuredN: 7, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02', depthFromM: 6.0, depthToM: 6.45, blowsText: '2,4,6', measuredN: 10, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02', depthFromM: 7.5, depthToM: 7.95, blowsText: '4,4,6', measuredN: 10, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02', depthFromM: 9.0, depthToM: 9.45, blowsText: '3,7,7', measuredN: 14, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02', depthFromM: 10.5, depthToM: 10.95, blowsText: '4,7,8', measuredN: 15, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02', depthFromM: 12.0, depthToM: 12.45, blowsText: '7,8,9', measuredN: 17, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02', depthFromM: 13.5, depthToM: 13.95, blowsText: '7,8,10', measuredN: 18, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 },
-  { bhNo: 'BH-02', depthFromM: 15.0, depthToM: 15.45, blowsText: '7,10,12', measuredN: 22, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 }
-]
-
 export const DEFAULT_SPT_INPUT: SptRawInput = {
-  depthFromM: 1.5,
-  seatingBlows: 3,
+  depthFromM: 0,
+  seatingBlows: 0,
   seatingPenetrationMm: 150,
-  increment1Blows: 5,
+  increment1Blows: 0,
   increment1PenetrationMm: 150,
-  increment2Blows: 6,
+  increment2Blows: 0,
   increment2PenetrationMm: 150,
   groundwaterDepthM: null,
   soilDescription: '',
@@ -81,17 +50,17 @@ export const DEFAULT_SPT_INPUT: SptRawInput = {
   csFactor: null,
   crFactor: null,
   entryMode: 'HEARTLAND_EXCEL',
-  bhNo: 'BH-01',
+  bhNo: '',
   projectTitle: '',
   clientName: '',
   clientContact: '',
   clientAddress: '',
   location: '',
   testingDate: '',
-  technicianName: 'Danson Muhereza',
-  qualityManagerName: 'Brendah Iribagiza. O',
+  technicianName: '',
+  qualityManagerName: '',
   excelRows: [
-    { bhNo: 'BH-01', depthFromM: 1.5, depthToM: 1.95, blowsText: '4,5,7', measuredN: 12, soilConsistency: 'Very Dense', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 }
+    { bhNo: '', depthFromM: 0, depthToM: 0, blowsText: '', measuredN: 0, soilConsistency: '', cn: 1, eta1: 0.91, eta2: 0.75, eta3: 1, eta4: 1 }
   ]
 }
 
@@ -132,10 +101,10 @@ export function SptTestPanel({
   const [bhNo, setBhNo] = useState(init.bhNo || locationName || 'BH-01')
   const [projectTitle, setProjectTitle] = useState(init.projectTitle || projectName || '')
   const [clientName, setClientName] = useState(init.clientName || '')
-  const [location, setLocation] = useState(init.location || locationName || '')
+  const [location] = useState(init.location || locationName || '')
   const [testingDate, setTestingDate] = useState(init.testingDate || testDate || '')
-  const [technicianName, setTechnicianName] = useState(init.technicianName || parentTechName || 'Danson Muhereza')
-  const [qualityManagerName, setQualityManagerName] = useState(init.qualityManagerName || 'Brendah Iribagiza. O')
+  const [technicianName, setTechnicianName] = useState(init.technicianName || parentTechName || '')
+  const [qualityManagerName, setQualityManagerName] = useState(init.qualityManagerName || '')
 
   // Excel rows state
   const [excelRows, setExcelRows] = useState<SptExcelRowInput[]>(() => {
@@ -149,15 +118,15 @@ export function SptTestPanel({
   // Live calculation of current workbook
   const liveWorkbook = useMemo(() => {
     const raw: SptRawInput = {
-      depthFromM: excelRows[0]?.depthFromM ?? 1.5,
-      seatingBlows: 3,
+      depthFromM: excelRows[0]?.depthFromM ?? 0,
+      seatingBlows: 0,
       seatingPenetrationMm: 150,
-      increment1Blows: 5,
+      increment1Blows: 0,
       increment1PenetrationMm: 150,
-      increment2Blows: 6,
+      increment2Blows: 0,
       increment2PenetrationMm: 150,
       groundwaterDepthM: null,
-      soilDescription: excelRows[0]?.soilConsistency ?? 'Very Dense',
+      soilDescription: excelRows[0]?.soilConsistency ?? '',
       hammerType: 'Automatic trip hammer',
       energyRatioPct: null,
       cbFactor: null,
@@ -220,26 +189,6 @@ export function SptTestPanel({
     }
     setExcelRows((prev) => prev.filter((_, i) => i !== index))
     if (selectedRowIndex === index) setSelectedRowIndex(null)
-  }
-
-  const loadKatineSample = () => {
-    setBhNo('BH-01 Km 34 + 080')
-    setProjectTitle('GEOTECHNICAL INVESTIGATIONS FOR KATINE OCHERO ROAD IN KABERAMAIDO DISTRICT')
-    setClientName('SARI/ADMAS')
-    setLocation('KABERAMAIDO DISTRICT')
-    setTestingDate('2026-09-28')
-    setExcelRows(KATINE_OCHERO_SAMPLE_ROWS)
-    toast('success', 'Loaded Katine Ochero road investigation sample (12 intervals across BH-01..BH-04).')
-  }
-
-  const loadUhrcSample = () => {
-    setBhNo('BH-02')
-    setProjectTitle('GEOTECHNICAL INVESTIGATIONS FOR THE FEASIBILITY STUDY OF UHRC')
-    setClientName('UGANDA HUMAN RIGHTS COMMISSION')
-    setLocation('ALONG BUGANDA ROAD – KAMPALA CAPITAL CITY')
-    setTestingDate('2026-07-16')
-    setExcelRows(UHRC_SAMPLE_ROWS)
-    toast('success', 'Loaded UHRC Buganda Road investigation sample (10 depths from 1.5m to 15.0m).')
   }
 
   // Handle TSV paste from Excel
@@ -392,24 +341,6 @@ export function SptTestPanel({
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={loadKatineSample}
-                className="btn-ghost btn-xs text-xs text-sky-200 hover:bg-white/10"
-                title="Load Katine Ochero road investigation benchmark"
-              >
-                <Sparkles className="mr-1 h-3.5 w-3.5 text-amber-300" />
-                Katine Sample
-              </button>
-              <button
-                type="button"
-                onClick={loadUhrcSample}
-                className="btn-ghost btn-xs text-xs text-sky-200 hover:bg-white/10"
-                title="Load UHRC feasibility study benchmark"
-              >
-                <Sparkles className="mr-1 h-3.5 w-3.5 text-amber-300" />
-                UHRC Sample
-              </button>
               <button
                 type="button"
                 onClick={() => handleExportXlsx('test')}

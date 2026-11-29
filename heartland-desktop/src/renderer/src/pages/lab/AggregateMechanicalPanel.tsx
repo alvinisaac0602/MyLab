@@ -14,7 +14,7 @@ import { Field, StatusBadge } from '../../components/ui'
 export { DEFAULT_ELONGATION_INPUT, DEFAULT_FLAKINESS_INPUT, ShapeIndexPanel } from './AggregateShapePanel'
 
 export const DEFAULT_ACV_INPUT: AggregateAcvRawInput = {
-  sampleDescription: 'C/A 10-14',
+  sampleDescription: '',
   source: '',
   observations: '',
   trials: [
@@ -22,10 +22,10 @@ export const DEFAULT_ACV_INPUT: AggregateAcvRawInput = {
       trialId: 'Run 1',
       aggregateFraction: '10–14 mm',
       testSieveMm: 2.36,
-      initialMassG: 2871.0,
-      massAfterCrushingG: 2871.0,
-      retainedMassG: 2388.7,
-      passingMassG: 482.3,
+      initialMassG: 0,
+      massAfterCrushingG: 0,
+      retainedMassG: 0,
+      passingMassG: 0,
       appliedLoadKn: 400,
       blows: null
     },
@@ -33,10 +33,10 @@ export const DEFAULT_ACV_INPUT: AggregateAcvRawInput = {
       trialId: 'Run 2',
       aggregateFraction: '10–14 mm',
       testSieveMm: 2.36,
-      initialMassG: 2876.0,
-      massAfterCrushingG: 2876.0,
-      retainedMassG: 2393.7,
-      passingMassG: 482.3,
+      initialMassG: 0,
+      massAfterCrushingG: 0,
+      retainedMassG: 0,
+      passingMassG: 0,
       appliedLoadKn: 400,
       blows: null
     },
@@ -44,10 +44,10 @@ export const DEFAULT_ACV_INPUT: AggregateAcvRawInput = {
       trialId: 'Run 3',
       aggregateFraction: '10–14 mm',
       testSieveMm: 2.36,
-      initialMassG: 2873.5,
-      massAfterCrushingG: 2873.5,
-      retainedMassG: 2391.2,
-      passingMassG: 482.3,
+      initialMassG: 0,
+      massAfterCrushingG: 0,
+      retainedMassG: 0,
+      passingMassG: 0,
       appliedLoadKn: 400,
       blows: null
     }
@@ -57,8 +57,8 @@ export const DEFAULT_ACV_INPUT: AggregateAcvRawInput = {
 export const DEFAULT_AIV_INPUT: AggregateAivRawInput = {
   observations: '',
   trials: [
-    { trialId: 'AIV-1', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 350, passingMassG: 56, appliedLoadKn: null, blows: 15 },
-    { trialId: 'AIV-2', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 350, passingMassG: 59, appliedLoadKn: null, blows: 15 }
+    { trialId: 'AIV-1', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 0, passingMassG: 0, appliedLoadKn: null, blows: 15 },
+    { trialId: 'AIV-2', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 0, passingMassG: 0, appliedLoadKn: null, blows: 15 }
   ]
 }
 
@@ -66,9 +66,9 @@ export const DEFAULT_LA_INPUT: LaAbrasionRawInput = {
   grading: 'B',
   revolutions: 500,
   steelBallCount: 11,
-  abrasiveChargeMassG: 4584,
-  initialMassG: 5000,
-  finalRetainedMassG: 3900,
+  abrasiveChargeMassG: null,
+  initialMassG: 0,
+  finalRetainedMassG: 0,
   testSieveMm: 1.7,
   observations: ''
 }

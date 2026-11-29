@@ -20,9 +20,9 @@ import { StatusBadge, useToast } from '../../components/ui'
 import { call } from '../../api'
 
 export const DEFAULT_FINE_AGG_SG: FineAggSgRawInput = {
-  sampleDescription: 'Quarry Dust',
-  source: 'JESANI QUARRY',
-  materialDescription: 'Quarry Dust (0–5 mm)',
+  sampleDescription: '',
+  source: '',
+  materialDescription: '',
   projectName: '',
   clientName: '',
   sampleNo: '',
@@ -35,126 +35,30 @@ export const DEFAULT_FINE_AGG_SG: FineAggSgRawInput = {
   trials: [
     {
       trialId: 'Test 1',
-      pycnometerNo: 'P-01',
-      ssdMassBG: 500.0,
-      pycnometerSampleWaterMassDG: 952.1,
-      pycnometerWaterMassCG: 650.0,
-      ovenDryMassAG: 496.5,
-      waterTempC: 23
+      pycnometerNo: '',
+      ssdMassBG: 0,
+      pycnometerSampleWaterMassDG: 0,
+      pycnometerWaterMassCG: 0,
+      ovenDryMassAG: 0,
+      waterTempC: null
     },
     {
       trialId: 'Test 2',
-      pycnometerNo: 'P-02',
-      ssdMassBG: 500.0,
-      pycnometerSampleWaterMassDG: 951.9,
-      pycnometerWaterMassCG: 650.0,
-      ovenDryMassAG: 496.4,
-      waterTempC: 23
+      pycnometerNo: '',
+      ssdMassBG: 0,
+      pycnometerSampleWaterMassDG: 0,
+      pycnometerWaterMassCG: 0,
+      ovenDryMassAG: 0,
+      waterTempC: null
     }
   ]
 }
 
-export interface FineSgPreset {
-  name: string
-  sampleDescription: string
-  materialDescription: string
-  source: string
-  trials: FineAggSgTrialInput[]
-}
-
-export const FA_SG_PRESETS: readonly FineSgPreset[] = [
-  {
-    name: 'JESANI QUARRY — Quarry Dust',
-    sampleDescription: 'Quarry Dust',
-    materialDescription: 'Quarry Dust (0–5 mm)',
-    source: 'JESANI QUARRY',
-    trials: DEFAULT_FINE_AGG_SG.trials
-  },
-  {
-    name: 'GLA QUARRY — Quarry Dust',
-    sampleDescription: 'Quarry Dust',
-    materialDescription: 'Crushed Granite Quarry Dust',
-    source: 'GLA QUARRY',
-    trials: [
-      {
-        trialId: 'Test 1',
-        pycnometerNo: 'P-01',
-        ssdMassBG: 500.0,
-        pycnometerSampleWaterMassDG: 952.6,
-        pycnometerWaterMassCG: 650.0,
-        ovenDryMassAG: 496.8,
-        waterTempC: 23
-      },
-      {
-        trialId: 'Test 2',
-        pycnometerNo: 'P-02',
-        ssdMassBG: 500.0,
-        pycnometerSampleWaterMassDG: 952.8,
-        pycnometerWaterMassCG: 650.0,
-        ovenDryMassAG: 496.9,
-        waterTempC: 23
-      }
-    ]
-  },
-  {
-    name: 'Natural River Sand (Standard)',
-    sampleDescription: 'Natural River Sand',
-    materialDescription: 'Washed Natural River Sand',
-    source: 'River Source',
-    trials: [
-      {
-        trialId: 'Test 1',
-        pycnometerNo: 'P-01',
-        ssdMassBG: 500.0,
-        pycnometerSampleWaterMassDG: 960.0,
-        pycnometerWaterMassCG: 650.0,
-        ovenDryMassAG: 492.0,
-        waterTempC: 23
-      },
-      {
-        trialId: 'Test 2',
-        pycnometerNo: 'P-02',
-        ssdMassBG: 500.0,
-        pycnometerSampleWaterMassDG: 959.6,
-        pycnometerWaterMassCG: 650.0,
-        ovenDryMassAG: 491.8,
-        waterTempC: 23
-      }
-    ]
-  },
-  {
-    name: 'Blank HEL/TF/3-B Template',
-    sampleDescription: '',
-    materialDescription: '',
-    source: '',
-    trials: [
-      {
-        trialId: 'Test 1',
-        pycnometerNo: 'P-01',
-        ssdMassBG: 0,
-        pycnometerSampleWaterMassDG: 0,
-        pycnometerWaterMassCG: 0,
-        ovenDryMassAG: 0,
-        waterTempC: null
-      },
-      {
-        trialId: 'Test 2',
-        pycnometerNo: 'P-02',
-        ssdMassBG: 0,
-        pycnometerSampleWaterMassDG: 0,
-        pycnometerWaterMassCG: 0,
-        ovenDryMassAG: 0,
-        waterTempC: null
-      }
-    ]
-  }
-]
-
 export const DEFAULT_COARSE_AGG_SG: CoarseAggSgRawInput = {
-  sampleDescription: 'C/Agg 5-10mm',
+  sampleDescription: '',
   method: 'VESSEL',
-  source: 'GLA QUARRY',
-  materialDescription: 'Coarse Aggregate (5-10mm)',
+  source: '',
+  materialDescription: '',
   projectName: '',
   clientName: '',
   sampleNo: '',
@@ -165,125 +69,26 @@ export const DEFAULT_COARSE_AGG_SG: CoarseAggSgRawInput = {
   trials: [
     {
       trialId: 'Test 1',
-      vesselNo: 'V-01',
-      ssdMassInAirBG: 1802.4,
-      basketSampleInWaterBG: 3512.6,
-      emptyBasketInWaterCG: 2399.8,
-      ovenDryMassInAirAG: 1797.4,
-      apparentMassInWaterCG: 1112.8,
-      waterTempC: 23
+      vesselNo: '',
+      ssdMassInAirBG: 0,
+      basketSampleInWaterBG: 0,
+      emptyBasketInWaterCG: 0,
+      ovenDryMassInAirAG: 0,
+      apparentMassInWaterCG: 0,
+      waterTempC: null
     },
     {
       trialId: 'Test 2',
-      vesselNo: 'V-02',
-      ssdMassInAirBG: 1803.1,
-      basketSampleInWaterBG: 3513.0,
-      emptyBasketInWaterCG: 2399.8,
-      ovenDryMassInAirAG: 1798.1,
-      apparentMassInWaterCG: 1113.2,
-      waterTempC: 23
+      vesselNo: '',
+      ssdMassInAirBG: 0,
+      basketSampleInWaterBG: 0,
+      emptyBasketInWaterCG: 0,
+      ovenDryMassInAirAG: 0,
+      apparentMassInWaterCG: 0,
+      waterTempC: null
     }
   ]
 }
-
-export interface GlaQuarryPreset {
-  name: string
-  sampleDescription: string
-  materialDescription: string
-  source: string
-  method: 'VESSEL'
-  trials: CoarseAggSgTrialInput[]
-}
-
-export const GLA_QUARRY_PRESETS: readonly GlaQuarryPreset[] = [
-  {
-    name: 'GLA QUARRY — C/Agg 5-10mm',
-    sampleDescription: 'C/Agg 5-10mm',
-    materialDescription: 'Crushed Granite 5-10mm',
-    source: 'GLA QUARRY',
-    method: 'VESSEL',
-    trials: [
-      {
-        trialId: 'Test 1',
-        vesselNo: 'V-01',
-        ssdMassInAirBG: 1802.4,
-        basketSampleInWaterBG: 3512.6,
-        emptyBasketInWaterCG: 2399.8,
-        ovenDryMassInAirAG: 1797.4,
-        apparentMassInWaterCG: 1112.8,
-        waterTempC: 23
-      },
-      {
-        trialId: 'Test 2',
-        vesselNo: 'V-02',
-        ssdMassInAirBG: 1803.1,
-        basketSampleInWaterBG: 3513.0,
-        emptyBasketInWaterCG: 2399.8,
-        ovenDryMassInAirAG: 1798.1,
-        apparentMassInWaterCG: 1113.2,
-        waterTempC: 23
-      }
-    ]
-  },
-  {
-    name: 'GLA QUARRY — C/Agg 5-14mm',
-    sampleDescription: 'C/Agg 5-14mm',
-    materialDescription: 'Crushed Granite 5-14mm',
-    source: 'GLA QUARRY',
-    method: 'VESSEL',
-    trials: [
-      {
-        trialId: 'Test 1',
-        vesselNo: 'V-01',
-        ssdMassInAirBG: 1810.5,
-        basketSampleInWaterBG: 3518.2,
-        emptyBasketInWaterCG: 2401.1,
-        ovenDryMassInAirAG: 1801.1,
-        apparentMassInWaterCG: 1117.1,
-        waterTempC: 23
-      },
-      {
-        trialId: 'Test 2',
-        vesselNo: 'V-02',
-        ssdMassInAirBG: 1811.2,
-        basketSampleInWaterBG: 3518.9,
-        emptyBasketInWaterCG: 2401.1,
-        ovenDryMassInAirAG: 1801.8,
-        apparentMassInWaterCG: 1117.8,
-        waterTempC: 23
-      }
-    ]
-  },
-  {
-    name: 'GLA QUARRY — C/Agg 12-20mm',
-    sampleDescription: 'C/Agg 12-20mm',
-    materialDescription: 'Crushed Granite 12-20mm',
-    source: 'GLA QUARRY',
-    method: 'VESSEL',
-    trials: [
-      {
-        trialId: 'Test 1',
-        vesselNo: 'V-01',
-        ssdMassInAirBG: 1812.8,
-        basketSampleInWaterBG: 3520.4,
-        emptyBasketInWaterCG: 2402.0,
-        ovenDryMassInAirAG: 1803.4,
-        apparentMassInWaterCG: 1118.4,
-        waterTempC: 23
-      },
-      {
-        trialId: 'Test 2',
-        vesselNo: 'V-02',
-        ssdMassInAirBG: 1813.5,
-        basketSampleInWaterBG: 3521.1,
-        emptyBasketInWaterCG: 2402.0,
-        ovenDryMassInAirAG: 1804.1,
-        apparentMassInWaterCG: 1119.1,
-        waterTempC: 23
-      }
-    ]
-  }
-]
 
 export function AggregateSgAbsorptionPanel({
   testId,
@@ -465,15 +270,6 @@ export function AggregateSgAbsorptionPanel({
     }
   }
 
-  const applyGlaPreset = (preset: GlaQuarryPreset) => {
-    setSampleDescription(preset.sampleDescription)
-    setMaterialDescription(preset.materialDescription)
-    setSource(preset.source)
-    setCoarseMethod(preset.method)
-    setCoarseTrials(preset.trials)
-    toast('success', `Loaded ${preset.name} benchmark preset`)
-  }
-
   const numCls =
     'w-full h-7 bg-transparent px-2 text-right font-mono text-xs text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600'
   const txtCls =
@@ -556,31 +352,6 @@ export function AggregateSgAbsorptionPanel({
                   <option value="WIRE_BASKET">Wire Basket (BS 812 / ASTM C127)</option>
                 </select>
 
-                {/* Preset Loader */}
-                {canEdit && (
-                  <div className="relative inline-block">
-                    <select
-                      aria-label="Load preset benchmark"
-                      className="rounded border border-amber-500/60 bg-amber-950/80 px-2.5 py-1 text-xs font-semibold text-amber-200 outline-none hover:bg-amber-900/90 focus:border-amber-400"
-                      onChange={(e) => {
-                        const sel = GLA_QUARRY_PRESETS.find((p) => p.name === e.target.value)
-                        if (sel) applyGlaPreset(sel)
-                        e.target.value = ''
-                      }}
-                      defaultValue=""
-                    >
-                      <option value="" disabled>
-                        ⚡ Load Gla Quarry Preset...
-                      </option>
-                      {GLA_QUARRY_PRESETS.map((p) => (
-                        <option key={p.name} value={p.name}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
                 {/* Excel Export Button */}
                 <button
                   type="button"
@@ -647,7 +418,7 @@ export function AggregateSgAbsorptionPanel({
                   className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
                   disabled={!canEdit}
                   value={sampleDescription}
-                  placeholder="e.g. C/Agg 5-10mm"
+                  placeholder="Sample description"
                   onChange={(e) => setSampleDescription(e.target.value)}
                 />
               </div>
@@ -657,7 +428,7 @@ export function AggregateSgAbsorptionPanel({
                   className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
                   disabled={!canEdit}
                   value={materialDescription}
-                  placeholder="e.g. Crushed Granite 5-10mm"
+                  placeholder="Material description"
                   onChange={(e) => setMaterialDescription(e.target.value)}
                 />
               </div>
@@ -667,7 +438,7 @@ export function AggregateSgAbsorptionPanel({
                   className="mt-0.5 input h-7 py-1 text-xs w-full bg-white font-medium"
                   disabled={!canEdit}
                   value={source}
-                  placeholder="e.g. GLA QUARRY"
+                  placeholder="Quarry / supplier"
                   onChange={(e) => setSource(e.target.value)}
                 />
               </div>
@@ -1066,13 +837,6 @@ export function AggregateSgAbsorptionPanel({
 
   // FINE AGGREGATE PYCNOMETER VIEW (HEL/TF/3-B — AASHTO T 84)
   const colCount = fineTrials.length
-  const applyFinePreset = (preset: FineSgPreset) => {
-    setSampleDescription(preset.sampleDescription)
-    setMaterialDescription(preset.materialDescription)
-    setSource(preset.source)
-    setFineTrials(preset.trials)
-    toast('success', `Loaded ${preset.name} preset`)
-  }
 
   const handleFineSave = () => {
     void onSave({
@@ -1167,23 +931,6 @@ export function AggregateSgAbsorptionPanel({
           </div>
         </div>
 
-        {/* Presets Bar */}
-        {canEdit && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-100/70 px-4 py-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">HEL/TF/3-B Presets:</span>
-            {FA_SG_PRESETS.map((p) => (
-              <button
-                key={p.name}
-                type="button"
-                className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-800"
-                onClick={() => applyFinePreset(p)}
-              >
-                {p.name}
-              </button>
-            ))}
-          </div>
-        )}
-
         {/* Specimen & Project Metadata */}
         <div className="grid grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50 p-3 sm:grid-cols-3 lg:grid-cols-5">
           <div>
@@ -1222,7 +969,7 @@ export function AggregateSgAbsorptionPanel({
               className="mt-0.5 input h-7 py-1 text-xs w-full bg-white"
               disabled={!canEdit}
               value={source}
-              placeholder="e.g. JESANI QUARRY"
+              placeholder="Quarry / supplier"
               onChange={(e) => setSource(e.target.value)}
             />
           </div>
@@ -1232,7 +979,7 @@ export function AggregateSgAbsorptionPanel({
               className="mt-0.5 input h-7 py-1 text-xs w-full bg-white"
               disabled={!canEdit}
               value={sampleDescription}
-              placeholder="e.g. Quarry Dust"
+              placeholder="Sample description"
               onChange={(e) => setSampleDescription(e.target.value)}
             />
           </div>
@@ -1242,7 +989,7 @@ export function AggregateSgAbsorptionPanel({
               className="mt-0.5 input h-7 py-1 text-xs w-full bg-white"
               disabled={!canEdit}
               value={materialDescription}
-              placeholder="e.g. Quarry Dust (0–5 mm)"
+              placeholder="Material description"
               onChange={(e) => setMaterialDescription(e.target.value)}
             />
           </div>

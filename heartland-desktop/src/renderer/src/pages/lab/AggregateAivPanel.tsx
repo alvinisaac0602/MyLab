@@ -18,9 +18,9 @@ import { numOrNull, toStr } from '../../hooks'
 import { Field, StatusBadge, useToast } from '../../components/ui'
 
 export const DEFAULT_HEL_AIV_INPUT: AggregateAivRawInput = {
-  sampleDescription: 'Crushed Granite 10–14 mm',
-  source: 'GLA QUARRY',
-  specifiedLimit: '≤ 30% Wearing Surface / ≤ 45% Other Concrete',
+  sampleDescription: '',
+  source: '',
+  specifiedLimit: '',
   approvedBy: AGG_AIV_DOC_META.approvedBy,
   observations: '',
   trials: [
@@ -28,10 +28,10 @@ export const DEFAULT_HEL_AIV_INPUT: AggregateAivRawInput = {
       trialId: 'Run 1',
       aggregateFraction: '10–14 mm',
       testSieveMm: 2.36,
-      initialMassG: 350.0,
-      massAfterCrushingG: 350.0,
-      retainedMassG: 292.2,
-      passingMassG: 57.6,
+      initialMassG: 0,
+      massAfterCrushingG: 0,
+      retainedMassG: 0,
+      passingMassG: 0,
       appliedLoadKn: null,
       blows: 15
     },
@@ -39,10 +39,10 @@ export const DEFAULT_HEL_AIV_INPUT: AggregateAivRawInput = {
       trialId: 'Run 2',
       aggregateFraction: '10–14 mm',
       testSieveMm: 2.36,
-      initialMassG: 352.0,
-      massAfterCrushingG: 351.8,
-      retainedMassG: 293.8,
-      passingMassG: 57.8,
+      initialMassG: 0,
+      massAfterCrushingG: 0,
+      retainedMassG: 0,
+      passingMassG: 0,
       appliedLoadKn: null,
       blows: 15
     },
@@ -50,55 +50,15 @@ export const DEFAULT_HEL_AIV_INPUT: AggregateAivRawInput = {
       trialId: 'Run 3',
       aggregateFraction: '10–14 mm',
       testSieveMm: 2.36,
-      initialMassG: 348.5,
-      massAfterCrushingG: 348.4,
-      retainedMassG: 290.5,
-      passingMassG: 57.7,
+      initialMassG: 0,
+      massAfterCrushingG: 0,
+      retainedMassG: 0,
+      passingMassG: 0,
       appliedLoadKn: null,
       blows: 15
     }
   ]
 }
-
-interface AivPreset {
-  name: string
-  sampleDescription: string
-  source: string
-  specifiedLimit: string
-  trials: AggregateFractionLossTrialInput[]
-}
-
-export const AIV_PRESETS: readonly AivPreset[] = [
-  {
-    name: 'GLA QUARRY — 10–14 mm Granite (AIV 16.5%)',
-    sampleDescription: 'Crushed Granite 10–14 mm',
-    source: 'GLA QUARRY',
-    specifiedLimit: '≤ 30% Wearing Surface / ≤ 45% Other Concrete',
-    trials: DEFAULT_HEL_AIV_INPUT.trials
-  },
-  {
-    name: 'Heavy Duty Wearing Surface (AIV 12.0%)',
-    sampleDescription: 'Crushed Basalt 10–14 mm',
-    source: 'High-Strength Quarry',
-    specifiedLimit: '≤ 25% Heavy Duty Concrete & Bituminous Surfacing',
-    trials: [
-      { trialId: 'Run 1', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 360.0, massAfterCrushingG: 359.8, retainedMassG: 316.6, passingMassG: 43.0, appliedLoadKn: null, blows: 15 },
-      { trialId: 'Run 2', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 358.0, massAfterCrushingG: 357.9, retainedMassG: 314.8, passingMassG: 43.0, appliedLoadKn: null, blows: 15 },
-      { trialId: 'Run 3', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 362.0, massAfterCrushingG: 361.9, retainedMassG: 318.2, passingMassG: 43.5, appliedLoadKn: null, blows: 15 }
-    ]
-  },
-  {
-    name: 'Blank HEL/TF/2-G (3 runs)',
-    sampleDescription: '',
-    source: '',
-    specifiedLimit: '',
-    trials: [
-      { trialId: 'Run 1', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 0, massAfterCrushingG: 0, retainedMassG: 0, passingMassG: 0, appliedLoadKn: null, blows: 15 },
-      { trialId: 'Run 2', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 0, massAfterCrushingG: 0, retainedMassG: 0, passingMassG: 0, appliedLoadKn: null, blows: 15 },
-      { trialId: 'Run 3', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 0, massAfterCrushingG: 0, retainedMassG: 0, passingMassG: 0, appliedLoadKn: null, blows: 15 }
-    ]
-  }
-]
 
 const SPEC_QUICK_BUTTONS = [
   { label: '≤ 25% Heavy Duty', value: '≤ 25% Heavy Duty Wearing Surface' },
@@ -200,14 +160,6 @@ export function AggregateAivPanel({
   const updateTrial = (idx: number, patch: Partial<AggregateFractionLossTrialInput>) =>
     setTrials((p) => p.map((x, i) => (i === idx ? { ...x, ...patch } : x)))
 
-  const applyPreset = (preset: AivPreset) => {
-    setSampleDescription(preset.sampleDescription)
-    setSource(preset.source)
-    setSpecifiedLimit(preset.specifiedLimit)
-    setTrials(preset.trials)
-    toast('success', `Loaded ${preset.name}`)
-  }
-
   const handleSave = () => {
     void onSave({
       projectName,
@@ -281,28 +233,6 @@ export function AggregateAivPanel({
 
             {/* Action Toolbar */}
             <div className="flex flex-wrap items-center gap-2">
-              {canEdit && (
-                <select
-                  aria-label="Load AIV preset"
-                  className="rounded border border-amber-500/60 bg-amber-950/80 px-2.5 py-1 text-xs font-semibold text-amber-200 outline-none hover:bg-amber-900/90 focus:border-amber-400"
-                  defaultValue=""
-                  onChange={(e) => {
-                    const sel = AIV_PRESETS.find((p) => p.name === e.target.value)
-                    if (sel) applyPreset(sel)
-                    e.target.value = ''
-                  }}
-                >
-                  <option value="" disabled>
-                    ⚡ Load Preset / Benchmark...
-                  </option>
-                  {AIV_PRESETS.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-
               <button
                 type="button"
                 className="btn-secondary btn-sm flex items-center gap-1.5 border-slate-600 bg-slate-800 text-xs text-white hover:bg-slate-700"
@@ -367,7 +297,7 @@ export function AggregateAivPanel({
                 className="input mt-0.5 h-7 w-full bg-white py-1 text-xs font-medium"
                 disabled={!canEdit}
                 value={source}
-                placeholder="e.g. GLA QUARRY"
+                placeholder="Quarry / supplier"
                 onChange={(e) => setSource(e.target.value)}
               />
             </div>
@@ -377,7 +307,7 @@ export function AggregateAivPanel({
                 className="input mt-0.5 h-7 w-full bg-white py-1 text-xs font-medium"
                 disabled={!canEdit}
                 value={sampleDescription}
-                placeholder="e.g. Crushed Granite 10–14 mm"
+                placeholder="Material description"
                 onChange={(e) => setSampleDescription(e.target.value)}
               />
             </div>

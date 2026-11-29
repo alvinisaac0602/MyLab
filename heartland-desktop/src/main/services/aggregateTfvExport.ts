@@ -31,16 +31,16 @@ export interface AggTfvDbRow {
 
 function defaultDryTrials(): TfvTrialInput[] {
   return [
-    { trialId: '1', crushingForceKn: 215, massAfterCrushingM1G: 2910, massRetainedM3G: 2622, massPassingM2G: 288 },
-    { trialId: '2', crushingForceKn: 215, massAfterCrushingM1G: 2905, massRetainedM3G: 2612, massPassingM2G: 293 },
+    { trialId: '1', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0 },
+    { trialId: '2', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0 },
     { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0 }
   ]
 }
 
 function defaultSoakedTrials(): TfvTrialInput[] {
   return [
-    { trialId: '1', crushingForceKn: 190, massAfterCrushingM1G: 2900, massRetainedM3G: 2605, massPassingM2G: 295 },
-    { trialId: '2', crushingForceKn: 190, massAfterCrushingM1G: 2895, massRetainedM3G: 2602, massPassingM2G: 293 },
+    { trialId: '1', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0 },
+    { trialId: '2', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0 },
     { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0 }
   ]
 }
@@ -108,8 +108,8 @@ function resolveTfvData(row: AggTfvDbRow): {
     sampleReference: row.sample_reference,
     testingDate: row.test_date ?? '',
     technicianName: row.technician_name ?? '',
-    sampleDescription: 'Coarse Aggregate (10–14 mm)',
-    source: 'GLA QUARRY',
+    sampleDescription: '',
+    source: '',
     testSieveMm: 2.36,
     specMinTfvKn: 110,
     specMinWetDryPct: 75,

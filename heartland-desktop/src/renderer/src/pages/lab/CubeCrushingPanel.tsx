@@ -4,57 +4,51 @@ import type { CubeCrushingRawInput, CubeCrushingResult, CubeSpecimenInput } from
 import { numOrNull, toStr } from '../../hooks'
 import { EmptyState, Field, StatusBadge } from '../../components/ui'
 
-const isoOffset = (daysDelta: number): string => {
-  const d = new Date()
-  d.setDate(d.getDate() + daysDelta)
-  return d.toISOString().slice(0, 10)
-}
-
 export const DEFAULT_CUBE_INPUT: CubeCrushingRawInput = {
   certificateNo: '',
-  sampleReceptionDate: isoOffset(-21),
-  sampler: 'CLIENT',
-  quantityReceived: '3 CUBES',
-  concreteGrade: 'C25/30',
-  targetStrengthMpa: 25,
-  castingDate: isoOffset(-28),
-  testingDate: isoOffset(0),
+  sampleReceptionDate: '',
+  sampler: '',
+  quantityReceived: '',
+  concreteGrade: '',
+  targetStrengthMpa: null,
+  castingDate: '',
+  testingDate: '',
   curingCondition: 'Water tank 20±2 °C',
   specimens: [
     {
       cubeId: 'Cube 1',
       testItem: '',
-      dateMade: isoOffset(-28),
-      dateTested: isoOffset(0),
+      dateMade: '',
+      dateTested: '',
       lengthMm: 150,
       widthMm: 150,
       heightMm: 150,
-      massG: 8100,
-      failureLoadKn: 600,
+      massG: null,
+      failureLoadKn: 0,
       failureMode: 'Satisfactory'
     },
     {
       cubeId: 'Cube 2',
       testItem: '',
-      dateMade: isoOffset(-28),
-      dateTested: isoOffset(0),
+      dateMade: '',
+      dateTested: '',
       lengthMm: 150,
       widthMm: 150,
       heightMm: 150,
-      massG: 8250,
-      failureLoadKn: 595,
+      massG: null,
+      failureLoadKn: 0,
       failureMode: 'Satisfactory'
     },
     {
       cubeId: 'Cube 3',
       testItem: '',
-      dateMade: isoOffset(-28),
-      dateTested: isoOffset(0),
+      dateMade: '',
+      dateTested: '',
       lengthMm: 150,
       widthMm: 150,
       heightMm: 150,
-      massG: 8220,
-      failureLoadKn: 605,
+      massG: null,
+      failureLoadKn: 0,
       failureMode: 'Satisfactory'
     }
   ]
@@ -78,7 +72,7 @@ export function CubeCrushingPanel({
 
   const [certificateNo, setCertificateNo] = useState(init.certificateNo ?? '')
   const [sampleReceptionDate, setSampleReceptionDate] = useState(init.sampleReceptionDate ?? '')
-  const [sampler, setSampler] = useState(init.sampler ?? 'CLIENT')
+  const [sampler, setSampler] = useState(init.sampler ?? '')
   const [quantityReceived, setQuantityReceived] = useState(init.quantityReceived ?? `${init.specimens.length} CUBES`)
   const [concreteGrade, setConcreteGrade] = useState(init.concreteGrade)
   const [targetStrengthMpa, setTargetStrengthMpa] = useState(toStr(init.targetStrengthMpa))

@@ -22,10 +22,28 @@ import {
   exportAggPassing0063Xlsx,
   generateAggPassing0063XlsxBuffer
 } from '../src/main/services/aggregatePassing0063Export'
-import {
-  DEFAULT_PASSING_0063_INPUT,
-  PASSING_0063_PRESETS
-} from '../src/renderer/src/pages/lab/AggregatePassing0063Panel'
+const SAMPLE_PASSING_0063: AggregatePassing0063RawInput = {
+  source: 'Quarry A',
+  sampleDescription: 'Quarry Dust (0–5 mm)',
+  specMaxPassingPct: 5,
+  approvedBy: AGG_FA_PASSING_0063_DOC_META.approvedBy,
+  observations: '',
+  trials: [
+    { trialId: '1', initialDryMassAG: 500, dryMassAfterWashingBG: 483.0 },
+    { trialId: '2', initialDryMassAG: 500, dryMassAfterWashingBG: 483.0 }
+  ]
+}
+
+const SAMPLE_PASSING_0063_HIGH: AggregatePassing0063RawInput = {
+  source: 'Quarry B',
+  sampleDescription: 'Crushed Quarry Dust (0–5 mm)',
+  specMaxPassingPct: 5,
+  observations: '',
+  trials: [
+    { trialId: '1', initialDryMassAG: 500, dryMassAfterWashingBG: 466.5 },
+    { trialId: '2', initialDryMassAG: 500, dryMassAfterWashingBG: 466.5 }
+  ]
+}
 
 describe('Fine Aggregate Passing & Retained 0.063 mm Sieve — HEL/TF/3-D (AASHTO T 11)', () => {
   it('defines exact HEL/TF/3-D controlled metadata', () => {
@@ -40,12 +58,11 @@ describe('Fine Aggregate Passing & Retained 0.063 mm Sieve — HEL/TF/3-D (AASHT
   })
 
   it('calculates AASHTO T 11 passing & retained 0.063 mm, skips blank columns, and validates B > A / spec limits', () => {
-    // JESANI QUARRY: A = 500, B = 483 => A - B = 17, % Passing = 3.40%, % Retained = 96.60%, Spec <= 5% PASS
     const jesaniOut = calculatePassing0063(
       {
-        ...DEFAULT_PASSING_0063_INPUT,
+        ...SAMPLE_PASSING_0063,
         trials: [
-          ...DEFAULT_PASSING_0063_INPUT.trials,
+          ...SAMPLE_PASSING_0063.trials,
           { trialId: '3', initialDryMassAG: 0, dryMassAfterWashingBG: 0 }
         ]
       },
@@ -58,18 +75,7 @@ describe('Fine Aggregate Passing & Retained 0.063 mm Sieve — HEL/TF/3-D (AASHT
     expect(jesaniOut.results.averagePctRetained0063).toBe(96.6)
     expect(jesaniOut.results.specPass).toBe(true)
 
-    // GLA QUARRY: A = 500, B = 466.5 => 6.70% passing, 93.30% retained, exceeds 5% limit
-    const gla = PASSING_0063_PRESETS[1]
-    const glaOut = calculatePassing0063(
-      {
-        source: gla.source,
-        sampleDescription: gla.sampleDescription,
-        specMaxPassingPct: gla.specMaxPassingPct,
-        observations: '',
-        trials: gla.trials
-      },
-      '1.1.0'
-    )
+    const glaOut = calculatePassing0063(SAMPLE_PASSING_0063_HIGH, '1.1.0')
     expect(glaOut.validation.filter((v) => v.severity === 'error')).toHaveLength(0)
     expect(glaOut.results.averagePctPassing0063).toBe(6.7)
     expect(glaOut.results.averagePctRetained0063).toBe(93.3)
@@ -133,7 +139,7 @@ describe('Fine Aggregate Passing & Retained 0.063 mm Sieve — HEL/TF/3-D (AASHT
       })
 
       const rawInput: AggregatePassing0063RawInput = {
-        ...DEFAULT_PASSING_0063_INPUT,
+        ...SAMPLE_PASSING_0063,
         projectName: project.name,
         clientName: client.name,
         sampleReference: sample.reference,

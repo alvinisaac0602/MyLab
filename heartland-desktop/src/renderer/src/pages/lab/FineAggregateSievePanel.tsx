@@ -73,65 +73,14 @@ export const DEFAULT_FA_SIEVE_INPUT: AggregateSieveRawInput = {
   preparedBy: '',
   checkedBy: '',
   approvedBy: AGG_FA_SIEVE_DOC_META.approvedBy,
-  sampleDescription: 'Fine Aggregate',
+  sampleDescription: '',
   source: '',
   specTitle: 'BS 882:1992 (Table 4 — Overall)',
-  totalDryMassG: 500,
+  totalDryMassG: 0,
   dryMassAfterWashingG: null,
   panMassG: 0,
   washingUsed: false,
   sieves: emptyHelSieves('OVERALL')
-}
-
-export const FA_SIEVE_PRESETS = {
-  RIVER_SAND: {
-    sampleDescription: 'Natural River Sand (0–5 mm)',
-    source: 'River Source',
-    specTitle: 'BS 882:1992 (Table 4 — Medium M)',
-    totalDryMassG: 500,
-    dryMassAfterWashingG: 488,
-    panMassG: 5,
-    washingUsed: true,
-    sieves: [
-      { sieveSizeMm: 10, massRetainedG: 0, lowerLimitPct: 100, upperLimitPct: 100 },
-      { sieveSizeMm: 6.3, massRetainedG: 0, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 4.75, massRetainedG: 15, lowerLimitPct: 89, upperLimitPct: 100 },
-      { sieveSizeMm: 3.36, massRetainedG: 18, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 2.36, massRetainedG: 37, lowerLimitPct: 65, upperLimitPct: 100 },
-      { sieveSizeMm: 2, massRetainedG: 14, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 1.18, massRetainedG: 71, lowerLimitPct: 45, upperLimitPct: 100 },
-      { sieveSizeMm: 1, massRetainedG: 18, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 0.6, massRetainedG: 112, lowerLimitPct: 25, upperLimitPct: 80 },
-      { sieveSizeMm: 0.425, massRetainedG: 48, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 0.3, massRetainedG: 72, lowerLimitPct: 5, upperLimitPct: 48 },
-      { sieveSizeMm: 0.15, massRetainedG: 62, lowerLimitPct: 0, upperLimitPct: 15 },
-      { sieveSizeMm: 0.075, massRetainedG: 16, lowerLimitPct: null, upperLimitPct: null }
-    ] satisfies AggregateSieveRowInput[]
-  },
-  QUARRY_DUST: {
-    sampleDescription: 'Crushed Quarry Dust (0–5 mm)',
-    source: 'JESANI QUARRY',
-    specTitle: 'BS 882:1992 (Table 4 — Overall)',
-    totalDryMassG: 500,
-    dryMassAfterWashingG: 440,
-    panMassG: 20,
-    washingUsed: true,
-    sieves: [
-      { sieveSizeMm: 10, massRetainedG: 0, lowerLimitPct: 100, upperLimitPct: 100 },
-      { sieveSizeMm: 6.3, massRetainedG: 0, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 4.75, massRetainedG: 12, lowerLimitPct: 89, upperLimitPct: 100 },
-      { sieveSizeMm: 3.36, massRetainedG: 28, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 2.36, massRetainedG: 45, lowerLimitPct: 60, upperLimitPct: 100 },
-      { sieveSizeMm: 2, massRetainedG: 20, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 1.18, massRetainedG: 62, lowerLimitPct: 30, upperLimitPct: 100 },
-      { sieveSizeMm: 1, massRetainedG: 22, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 0.6, massRetainedG: 70, lowerLimitPct: 15, upperLimitPct: 100 },
-      { sieveSizeMm: 0.425, massRetainedG: 35, lowerLimitPct: null, upperLimitPct: null },
-      { sieveSizeMm: 0.3, massRetainedG: 48, lowerLimitPct: 5, upperLimitPct: 70 },
-      { sieveSizeMm: 0.15, massRetainedG: 45, lowerLimitPct: 0, upperLimitPct: 15 },
-      { sieveSizeMm: 0.075, massRetainedG: 33, lowerLimitPct: null, upperLimitPct: null }
-    ] satisfies AggregateSieveRowInput[]
-  }
 }
 
 export function FineAggregateSievePanel({
@@ -160,10 +109,10 @@ export function FineAggregateSievePanel({
   const [samplingDate, setSamplingDate] = useState(init.samplingDate ?? '')
   const [testingDate, setTestingDate] = useState(init.testingDate ?? '')
   const [technicianName, setTechnicianName] = useState(init.technicianName ?? '')
-  const [sampleDescription, setSampleDescription] = useState(init.sampleDescription ?? 'Fine Aggregate')
+  const [sampleDescription, setSampleDescription] = useState(init.sampleDescription ?? '')
   const [source, setSource] = useState(init.source ?? '')
   const [specTitle, setSpecTitle] = useState(init.specTitle ?? 'BS 882:1992 (Table 4 — Overall)')
-  const [totalDryMassG, setTotalDryMassG] = useState(init.totalDryMassG ?? 500)
+  const [totalDryMassG, setTotalDryMassG] = useState(init.totalDryMassG ?? 0)
   const [dryMassAfterWashingG, setDryMassAfterWashingG] = useState<number | null>(init.dryMassAfterWashingG ?? null)
   const [panMassG, setPanMassG] = useState(init.panMassG ?? 0)
   const [washingUsed, setWashingUsed] = useState(init.washingUsed ?? false)
@@ -214,18 +163,6 @@ export function FineAggregateSievePanel({
         }
       })
     )
-  }
-
-  const applyPreset = (key: keyof typeof FA_SIEVE_PRESETS) => {
-    const p = FA_SIEVE_PRESETS[key]
-    setSampleDescription(p.sampleDescription)
-    setSource(p.source)
-    setSpecTitle(p.specTitle)
-    setTotalDryMassG(p.totalDryMassG)
-    setDryMassAfterWashingG(p.dryMassAfterWashingG)
-    setPanMassG(p.panMassG)
-    setWashingUsed(p.washingUsed)
-    setSieves(p.sieves)
   }
 
   const live = useMemo(() => {
@@ -440,7 +377,7 @@ export function FineAggregateSievePanel({
             <input
               className="input"
               disabled={!canEdit}
-              placeholder="e.g. JESANI QUARRY / River Sand"
+              placeholder="Quarry / supplier"
               value={source}
               onChange={(e) => setSource(e.target.value)}
             />
@@ -449,7 +386,7 @@ export function FineAggregateSievePanel({
             <input
               className="input"
               disabled={!canEdit}
-              placeholder="e.g. Quarry Dust / Natural Sand"
+              placeholder="Material description"
               value={sampleDescription}
               onChange={(e) => setSampleDescription(e.target.value)}
             />
@@ -564,20 +501,6 @@ export function FineAggregateSievePanel({
               <span className="mx-1 h-4 w-px bg-slate-300" />
               <button type="button" className="btn-secondary btn-sm text-[11px]" onClick={resetStandardStack}>
                 <RotateCcw className="h-3 w-3" /> HEL/TF/3-A 13 Sieves
-              </button>
-              <button
-                type="button"
-                className="btn-secondary btn-sm text-[11px]"
-                onClick={() => applyPreset('RIVER_SAND')}
-              >
-                River Sand Sample
-              </button>
-              <button
-                type="button"
-                className="btn-secondary btn-sm text-[11px]"
-                onClick={() => applyPreset('QUARRY_DUST')}
-              >
-                Quarry Dust Sample
               </button>
               <button
                 type="button"

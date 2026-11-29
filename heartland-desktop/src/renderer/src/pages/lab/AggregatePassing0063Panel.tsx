@@ -16,67 +16,19 @@ export const DEFAULT_PASSING_0063_INPUT: AggregatePassing0063RawInput = {
   sampleReference: '',
   samplingDate: '',
   testingDate: '',
-  source: 'JESANI QUARRY',
-  sampleDescription: 'Quarry Dust (0–5 mm)',
+  source: '',
+  sampleDescription: '',
   technicianName: '',
-  specMaxPassingPct: 5,
+  specMaxPassingPct: null,
   preparedBy: '',
   checkedBy: '',
   approvedBy: AGG_FA_PASSING_0063_DOC_META.approvedBy,
   observations: '',
   trials: [
-    { trialId: '1', initialDryMassAG: 500, dryMassAfterWashingBG: 483.0 },
-    { trialId: '2', initialDryMassAG: 500, dryMassAfterWashingBG: 483.0 }
+    { trialId: '1', initialDryMassAG: 0, dryMassAfterWashingBG: 0 },
+    { trialId: '2', initialDryMassAG: 0, dryMassAfterWashingBG: 0 }
   ]
 }
-
-export interface Passing0063Preset {
-  name: string
-  source: string
-  sampleDescription: string
-  specMaxPassingPct: number | null
-  trials: Passing0063TrialInput[]
-}
-
-export const PASSING_0063_PRESETS: readonly Passing0063Preset[] = [
-  {
-    name: 'JESANI QUARRY — Quarry Dust (3.40% Passing)',
-    source: 'JESANI QUARRY',
-    sampleDescription: 'Quarry Dust (0–5 mm)',
-    specMaxPassingPct: 5,
-    trials: DEFAULT_PASSING_0063_INPUT.trials
-  },
-  {
-    name: 'GLA QUARRY — Quarry Dust (6.70% Passing — Spec Alert)',
-    source: 'GLA QUARRY',
-    sampleDescription: 'Crushed Quarry Dust (0–5 mm)',
-    specMaxPassingPct: 5,
-    trials: [
-      { trialId: '1', initialDryMassAG: 500, dryMassAfterWashingBG: 466.5 },
-      { trialId: '2', initialDryMassAG: 500, dryMassAfterWashingBG: 466.5 }
-    ]
-  },
-  {
-    name: 'Natural River Sand (2.40% Passing)',
-    source: 'River Source',
-    sampleDescription: 'Washed Natural River Sand',
-    specMaxPassingPct: 3,
-    trials: [
-      { trialId: '1', initialDryMassAG: 500, dryMassAfterWashingBG: 488.0 },
-      { trialId: '2', initialDryMassAG: 500, dryMassAfterWashingBG: 488.0 }
-    ]
-  },
-  {
-    name: 'Blank HEL/TF/3-D Template',
-    source: '',
-    sampleDescription: '',
-    specMaxPassingPct: null,
-    trials: [
-      { trialId: '1', initialDryMassAG: 0, dryMassAfterWashingBG: 0 },
-      { trialId: '2', initialDryMassAG: 0, dryMassAfterWashingBG: 0 }
-    ]
-  }
-]
 
 export function AggregatePassing0063Panel({
   testId,
@@ -105,7 +57,7 @@ export function AggregatePassing0063Panel({
   const [samplingDate, setSamplingDate] = useState(init.samplingDate ?? '')
   const [testingDate, setTestingDate] = useState(init.testingDate ?? '')
   const [source, setSource] = useState(init.source ?? '')
-  const [sampleDescription, setSampleDescription] = useState(init.sampleDescription ?? 'Fine Aggregate')
+  const [sampleDescription, setSampleDescription] = useState(init.sampleDescription ?? '')
   const [technicianName, setTechnicianName] = useState(init.technicianName ?? '')
   const [specMaxPassingPct, setSpecMaxPassingPct] = useState<number | null>(init.specMaxPassingPct ?? null)
   const [preparedBy, setPreparedBy] = useState(init.preparedBy ?? '')
@@ -163,14 +115,6 @@ export function AggregatePassing0063Panel({
       el.focus()
       el.select()
     }
-  }
-
-  const applyPreset = (p: Passing0063Preset) => {
-    setSource(p.source)
-    setSampleDescription(p.sampleDescription)
-    setSpecMaxPassingPct(p.specMaxPassingPct)
-    setTrials(p.trials)
-    toast('success', `Loaded ${p.name}`)
   }
 
   const handleSaveClick = async () => {
@@ -266,23 +210,6 @@ export function AggregatePassing0063Panel({
           </div>
         </div>
 
-        {/* Presets Bar */}
-        {canEdit && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-100/80 px-4 py-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">HEL/TF/3-D Presets:</span>
-            {PASSING_0063_PRESETS.map((p) => (
-              <button
-                key={p.name}
-                type="button"
-                className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-800"
-                onClick={() => applyPreset(p)}
-              >
-                {p.name}
-              </button>
-            ))}
-          </div>
-        )}
-
         {/* Specimen & Project Metadata */}
         <div className="grid grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50 p-4 sm:grid-cols-3 lg:grid-cols-5">
           <Field label="Project">
@@ -303,7 +230,7 @@ export function AggregatePassing0063Panel({
             <input
               className="input"
               disabled={!canEdit}
-              placeholder="e.g. JESANI QUARRY"
+              placeholder="Quarry / supplier"
               value={source}
               onChange={(e) => setSource(e.target.value)}
             />
@@ -312,7 +239,7 @@ export function AggregatePassing0063Panel({
             <input
               className="input"
               disabled={!canEdit}
-              placeholder="e.g. Quarry Dust (0–5 mm)"
+              placeholder="Material description"
               value={sampleDescription}
               onChange={(e) => setSampleDescription(e.target.value)}
             />

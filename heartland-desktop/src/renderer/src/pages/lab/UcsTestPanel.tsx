@@ -6,19 +6,13 @@ import { numOrNull, toStr } from '../../hooks'
 import { EmptyState, Field } from '../../components/ui'
 
 export const DEFAULT_UCS_INPUT: UcsRawInput = {
-  specimenId: 'UCS-1',
-  diameterMm: 38,
-  heightMm: 76,
+  specimenId: '',
+  diameterMm: 0,
+  heightMm: 0,
   loadUnit: 'N',
-  bulkDensityMgM3: 1.95,
-  moistureContentPct: 18,
-  readings: [
-    { deformationMm: 0, load: 0 },
-    { deformationMm: 1.5, load: 110 },
-    { deformationMm: 3.0, load: 205 },
-    { deformationMm: 4.5, load: 245 },
-    { deformationMm: 6.0, load: 220 }
-  ]
+  bulkDensityMgM3: null,
+  moistureContentPct: null,
+  readings: [{ deformationMm: 0, load: 0 }]
 }
 
 export function UcsTestPanel({

@@ -18,80 +18,24 @@ import { numOrNull, toStr } from '../../hooks'
 import { Field, StatusBadge, useToast } from '../../components/ui'
 
 export const DEFAULT_TFV_INPUT: AggregateTfvRawInput = {
-  sampleDescription: 'Crushed Granite 10–14 mm',
-  source: 'GLA QUARRY',
+  sampleDescription: '',
+  source: '',
   testSieveMm: 2.36,
   specMinTfvKn: 110,
   specMinWetDryPct: 75,
   approvedBy: AGG_TFV_DOC_META.approvedBy,
   observations: '',
   dryTrials: [
-    { trialId: '1', crushingForceKn: 215, massAfterCrushingM1G: 2910, massRetainedM3G: 2622, massPassingM2G: 288, discarded: false },
-    { trialId: '2', crushingForceKn: 215, massAfterCrushingM1G: 2905, massRetainedM3G: 2612, massPassingM2G: 293, discarded: false },
+    { trialId: '1', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false },
+    { trialId: '2', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false },
     { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false }
   ],
   soakedTrials: [
-    { trialId: '1', crushingForceKn: 190, massAfterCrushingM1G: 2900, massRetainedM3G: 2605, massPassingM2G: 295, discarded: false },
-    { trialId: '2', crushingForceKn: 190, massAfterCrushingM1G: 2895, massRetainedM3G: 2602, massPassingM2G: 293, discarded: false },
+    { trialId: '1', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false },
+    { trialId: '2', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false },
     { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false }
   ]
 }
-
-interface TfvPreset {
-  name: string
-  sampleDescription: string
-  source: string
-  specMinTfvKn: number
-  specMinWetDryPct: number
-  dryTrials: TfvTrialInput[]
-  soakedTrials: TfvTrialInput[]
-}
-
-export const TFV_PRESETS: readonly TfvPreset[] = [
-  {
-    name: 'GLA QUARRY — 10–14 mm Granite (Dry 215 kN, Soaked 188 kN, Wet/Dry 87%)',
-    sampleDescription: 'Crushed Granite 10–14 mm',
-    source: 'GLA QUARRY',
-    specMinTfvKn: 110,
-    specMinWetDryPct: 75,
-    dryTrials: DEFAULT_TFV_INPUT.dryTrials,
-    soakedTrials: DEFAULT_TFV_INPUT.soakedTrials
-  },
-  {
-    name: 'Marginal Aggregate (Dry 135 kN, Soaked 96 kN, Wet/Dry 71% — Spec Alert)',
-    sampleDescription: 'Weathered Granitic Aggregate 10–14 mm',
-    source: 'Trial Borrow Pit',
-    specMinTfvKn: 110,
-    specMinWetDryPct: 75,
-    dryTrials: [
-      { trialId: '1', crushingForceKn: 140, massAfterCrushingM1G: 2850, massRetainedM3G: 2550, massPassingM2G: 299, discarded: false },
-      { trialId: '2', crushingForceKn: 135, massAfterCrushingM1G: 2840, massRetainedM3G: 2545, massPassingM2G: 295, discarded: false },
-      { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false }
-    ],
-    soakedTrials: [
-      { trialId: '1', crushingForceKn: 100, massAfterCrushingM1G: 2830, massRetainedM3G: 2530, massPassingM2G: 300, discarded: false },
-      { trialId: '2', crushingForceKn: 98, massAfterCrushingM1G: 2825, massRetainedM3G: 2528, massPassingM2G: 297, discarded: false },
-      { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false }
-    ]
-  },
-  {
-    name: 'Blank HEL/TF/2-F Template',
-    sampleDescription: '',
-    source: '',
-    specMinTfvKn: 110,
-    specMinWetDryPct: 75,
-    dryTrials: [
-      { trialId: '1', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false },
-      { trialId: '2', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false },
-      { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false }
-    ],
-    soakedTrials: [
-      { trialId: '1', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false },
-      { trialId: '2', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false },
-      { trialId: '3', crushingForceKn: 0, massAfterCrushingM1G: 0, massRetainedM3G: null, massPassingM2G: 0, discarded: false }
-    ]
-  }
-]
 
 function evalTfvSection(trials: TfvTrialInput[]) {
   const perTrial = trials.map((t) => {
@@ -157,9 +101,9 @@ export function AggregateTfvPanel({
   const [sampleReference, setSampleReference] = useState(init.sampleReference ?? '')
   const [samplingDate, setSamplingDate] = useState(init.samplingDate ?? '')
   const [testingDate, setTestingDate] = useState(init.testingDate ?? '')
-  const [source, setSource] = useState(init.source ?? 'GLA QUARRY')
+  const [source, setSource] = useState(init.source ?? '')
   const [technicianName, setTechnicianName] = useState(init.technicianName ?? '')
-  const [sampleDescription, setSampleDescription] = useState(init.sampleDescription ?? 'Crushed Granite 10–14 mm')
+  const [sampleDescription, setSampleDescription] = useState(init.sampleDescription ?? '')
   const [testSieveMm, setTestSieveMm] = useState<number>(init.testSieveMm ?? 2.36)
   const [specMinTfvKn, setSpecMinTfvKn] = useState<number>(init.specMinTfvKn ?? 110)
   const [specMinWetDryPct, setSpecMinWetDryPct] = useState<number>(init.specMinWetDryPct ?? 75)
@@ -198,16 +142,6 @@ export function AggregateTfvPanel({
       el.focus()
       el.select()
     }
-  }
-
-  const applyPreset = (preset: TfvPreset) => {
-    setSampleDescription(preset.sampleDescription)
-    setSource(preset.source)
-    setSpecMinTfvKn(preset.specMinTfvKn)
-    setSpecMinWetDryPct(preset.specMinWetDryPct)
-    setDryTrials(preset.dryTrials)
-    setSoakedTrials(preset.soakedTrials)
-    toast('success', `Loaded ${preset.name}`)
   }
 
   const handleSave = () => {
@@ -518,28 +452,6 @@ export function AggregateTfvPanel({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {canEdit && (
-                <select
-                  aria-label="Load TFV preset"
-                  className="rounded border border-amber-500/60 bg-amber-950/80 px-2.5 py-1 text-xs font-semibold text-amber-200 outline-none hover:bg-amber-900/90 focus:border-amber-400"
-                  defaultValue=""
-                  onChange={(e) => {
-                    const sel = TFV_PRESETS.find((p) => p.name === e.target.value)
-                    if (sel) applyPreset(sel)
-                    e.target.value = ''
-                  }}
-                >
-                  <option value="" disabled>
-                    ⚡ Load Preset / Benchmark...
-                  </option>
-                  {TFV_PRESETS.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-
               <button
                 type="button"
                 className="btn-secondary btn-sm flex items-center gap-1.5 border-slate-600 bg-slate-800 text-xs text-white hover:bg-slate-700"

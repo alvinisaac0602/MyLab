@@ -6,7 +6,7 @@ import { EmptyState } from '../../components/ui'
 
 export const DEFAULT_SG_INPUT: SpecificGravityRawInput = {
   trials: [
-    { pycnometerId: 'Pyc 1', m1PycnometerEmptyG: 50, m2PycnometerDrySoilG: 100, m3PycnometerSoilWaterG: 181.48, m4PycnometerWaterG: 150, testTemperatureC: 20 }
+    { pycnometerId: 'Pyc 1', m1PycnometerEmptyG: 0, m2PycnometerDrySoilG: 0, m3PycnometerSoilWaterG: 0, m4PycnometerWaterG: 0, testTemperatureC: null }
   ]
 }
 

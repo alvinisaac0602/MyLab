@@ -13,8 +13,8 @@ const mkSpec = (label: string, mouldNo: string): CbrEffortSpecimenInput => ({
   label,
   mouldNo,
   mouldPlusWetSoilG: 0,
-  mouldMassG: 6720,
-  mouldVolumeCm3: 2336,
+  mouldMassG: 0,
+  mouldVolumeCm3: 0,
   initialSwellDialMm: 0,
   finalSwellDialMm: 0,
   gaugeReadings: HEL_CBR_PENETRATIONS.map(() => 0)
@@ -22,7 +22,7 @@ const mkSpec = (label: string, mouldNo: string): CbrEffortSpecimenInput => ({
 
 export const DEFAULT_CBR_INPUT: CbrRawInput = {
   mode: 'THREE_POINT',
-  specimenId: 'CBR-3PT',
+  specimenId: '',
   loadUnit: 'kN',
   soaked: true,
   soakingHours: 96,
@@ -38,26 +38,19 @@ export const DEFAULT_CBR_INPUT: CbrRawInput = {
   omcPct: null,
   soilBatchMassG: null,
   airDryMoistureTrials: [
-    { containerId: 'AD1', containerMassG: 40, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
-    { containerId: 'AD2', containerMassG: 40, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
+    { containerId: 'AD1', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
+    { containerId: 'AD2', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
   ],
   beforeSoakingMoistureTrials: [
-    { containerId: 'BS1', containerMassG: 45, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
-    { containerId: 'BS2', containerMassG: 45, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
+    { containerId: 'BS1', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
+    { containerId: 'BS2', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
   ],
   penetrationsMm: [...HEL_CBR_PENETRATIONS],
   specimens: [mkSpec('62 Blows 4.5kg', ''), mkSpec('30 Blows 4.5kg', ''), mkSpec('62 Blows 2.5kg', '')],
   readings: [
     { penetrationMm: 0, load: 0 },
-    { penetrationMm: 0.5, load: 0.4 },
-    { penetrationMm: 1.0, load: 0.9 },
-    { penetrationMm: 1.5, load: 1.4 },
-    { penetrationMm: 2.0, load: 2.0 },
-    { penetrationMm: 2.5, load: 2.6 },
-    { penetrationMm: 3.0, load: 3.0 },
-    { penetrationMm: 4.0, load: 3.6 },
-    { penetrationMm: 5.0, load: 4.1 },
-    { penetrationMm: 7.5, load: 4.9 }
+    { penetrationMm: 2.5, load: 0 },
+    { penetrationMm: 5.0, load: 0 }
   ]
 }
 

@@ -36,14 +36,14 @@ export const DEFAULT_ATTERBERG_INPUT: AtterbergRawInput = {
   method: 'CONE_PENETROMETER',
   nonPlastic: false,
   llTrials: [
-    { containerId: 'LL1', blows: 14, containerMassG: 20, wetSoilPlusContainerG: 50, drySoilPlusContainerG: 40 },
-    { containerId: 'LL2', blows: 21, containerMassG: 20, wetSoilPlusContainerG: 49, drySoilPlusContainerG: 40 },
-    { containerId: 'LL3', blows: 29, containerMassG: 20, wetSoilPlusContainerG: 48, drySoilPlusContainerG: 40 },
-    { containerId: 'LL4', blows: 36, containerMassG: 20, wetSoilPlusContainerG: 47, drySoilPlusContainerG: 40 }
+    { containerId: 'LL1', blows: 0, containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
+    { containerId: 'LL2', blows: 0, containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
+    { containerId: 'LL3', blows: 0, containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
+    { containerId: 'LL4', blows: 0, containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
   ],
   plTrials: [
-    { containerId: '001', containerMassG: 20, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
-    { containerId: '002', containerMassG: 20, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
+    { containerId: '001', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
+    { containerId: '002', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
   ],
   conePoints: [
     { readings: [emptyConeReading('A1'), emptyConeReading('A2')] },

@@ -12,59 +12,59 @@ import { EmptyState, StatusBadge } from '../../components/ui'
 
 const DEFAULT_CALIBRATION: FdtCalibrationInput = {
   conePours: [
-    { trayNo: 'C2', beforeG: 7500, afterG: 6673.8 },
-    { trayNo: 'C2', beforeG: 7500, afterG: 6673.8 },
-    { trayNo: 'C2', beforeG: 7500, afterG: 6673.8 }
+    { trayNo: '', beforeG: 0, afterG: 0 },
+    { trayNo: '', beforeG: 0, afterG: 0 },
+    { trayNo: '', beforeG: 0, afterG: 0 }
   ],
   sandPours: [
-    { cylinderNo: '001', beforeG: 7500.1, afterG: 3057.0 },
-    { cylinderNo: '001', beforeG: 7500.7, afterG: 3057.6 },
-    { cylinderNo: '001', beforeG: 7500.8, afterG: 3057.7 }
+    { cylinderNo: '', beforeG: 0, afterG: 0 },
+    { cylinderNo: '', beforeG: 0, afterG: 0 },
+    { cylinderNo: '', beforeG: 0, afterG: 0 }
   ],
-  canVolumeCm3: 2679.133
+  canVolumeCm3: 0
 }
 
 const makeBlankPoint = (idx: number, defaults: { f: number; d: number; mdd: number | null; omc: number | null }): FdtPointInput => ({
   pointId: `TP${idx + 1}`,
-  offsetFromClM: 2,
-  testDepthMm: 150,
-  trayNumber: 'TRAY 1',
-  massOfSandG: 7500,
-  massOfResidueG: 3500,
+  offsetFromClM: null,
+  testDepthMm: null,
+  trayNumber: '',
+  massOfSandG: 0,
+  massOfResidueG: 0,
   coneCorrectionMassG: defaults.d,
   sandBulkDensityMgM3: defaults.f,
-  wetExcavatedSoilMassG: 4800,
+  wetExcavatedSoilMassG: 0,
   omcPct: defaults.omc,
   mddMgM3: defaults.mdd,
   containers: [
-    { containerNo: 'A', wetPlusContainerG: 260, dryPlusContainerG: 238, containerMassG: 13.5 },
-    { containerNo: 'B', wetPlusContainerG: 265, dryPlusContainerG: 242, containerMassG: 13.5 }
+    { containerNo: 'A', wetPlusContainerG: null, dryPlusContainerG: null, containerMassG: null },
+    { containerNo: 'B', wetPlusContainerG: null, dryPlusContainerG: null, containerMassG: null }
   ]
 })
 
 export const DEFAULT_FDT_INPUT: FdtRawInput = {
   labRefNo: '',
   materialDescription: '',
-  structureLayer: 'Subgrade',
+  structureLayer: '',
   testPosition: '',
   minCompactionSpecPct: 95,
   remark: '',
-  sandBulkDensityMgM3: 1.3501,
-  coneCorrectionMassG: 826.2,
-  initialSandPlusCylinderMassG: 7500,
-  finalSandPlusCylinderMassG: 3585,
-  wetExcavatedSoilMassG: 4830,
+  sandBulkDensityMgM3: 0,
+  coneCorrectionMassG: 0,
+  initialSandPlusCylinderMassG: 0,
+  finalSandPlusCylinderMassG: 0,
+  wetExcavatedSoilMassG: 0,
   moistureMode: 'OVEN_DRY',
   directMoisturePct: null,
-  containerMassG: 13.5,
-  wetSoilPlusContainerG: 266.5,
-  drySoilPlusContainerG: 240.7,
-  mddMgM3: 1.8568,
+  containerMassG: 0,
+  wetSoilPlusContainerG: 0,
+  drySoilPlusContainerG: 0,
+  mddMgM3: null,
   calibration: DEFAULT_CALIBRATION,
   points: [
-    makeBlankPoint(0, { f: 1.3501, d: 826.2, mdd: 1.8568, omc: 14.4 }),
-    makeBlankPoint(1, { f: 1.3501, d: 826.2, mdd: 1.8568, omc: 14.4 }),
-    makeBlankPoint(2, { f: 1.3501, d: 826.2, mdd: 1.8568, omc: 14.4 })
+    makeBlankPoint(0, { f: 0, d: 0, mdd: null, omc: null }),
+    makeBlankPoint(1, { f: 0, d: 0, mdd: null, omc: null }),
+    makeBlankPoint(2, { f: 0, d: 0, mdd: null, omc: null })
   ]
 }
 

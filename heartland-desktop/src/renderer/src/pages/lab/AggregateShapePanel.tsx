@@ -47,201 +47,22 @@ export function buildDefaultEiFractions(): ShapeFractionRowInput[] {
 }
 
 export const DEFAULT_FLAKINESS_INPUT: FlakinessRawInput = {
-  sampleDescription: 'C/Agg 12-20mm',
-  materialSource: 'GLA QUARRY',
+  sampleDescription: '',
+  materialSource: '',
   approvedBy: AGG_SHAPE_DOC_META.approvedBy,
   observations: '',
-  fractions: BS812_FLAKINESS_FRACTIONS.map((f) => {
-    if (f.passingMm === 28 && f.retainedMm === 20) {
-      return {
-        fractionLabel: '28–20 mm',
-        sieveRangeMm: '28 / 20',
-        passingMm: 28,
-        retainedMm: 20,
-        gaugeDimensionMm: 14.4,
-        fractionMassG: 140,
-        gaugeMassG: 20
-      }
-    }
-    if (f.passingMm === 20 && f.retainedMm === 14) {
-      return {
-        fractionLabel: '20–14 mm',
-        sieveRangeMm: '20 / 14',
-        passingMm: 20,
-        retainedMm: 14,
-        gaugeDimensionMm: 10.2,
-        fractionMassG: 1850,
-        gaugeMassG: 418
-      }
-    }
-    if (f.passingMm === 14 && f.retainedMm === 10) {
-      return {
-        fractionLabel: '14–10 mm',
-        sieveRangeMm: '14 / 10',
-        passingMm: 14,
-        retainedMm: 10,
-        gaugeDimensionMm: 7.2,
-        fractionMassG: 810,
-        gaugeMassG: 227
-      }
-    }
-    return {
-      fractionLabel: `${f.passingMm}–${f.retainedMm} mm`,
-      sieveRangeMm: `${f.passingMm} / ${f.retainedMm}`,
-      passingMm: f.passingMm,
-      retainedMm: f.retainedMm,
-      gaugeDimensionMm: f.slotWidthMm,
-      fractionMassG: 0,
-      gaugeMassG: 0
-    }
-  }),
+  fractions: buildDefaultFiFractions(),
   companionFractions: buildDefaultEiFractions()
 }
 
 export const DEFAULT_ELONGATION_INPUT: ElongationRawInput = {
-  sampleDescription: 'C/Agg 12-20mm',
-  materialSource: 'GLA QUARRY',
+  sampleDescription: '',
+  materialSource: '',
   approvedBy: AGG_SHAPE_DOC_META.approvedBy,
   observations: '',
-  fractions: BS812_ELONGATION_FRACTIONS.map((f) => {
-    if (f.passingMm === 20 && f.retainedMm === 14) {
-      return {
-        fractionLabel: '20–14 mm',
-        sieveRangeMm: '20 / 14',
-        passingMm: 20,
-        retainedMm: 14,
-        gaugeDimensionMm: 30.6,
-        fractionMassG: 1500,
-        gaugeMassG: 315
-      }
-    }
-    if (f.passingMm === 14 && f.retainedMm === 10) {
-      return {
-        fractionLabel: '14–10 mm',
-        sieveRangeMm: '14 / 10',
-        passingMm: 14,
-        retainedMm: 10,
-        gaugeDimensionMm: 21.6,
-        fractionMassG: 700,
-        gaugeMassG: 168
-      }
-    }
-    return {
-      fractionLabel: `${f.passingMm}–${f.retainedMm} mm`,
-      sieveRangeMm: `${f.passingMm} / ${f.retainedMm}`,
-      passingMm: f.passingMm,
-      retainedMm: f.retainedMm,
-      gaugeDimensionMm: f.pinGapMm,
-      fractionMassG: 0,
-      gaugeMassG: 0
-    }
-  }),
+  fractions: buildDefaultEiFractions(),
   companionFractions: buildDefaultFiFractions()
 }
-
-interface ShapePreset {
-  name: string
-  sampleDescription: string
-  materialSource: string
-  fiTotalSampleMassG: number | null
-  eiTotalSampleMassG: number | null
-  fiFractions: ShapeFractionRowInput[]
-  eiFractions: ShapeFractionRowInput[]
-}
-
-export const GLA_SHAPE_PRESETS: readonly ShapePreset[] = [
-  {
-    name: 'GLA QUARRY — C/Agg 12-20mm (FI 24.3%)',
-    sampleDescription: 'C/Agg 12-20 mm',
-    materialSource: 'GLA QUARRY',
-    fiTotalSampleMassG: 2800,
-    eiTotalSampleMassG: 2200,
-    fiFractions: DEFAULT_FLAKINESS_INPUT.fractions,
-    eiFractions: DEFAULT_ELONGATION_INPUT.fractions
-  },
-  {
-    name: 'GLA QUARRY — C/Agg 5-14mm (FI 51.0%)',
-    sampleDescription: 'C/Agg 5-14mm',
-    materialSource: 'GLA QUARRY',
-    fiTotalSampleMassG: 1960,
-    eiTotalSampleMassG: 1650,
-    fiFractions: BS812_FLAKINESS_FRACTIONS.map((f) => {
-      if (f.passingMm === 14 && f.retainedMm === 10) {
-        return {
-          fractionLabel: '14–10 mm',
-          sieveRangeMm: '14 / 10',
-          passingMm: 14,
-          retainedMm: 10,
-          gaugeDimensionMm: 7.2,
-          fractionMassG: 1210,
-          gaugeMassG: 595
-        }
-      }
-      if (f.passingMm === 10 && f.retainedMm === 6.3) {
-        return {
-          fractionLabel: '10–6.3 mm',
-          sieveRangeMm: '10 / 6.3',
-          passingMm: 10,
-          retainedMm: 6.3,
-          gaugeDimensionMm: 4.9,
-          fractionMassG: 750,
-          gaugeMassG: 405
-        }
-      }
-      return {
-        fractionLabel: `${f.passingMm}–${f.retainedMm} mm`,
-        sieveRangeMm: `${f.passingMm} / ${f.retainedMm}`,
-        passingMm: f.passingMm,
-        retainedMm: f.retainedMm,
-        gaugeDimensionMm: f.slotWidthMm,
-        fractionMassG: 0,
-        gaugeMassG: 0
-      }
-    }),
-    eiFractions: BS812_ELONGATION_FRACTIONS.map((f) => {
-      if (f.passingMm === 14 && f.retainedMm === 10) {
-        return {
-          fractionLabel: '14–10 mm',
-          sieveRangeMm: '14 / 10',
-          passingMm: 14,
-          retainedMm: 10,
-          gaugeDimensionMm: 21.6,
-          fractionMassG: 1050,
-          gaugeMassG: 262
-        }
-      }
-      if (f.passingMm === 10 && f.retainedMm === 6.3) {
-        return {
-          fractionLabel: '10–6.3 mm',
-          sieveRangeMm: '10 / 6.3',
-          passingMm: 10,
-          retainedMm: 6.3,
-          gaugeDimensionMm: 14.67,
-          fractionMassG: 600,
-          gaugeMassG: 162
-        }
-      }
-      return {
-        fractionLabel: `${f.passingMm}–${f.retainedMm} mm`,
-        sieveRangeMm: `${f.passingMm} / ${f.retainedMm}`,
-        passingMm: f.passingMm,
-        retainedMm: f.retainedMm,
-        gaugeDimensionMm: f.pinGapMm,
-        fractionMassG: 0,
-        gaugeMassG: 0
-      }
-    })
-  },
-  {
-    name: 'Blank HEL/TF/2-E Template',
-    sampleDescription: '',
-    materialSource: '',
-    fiTotalSampleMassG: null,
-    eiTotalSampleMassG: null,
-    fiFractions: buildDefaultFiFractions(),
-    eiFractions: buildDefaultEiFractions()
-  }
-]
 
 function parseSieveRange(sieveRangeMm: string): { passing: number | null; retained: number | null } {
   const parts = sieveRangeMm.split(/[/\-–—]/).map((s) => Number(s.replace(/[^\d.]/g, '')))
@@ -330,8 +151,8 @@ export function ShapeIndexPanel({
   const [samplingDate, setSamplingDate] = useState(init.samplingDate ?? '')
   const [testingDate, setTestingDate] = useState(init.testingDate ?? '')
   const [technicianName, setTechnicianName] = useState(init.technicianName ?? '')
-  const [sampleDescription, setSampleDescription] = useState(init.sampleDescription ?? 'C/Agg 12-20mm')
-  const [materialSource, setMaterialSource] = useState(init.materialSource ?? 'GLA QUARRY')
+  const [sampleDescription, setSampleDescription] = useState(init.sampleDescription ?? '')
+  const [materialSource, setMaterialSource] = useState(init.materialSource ?? '')
   const [preparedBy, setPreparedBy] = useState(init.preparedBy ?? '')
   const [checkedBy, setCheckedBy] = useState(init.checkedBy ?? '')
   const [approvedBy, setApprovedBy] = useState(init.approvedBy ?? AGG_SHAPE_DOC_META.approvedBy)
@@ -406,16 +227,6 @@ export function ShapeIndexPanel({
         return merged
       })
     )
-  }
-
-  const applyPreset = (preset: ShapePreset) => {
-    setSampleDescription(preset.sampleDescription)
-    setMaterialSource(preset.materialSource)
-    setFiTotalSampleMassG(toStr(preset.fiTotalSampleMassG))
-    setEiTotalSampleMassG(toStr(preset.eiTotalSampleMassG))
-    setFiFractions(hydrateFractionRows(preset.fiFractions, 'FLAKINESS'))
-    setEiFractions(hydrateFractionRows(preset.eiFractions, 'ELONGATION'))
-    toast('success', `Loaded ${preset.name}`)
   }
 
   const handleSave = () => {
@@ -493,28 +304,6 @@ export function ShapeIndexPanel({
 
             {/* Action Toolbar */}
             <div className="flex flex-wrap items-center gap-2">
-              {canEdit && (
-                <select
-                  aria-label="Load shape preset"
-                  className="rounded border border-amber-500/60 bg-amber-950/80 px-2.5 py-1 text-xs font-semibold text-amber-200 outline-none hover:bg-amber-900/90 focus:border-amber-400"
-                  defaultValue=""
-                  onChange={(e) => {
-                    const sel = GLA_SHAPE_PRESETS.find((p) => p.name === e.target.value)
-                    if (sel) applyPreset(sel)
-                    e.target.value = ''
-                  }}
-                >
-                  <option value="" disabled>
-                    ⚡ Load Preset / Benchmark...
-                  </option>
-                  {GLA_SHAPE_PRESETS.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-
               <button
                 type="button"
                 className="btn-secondary btn-sm flex items-center gap-1.5 border-slate-600 bg-slate-800 text-xs text-white hover:bg-slate-700"
@@ -579,7 +368,7 @@ export function ShapeIndexPanel({
                 className="input mt-0.5 h-7 w-full bg-white py-1 text-xs font-medium"
                 disabled={!canEdit}
                 value={materialSource}
-                placeholder="e.g. GLA QUARRY"
+                placeholder="Quarry / supplier"
                 onChange={(e) => setMaterialSource(e.target.value)}
               />
             </div>
@@ -589,7 +378,7 @@ export function ShapeIndexPanel({
                 className="input mt-0.5 h-7 w-full bg-white py-1 text-xs font-medium"
                 disabled={!canEdit}
                 value={sampleDescription}
-                placeholder="e.g. C/Agg 12-20mm"
+                placeholder="Material description"
                 onChange={(e) => setSampleDescription(e.target.value)}
               />
             </div>

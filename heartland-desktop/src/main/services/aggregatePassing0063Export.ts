@@ -35,13 +35,13 @@ function defaultPassing0063Input(row: AggPassing0063DbRow): AggregatePassing0063
     sampleReference: row.sample_reference,
     testingDate: row.test_date ?? '',
     technicianName: row.technician_name ?? '',
-    source: 'JESANI QUARRY',
-    sampleDescription: 'Quarry Dust (0–5 mm)',
-    specMaxPassingPct: 5,
+    source: '',
+    sampleDescription: '',
+    specMaxPassingPct: null,
     observations: '',
     trials: [
-      { trialId: '1', initialDryMassAG: 500, dryMassAfterWashingBG: 483 },
-      { trialId: '2', initialDryMassAG: 500, dryMassAfterWashingBG: 483 }
+      { trialId: '1', initialDryMassAG: 0, dryMassAfterWashingBG: 0 },
+      { trialId: '2', initialDryMassAG: 0, dryMassAfterWashingBG: 0 }
     ]
   }
 }
