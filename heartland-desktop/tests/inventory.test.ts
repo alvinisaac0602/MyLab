@@ -15,7 +15,7 @@ describe('HEL/EI/31 Inventory Management & Migration v10', () => {
   it('seeds all 164 April 2025 HEL/EI/31 items idempotently without blank trailing rows', () => {
     const { ctx, cleanup } = makeCtx()
     try {
-      expect(currentSchemaVersion(ctx.db)).toBe(10)
+      expect(currentSchemaVersion(ctx.db)).toBeGreaterThanOrEqual(10)
 
       const summary = inventory.getInventorySummary(ctx.db)
       expect(summary.totalActiveItems).toBe(164)
@@ -64,7 +64,7 @@ describe('HEL/EI/31 Inventory Management & Migration v10', () => {
       try {
         expect(currentSchemaVersion(db)).toBe(9)
         migrate(db)
-        expect(currentSchemaVersion(db)).toBe(10)
+        expect(currentSchemaVersion(db)).toBeGreaterThanOrEqual(10)
         seedReferenceData(db)
 
         const count = (db.prepare('SELECT COUNT(*) AS n FROM inventory_items').get() as { n: number }).n

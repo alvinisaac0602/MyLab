@@ -34,7 +34,24 @@ import * as qmsDocuments from './services/qmsDocuments'
 import * as qmsEquipment from './services/qmsEquipment'
 import * as qmsEvidence from './services/qmsEvidence'
 import * as inventory from './services/inventory'
+import * as environment from './services/environment'
+import * as balanceVerification from './services/balanceVerification'
 import { QMS_FILE_EXTENSIONS } from '@shared/qms'
+import {
+  balanceExportSchema,
+  balanceReadingUpsertSchema,
+  balanceSheetCreateSchema,
+  balanceSheetGetSchema,
+  balanceSheetSignOffSchema
+} from '@shared/schemas-balance'
+import {
+  envExportSchema,
+  envReadingUpsertSchema,
+  envSheetCreateSchema,
+  envSheetGetSchema,
+  envSheetSignOffSchema,
+  envSheetUpdateMetaSchema
+} from '@shared/schemas-environment'
 import {
   inventoryAdjustStockSchema,
   inventoryArchiveSchema,
@@ -807,6 +824,135 @@ export function registerIpc(ctx: AppContext): void {
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (res.canceled || !res.filePath) return { saved: false }
       const out = inventory.exportInventoryXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+
+  /* ----------------------------- Temperature & Humidity (HEL/F/20a) ----------------------------- */
+  define('env:sheets:list', {
+    permission: 'environment.view',
+    run: ({ ctx }) => environment.listEnvSheets(ctx.db)
+  })
+  define('env:sheets:get', {
+    permission: 'environment.view',
+    schema: envSheetGetSchema,
+    run: ({ ctx }, i) => environment.getEnvSheet(ctx.db, i.sheetId)
+  })
+  define('env:sheets:create', {
+    permission: 'environment.record',
+    schema: envSheetCreateSchema,
+    run: ({ ctx, user }, i) => environment.createEnvSheet(ctx.db, user, i)
+  })
+  define('env:sheets:updateMeta', {
+    permission: 'environment.approve',
+    schema: envSheetUpdateMetaSchema,
+    run: ({ ctx, user }, i) => environment.updateEnvSheetMeta(ctx.db, user, i)
+  })
+  define('env:sheets:signOff', {
+    permission: 'environment.approve',
+    schema: envSheetSignOffSchema,
+    run: ({ ctx, user }, i) => environment.signOffEnvSheet(ctx.db, user, i)
+  })
+  define('env:reading:upsert', {
+    permission: 'environment.record',
+    schema: envReadingUpsertSchema,
+    run: ({ ctx, user }, i) => environment.upsertEnvReading(ctx.db, user, i)
+  })
+  define('env:exportXlsx', {
+    permission: 'environment.view',
+    schema: envExportSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.allMonths || !i.sheetId ? 'all-months' : `sheet-${i.sheetId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/F/20a Temperature & Humidity Excel Workbook (.xlsx)',
+        defaultPath: `HEL-F-20a-temp-humidity-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = environment.exportEnvXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('env:exportPdf', {
+    permission: 'environment.view',
+    schema: envExportSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.allMonths || !i.sheetId ? 'all-months' : `sheet-${i.sheetId}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/F/20a Temperature & Humidity Form (PDF)',
+        defaultPath: `HEL-F-20a-temp-humidity-${suffix}.pdf`,
+        filters: [{ name: 'PDF Documents', extensions: ['pdf'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = await environment.exportEnvPdf(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+
+  /* ----------------------------- Balance Verification & Control Card (HEL/F/15 C) ----------------------------- */
+  define('balance:sheets:list', {
+    permission: 'balance.view',
+    run: ({ ctx }) => balanceVerification.listBalanceSheets(ctx.db)
+  })
+  define('balance:sheets:get', {
+    permission: 'balance.view',
+    schema: balanceSheetGetSchema,
+    run: ({ ctx }, i) => balanceVerification.getBalanceSheet(ctx.db, i.sheetId)
+  })
+  define('balance:sheets:create', {
+    permission: 'balance.record',
+    schema: balanceSheetCreateSchema,
+    run: ({ ctx, user }, i) => balanceVerification.createBalanceSheet(ctx.db, user, i)
+  })
+  define('balance:sheets:signOff', {
+    permission: 'balance.approve',
+    schema: balanceSheetSignOffSchema,
+    run: ({ ctx, user }, i) => balanceVerification.signOffBalanceSheet(ctx.db, user, i)
+  })
+  define('balance:reading:upsert', {
+    permission: 'balance.record',
+    schema: balanceReadingUpsertSchema,
+    run: ({ ctx, user }, i) => balanceVerification.upsertBalanceReading(ctx.db, user, i)
+  })
+  define('balance:exportXlsx', {
+    permission: 'balance.view',
+    schema: balanceExportSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.allSheets
+        ? 'all-balances'
+        : i.balanceName
+          ? i.balanceName.toLowerCase().replace(/\s+/g, '-')
+          : `sheet-${i.sheetId ?? 'selected'}`
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/F/15 C Balance Control Card (.xlsx)',
+        defaultPath: `HEL-F-15C-balance-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = balanceVerification.exportBalanceXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('balance:exportPdf', {
+    permission: 'balance.view',
+    schema: balanceExportSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.sheetId ? `sheet-${i.sheetId}` : 'selected'
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/F/15 C Balance Control Card (PDF)',
+        defaultPath: `HEL-F-15C-balance-${suffix}.pdf`,
+        filters: [{ name: 'PDF Documents', extensions: ['pdf'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = await balanceVerification.exportBalancePdf(ctx.db, user, res.filePath, i)
       return { saved: true, ...out }
     }
   })

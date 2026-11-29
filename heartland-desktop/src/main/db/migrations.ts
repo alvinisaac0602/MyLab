@@ -4,6 +4,8 @@ import { IMPLEMENTED_LAB_TESTS, LAB_TEST_LABELS, LAB_TEST_SUBCATEGORIES, LAB_TES
 import { FIELD_TEST_LABELS, FIELD_TEST_TYPES } from '@shared/field'
 import { seedQmsReferenceData } from './qmsSeed'
 import { seedHelInventoryData } from './inventorySeed'
+import { seedEnvMonitoringData } from './environmentSeed'
+import { seedBalanceVerificationData } from './balanceSeed'
 
 export interface Migration {
   version: number
@@ -897,6 +899,113 @@ BEGIN
   SELECT RAISE(ABORT, 'inventory_stock_movements is append-only');
 END;
 `
+  },
+  {
+    version: 11,
+    name: 'env_temperature_humidity_monitoring',
+    sql: `
+CREATE TABLE env_monitoring_sheets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  year_month TEXT NOT NULL,
+  location_name TEXT NOT NULL DEFAULT 'MAIN LABORATORY',
+  equipment_code TEXT,
+  doc_no TEXT NOT NULL DEFAULT 'HEL/F/20a',
+  issue_no TEXT NOT NULL DEFAULT '3',
+  rev_no TEXT NOT NULL DEFAULT '2',
+  effective_date TEXT,
+  revision_date TEXT,
+  temp_min_c REAL NOT NULL DEFAULT 18,
+  temp_max_c REAL NOT NULL DEFAULT 30,
+  humidity_min_pct REAL NOT NULL DEFAULT 40,
+  humidity_max_pct REAL NOT NULL DEFAULT 85,
+  acceptance_remarks TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'REVIEWED', 'APPROVED')),
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_by_name TEXT,
+  reviewed_at TEXT,
+  approved_by INTEGER REFERENCES users(id),
+  approved_by_name TEXT,
+  approved_at TEXT,
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (year_month, location_name)
+);
+CREATE INDEX idx_env_sheets_ym ON env_monitoring_sheets(year_month);
+
+CREATE TABLE env_monitoring_readings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sheet_id INTEGER NOT NULL REFERENCES env_monitoring_sheets(id) ON DELETE CASCADE,
+  reading_date TEXT NOT NULL,
+  temp_0900 REAL,
+  humidity_0900 REAL,
+  temp_1530 REAL,
+  humidity_1530 REAL,
+  min_temp REAL,
+  min_humidity REAL,
+  max_temp REAL,
+  max_humidity REAL,
+  remarks TEXT,
+  recorded_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (sheet_id, reading_date)
+);
+CREATE INDEX idx_env_readings_sheet ON env_monitoring_readings(sheet_id, reading_date);
+`
+  },
+  {
+    version: 12,
+    name: 'balance_verification_control_cards',
+    sql: `
+CREATE TABLE balance_verification_sheets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  balance_name TEXT NOT NULL,
+  equipment_code TEXT,
+  calibration_mass_g REAL NOT NULL,
+  year_month TEXT NOT NULL,
+  unit TEXT NOT NULL DEFAULT 'g',
+  active_masses_json TEXT NOT NULL,
+  nominal_total_g REAL NOT NULL,
+  doc_no TEXT NOT NULL DEFAULT 'HEL/F/15 C',
+  issue_no TEXT NOT NULL DEFAULT '2',
+  rev_no TEXT NOT NULL DEFAULT '1',
+  effective_date TEXT,
+  revision_date TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'REVIEWED', 'APPROVED')),
+  prepared_by INTEGER REFERENCES users(id),
+  prepared_by_name TEXT,
+  prepared_at TEXT,
+  approved_by INTEGER REFERENCES users(id),
+  approved_by_name TEXT,
+  approved_at TEXT,
+  remarks TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (balance_name, year_month)
+);
+CREATE INDEX idx_bal_sheets_ym ON balance_verification_sheets(balance_name, year_month);
+
+CREATE TABLE balance_verification_readings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sheet_id INTEGER NOT NULL REFERENCES balance_verification_sheets(id) ON DELETE CASCADE,
+  reading_date TEXT NOT NULL,
+  reading_time TEXT,
+  temp_c REAL,
+  initial_reading REAL NOT NULL DEFAULT 0,
+  mass_50 REAL,
+  mass_100 REAL,
+  mass_200 REAL,
+  mass_2000 REAL,
+  mass_5000 REAL,
+  total_g REAL,
+  remarks TEXT,
+  recorded_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (sheet_id, reading_date)
+);
+CREATE INDEX idx_bal_readings_sheet ON balance_verification_readings(sheet_id, reading_date);
+`
   }
 ]
 
@@ -1117,6 +1226,8 @@ export function seedReferenceData(db: Db): void {
     }
     seedQmsReferenceData(db)
     seedHelInventoryData(db)
+    seedEnvMonitoringData(db)
+    seedBalanceVerificationData(db)
     db.exec('COMMIT')
   } catch (e) {
     db.exec('ROLLBACK')

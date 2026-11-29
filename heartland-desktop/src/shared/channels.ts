@@ -133,7 +133,24 @@ export const IPC_CHANNELS = [
   'inventory:syncQmsEquipment',
   'inventory:exportPdf',
   'inventory:exportCsv',
-  'inventory:exportXlsx'
+  'inventory:exportXlsx',
+
+  'env:sheets:list',
+  'env:sheets:get',
+  'env:sheets:create',
+  'env:sheets:updateMeta',
+  'env:sheets:signOff',
+  'env:reading:upsert',
+  'env:exportXlsx',
+  'env:exportPdf',
+
+  'balance:sheets:list',
+  'balance:sheets:get',
+  'balance:sheets:create',
+  'balance:sheets:signOff',
+  'balance:reading:upsert',
+  'balance:exportXlsx',
+  'balance:exportPdf'
 ] as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]

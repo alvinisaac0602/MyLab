@@ -31,7 +31,13 @@ export const PERMISSIONS = [
   { key: 'qms.equipment.manage', label: 'Manage equipment register, calibrations, verifications and maintenance', group: 'Quality & Compliance' },
   { key: 'qms.evidence.manage', label: 'Upload and link compliance evidence records', group: 'Quality & Compliance' },
   { key: 'inventory.view', label: 'View laboratory, stationery and office equipment inventory', group: 'Inventory' },
-  { key: 'inventory.manage', label: 'Manage inventory items, stock adjustments, QMS sync and exports', group: 'Inventory' }
+  { key: 'inventory.manage', label: 'Manage inventory items, stock adjustments, QMS sync and exports', group: 'Inventory' },
+  { key: 'environment.view', label: 'View temperature and humidity monitoring logs (HEL/F/20a)', group: 'Environmental Monitoring' },
+  { key: 'environment.record', label: 'Record and edit daily temperature and humidity readings', group: 'Environmental Monitoring' },
+  { key: 'environment.approve', label: 'Review, approve and reopen monthly monitoring logs', group: 'Environmental Monitoring' },
+  { key: 'balance.view', label: 'View balance verification records and control cards (HEL/F/15 C)', group: 'Balance Verification' },
+  { key: 'balance.record', label: 'Record and edit daily balance verification weights', group: 'Balance Verification' },
+  { key: 'balance.approve', label: 'Prepare, approve and reopen balance verification control cards', group: 'Balance Verification' }
 ] as const
 
 export type PermissionKey = (typeof PERMISSIONS)[number]['key']
@@ -62,7 +68,13 @@ export const ROLE_DEFAULTS: Record<RoleName, PermissionKey[]> = {
     'qms.equipment.manage',
     'qms.evidence.manage',
     'inventory.view',
-    'inventory.manage'
+    'inventory.manage',
+    'environment.view',
+    'environment.record',
+    'environment.approve',
+    'balance.view',
+    'balance.record',
+    'balance.approve'
   ],
   TECHNICIAN: [
     'projects.viewAssigned',
@@ -72,7 +84,11 @@ export const ROLE_DEFAULTS: Record<RoleName, PermissionKey[]> = {
     'attachments.upload',
     'results.submit',
     'qms.view',
-    'inventory.view'
+    'inventory.view',
+    'environment.view',
+    'environment.record',
+    'balance.view',
+    'balance.record'
   ]
 }
 

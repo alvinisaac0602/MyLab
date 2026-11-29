@@ -13,6 +13,8 @@ import {
   DatabaseBackup,
   ClipboardCheck,
   Package,
+  Thermometer,
+  Scale,
   type LucideIcon
 } from 'lucide-react'
 import type { PermissionKey } from '@shared/permissions'
@@ -50,6 +52,20 @@ export const NAV: NavModule[] = [
     icon: Package,
     anyOf: ['inventory.view'],
     description: 'HEL/EI/31 laboratory equipment, stationery & office equipment registers, stock movements, calibration alerts and QMS sync.'
+  },
+  {
+    path: '/environment',
+    label: 'Temp & Humidity',
+    icon: Thermometer,
+    anyOf: ['environment.view'],
+    description: 'HEL/F/20a Excel-format daily laboratory temperature and humidity monitoring logs, statistics and sign-off.'
+  },
+  {
+    path: '/balance-verification',
+    label: 'Balance Control',
+    icon: Scale,
+    anyOf: ['balance.view'],
+    description: 'HEL/F/15 C Excel-format balance verification sheets, Shewhart control cards (±2s/±3s) and rule alerts.'
   },
   { path: '/reports', label: 'Reports', icon: FileText, description: 'Individual and consolidated PDF reports with revision control.' },
   { path: '/users', label: 'Users and Permissions', icon: Users, anyOf: ['users.manage', 'audit.view'] },
