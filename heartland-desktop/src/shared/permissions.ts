@@ -22,7 +22,14 @@ export const PERMISSIONS = [
   { key: 'results.requestCorrection', label: 'Request corrections', group: 'Engineering' },
   { key: 'results.approve', label: 'Approve tests within authority', group: 'Engineering' },
   { key: 'reports.approve', label: 'Approve final reports', group: 'Reports' },
-  { key: 'reports.generate', label: 'Generate reports', group: 'Reports' }
+  { key: 'reports.generate', label: 'Generate reports', group: 'Reports' },
+  { key: 'qms.view', label: 'View Quality & Compliance records and controlled documents', group: 'Quality & Compliance' },
+  { key: 'qms.frameworks.manage', label: 'Manage compliance frameworks and requirements register', group: 'Quality & Compliance' },
+  { key: 'qms.assess', label: 'Assess compliance requirements and record gaps', group: 'Quality & Compliance' },
+  { key: 'qms.documents.manage', label: 'Create and revise controlled documents', group: 'Quality & Compliance' },
+  { key: 'qms.documents.approve', label: 'Approve, publish and withdraw controlled documents', group: 'Quality & Compliance' },
+  { key: 'qms.equipment.manage', label: 'Manage equipment register, calibrations, verifications and maintenance', group: 'Quality & Compliance' },
+  { key: 'qms.evidence.manage', label: 'Upload and link compliance evidence records', group: 'Quality & Compliance' }
 ] as const
 
 export type PermissionKey = (typeof PERMISSIONS)[number]['key']
@@ -46,7 +53,12 @@ export const ROLE_DEFAULTS: Record<RoleName, PermissionKey[]> = {
     'results.approve',
     'reports.generate',
     'attachments.upload',
-    'locations.register'
+    'locations.register',
+    'qms.view',
+    'qms.assess',
+    'qms.documents.manage',
+    'qms.equipment.manage',
+    'qms.evidence.manage'
   ],
   TECHNICIAN: [
     'projects.viewAssigned',
@@ -54,7 +66,8 @@ export const ROLE_DEFAULTS: Record<RoleName, PermissionKey[]> = {
     'samples.register',
     'measurements.enter',
     'attachments.upload',
-    'results.submit'
+    'results.submit',
+    'qms.view'
   ]
 }
 

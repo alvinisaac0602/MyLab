@@ -1,10 +1,12 @@
 import type {
   CalculationOutput,
+  CbrCompactionTargetResult,
   CbrCurvePoint,
   CbrEffortSpecimenResult,
   CbrMode,
   CbrRawInput,
   CbrResult,
+  CbrThreePointSummary,
   MoistureTrialInput,
   ValidationIssue
 } from '@shared/lab'
@@ -36,6 +38,120 @@ function evalMoistureGroup(trials: MoistureTrialInput[] | undefined): number | n
   }
   if (valid.length === 0) return null
   return valid.reduce((a, b) => a + b, 0) / valid.length
+}
+
+const THREE_POINT_COMPACTION_LEVELS = [98, 95, 93, 90] as const
+
+interface ThreePointRawMeta {
+  label: string
+  dryDensityRaw: number | null
+  dryDensityKgM3: number | null
+  moisturePct: number | null
+  swellPct: number
+  cbr25Pct: number | null
+  cbr50Pct: number | null
+  reportedCbrRaw: number | null
+  reportedCbrPct: number | null
+}
+
+function buildThreePointSummary(
+  rawMeta: ThreePointRawMeta[],
+  mddKgM3: number | null,
+  omcPct: number | null,
+  nmcPct: number | null
+): CbrThreePointSummary {
+  const validPts = rawMeta.filter(
+    (p) =>
+      p.dryDensityRaw != null &&
+      p.dryDensityKgM3 != null &&
+      p.reportedCbrRaw != null &&
+      p.reportedCbrPct != null &&
+      p.cbr25Pct != null &&
+      p.cbr50Pct != null
+  )
+
+  let slopeRaw: number | null = null
+  let interceptRaw: number | null = null
+  let rSquaredRaw: number | null = null
+
+  if (validPts.length >= 2) {
+    const n = validPts.length
+    const meanX = validPts.reduce((acc, p) => acc + p.reportedCbrRaw!, 0) / n
+    const meanY = validPts.reduce((acc, p) => acc + p.dryDensityRaw!, 0) / n
+    const ssX = validPts.reduce((acc, p) => acc + (p.reportedCbrRaw! - meanX) ** 2, 0)
+    const ssY = validPts.reduce((acc, p) => acc + (p.dryDensityRaw! - meanY) ** 2, 0)
+    const spXY = validPts.reduce(
+      (acc, p) => acc + (p.reportedCbrRaw! - meanX) * (p.dryDensityRaw! - meanY),
+      0
+    )
+    if (ssX > 0) {
+      slopeRaw = spXY / ssX
+      interceptRaw = meanY - slopeRaw * meanX
+      rSquaredRaw = ssY > 0 ? Math.min(1, Math.max(0, (spXY * spXY) / (ssX * ssY))) : 1
+    }
+  }
+
+  const targets: CbrCompactionTargetResult[] = []
+  if (mddKgM3 != null && mddKgM3 > 0) {
+    const minDD = validPts.length > 0 ? Math.min(...validPts.map((p) => p.dryDensityRaw!)) : null
+    const maxDD = validPts.length > 0 ? Math.max(...validPts.map((p) => p.dryDensityRaw!)) : null
+    const sortedByDd = [...validPts].sort((a, b) => a.dryDensityRaw! - b.dryDensityRaw!)
+
+    for (const pctMdd of THREE_POINT_COMPACTION_LEVELS) {
+      const targetDryDensityKgM3 = round((pctMdd / 100) * mddKgM3, 2)
+      const extrapolated =
+        minDD == null || maxDD == null || targetDryDensityKgM3 < minDD || targetDryDensityKgM3 > maxDD
+
+      let cbrPct: number | null = null
+      if (slopeRaw != null && slopeRaw > 0 && interceptRaw != null) {
+        const fitted = (targetDryDensityKgM3 - interceptRaw) / slopeRaw
+        if (fitted > 0) cbrPct = round(fitted, 1)
+      }
+
+      let cbrPiecewisePct: number | null = null
+      for (let i = 0; i < sortedByDd.length - 1; i++) {
+        const a = sortedByDd[i]
+        const b = sortedByDd[i + 1]
+        if (
+          a.dryDensityRaw! <= targetDryDensityKgM3 &&
+          b.dryDensityRaw! >= targetDryDensityKgM3 &&
+          b.dryDensityRaw! > a.dryDensityRaw!
+        ) {
+          const t = (targetDryDensityKgM3 - a.dryDensityRaw!) / (b.dryDensityRaw! - a.dryDensityRaw!)
+          const interp = a.reportedCbrRaw! + t * (b.reportedCbrRaw! - a.reportedCbrRaw!)
+          cbrPiecewisePct = interp > 0 ? round(interp, 1) : null
+          break
+        }
+      }
+
+      targets.push({
+        pctMdd,
+        targetDryDensityKgM3,
+        cbrPct,
+        cbrPiecewisePct,
+        extrapolated
+      })
+    }
+  }
+
+  return {
+    mddKgM3,
+    omcPct,
+    nmcPct,
+    slope: slopeRaw != null ? round(slopeRaw, 4) : null,
+    intercept: interceptRaw != null ? round(interceptRaw, 2) : null,
+    rSquared: rSquaredRaw != null ? round(rSquaredRaw, 4) : null,
+    points: validPts.map((p) => ({
+      label: p.label,
+      dryDensityKgM3: p.dryDensityKgM3!,
+      moisturePct: p.moisturePct,
+      swellPct: p.swellPct,
+      cbr25Pct: p.cbr25Pct!,
+      cbr50Pct: p.cbr50Pct!,
+      reportedCbrPct: p.reportedCbrPct!
+    })),
+    targets
+  }
 }
 
 export function calculateCbr(
@@ -76,6 +192,7 @@ export function calculateCbr(
         ? Math.round((input.soilBatchMassG * (input.omcPct - airDryMoisturePct)) / (100 + airDryMoisturePct))
         : null
 
+    const rawMeta: ThreePointRawMeta[] = []
     const specimenResults: CbrEffortSpecimenResult[] = specimensIn.map((sp) => {
       const wetSoilMassG = round(sp.mouldPlusWetSoilG - sp.mouldMassG, 1)
       if (wetSoilMassG <= 0) {
@@ -85,10 +202,12 @@ export function calculateCbr(
           message: `${sp.label}: Mould + wet soil mass must exceed mould weight`
         })
       }
-      const bulkDensityKgM3 =
-        sp.mouldVolumeCm3 > 0 && wetSoilMassG > 0 ? Math.round((wetSoilMassG / sp.mouldVolumeCm3) * 1000) : null
-      const dryDensityKgM3 =
-        bulkDensityKgM3 != null && beforeSoakRaw != null ? Math.round(bulkDensityKgM3 / (1 + beforeSoakRaw / 100)) : null
+      const bulkDensityRaw =
+        sp.mouldVolumeCm3 > 0 && wetSoilMassG > 0 ? (wetSoilMassG / sp.mouldVolumeCm3) * 1000 : null
+      const bulkDensityKgM3 = bulkDensityRaw != null ? Math.round(bulkDensityRaw) : null
+      const dryDensityRaw =
+        bulkDensityRaw != null && beforeSoakRaw != null ? bulkDensityRaw / (1 + beforeSoakRaw / 100) : null
+      const dryDensityKgM3 = dryDensityRaw != null ? Math.round(dryDensityRaw) : null
       const relativeCompactionPct =
         dryDensityKgM3 != null && input.mddKgM3 != null && input.mddKgM3 > 0
           ? Math.round((dryDensityKgM3 / input.mddKgM3) * 100)
@@ -121,20 +240,37 @@ export function calculateCbr(
 
       const loadAt25Kn = l25Raw != null ? round(l25Raw, 2) : null
       const loadAt50Kn = l50Raw != null ? round(l50Raw, 2) : null
-      const cbr25Pct = l25Raw != null ? round((l25Raw / standardRef25Kn) * 100, 1) : null
-      const cbr50Pct = l50Raw != null ? round((l50Raw / standardRef50Kn) * 100, 1) : null
+      const cbr25Raw = l25Raw != null ? (l25Raw / standardRef25Kn) * 100 : null
+      const cbr50Raw = l50Raw != null ? (l50Raw / standardRef50Kn) * 100 : null
+      const cbr25Pct = cbr25Raw != null ? round(cbr25Raw, 1) : null
+      const cbr50Pct = cbr50Raw != null ? round(cbr50Raw, 1) : null
 
       let reportedCbrPct: number | null = null
+      let reportedCbrRaw: number | null = null
       let governingPenetrationMm: 2.5 | 5.0 | null = null
-      if (cbr25Pct != null && cbr50Pct != null) {
+      if (cbr25Pct != null && cbr50Pct != null && cbr25Raw != null && cbr50Raw != null) {
         if (cbr50Pct > cbr25Pct) {
           reportedCbrPct = cbr50Pct
+          reportedCbrRaw = cbr50Raw
           governingPenetrationMm = 5.0
         } else {
           reportedCbrPct = cbr25Pct
+          reportedCbrRaw = cbr25Raw
           governingPenetrationMm = 2.5
         }
       }
+
+      rawMeta.push({
+        label: sp.label,
+        dryDensityRaw,
+        dryDensityKgM3,
+        moisturePct: sp.afterSoakingMoisturePct ?? beforeSoakingMoisturePct,
+        swellPct,
+        cbr25Pct,
+        cbr50Pct,
+        reportedCbrRaw,
+        reportedCbrPct
+      })
 
       return {
         label: sp.label,
@@ -143,6 +279,7 @@ export function calculateCbr(
         bulkDensityKgM3,
         dryDensityKgM3,
         relativeCompactionPct,
+        afterSoakingMoisturePct: sp.afterSoakingMoisturePct ?? null,
         swellDiffMm,
         swellPct,
         loadAt25Kn,
@@ -157,6 +294,12 @@ export function calculateCbr(
 
     const hasErrors = validation.some((v) => v.severity === 'error')
     const primary = specimenResults[0]
+    const threePointSummary = buildThreePointSummary(
+      rawMeta,
+      input.mddKgM3 ?? null,
+      input.omcPct ?? null,
+      airDryMoisturePct
+    )
 
     return {
       engineVersion,
@@ -169,6 +312,8 @@ export function calculateCbr(
         airDryMoisturePct,
         beforeSoakingMoisturePct,
         waterToBeAddedMl,
+        mddKgM3: input.mddKgM3 ?? null,
+        omcPct: input.omcPct ?? null,
         loadAt25Kn: hasErrors ? null : (primary?.loadAt25Kn ?? null),
         loadAt50Kn: hasErrors ? null : (primary?.loadAt50Kn ?? null),
         cbr25Pct: hasErrors ? null : (primary?.cbr25Pct ?? null),
@@ -176,7 +321,8 @@ export function calculateCbr(
         reportedCbrPct: hasErrors ? null : (primary?.reportedCbrPct ?? null),
         governingPenetrationMm: hasErrors ? null : (primary?.governingPenetrationMm ?? null),
         curve: primary?.curve ?? [],
-        specimens: specimenResults
+        specimens: specimenResults,
+        threePointSummary
       },
       units: {
         standardRef25Kn: 'kN',

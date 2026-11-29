@@ -192,6 +192,7 @@ export interface CbrEffortSpecimenInput {
   mouldVolumeCm3: number
   initialSwellDialMm: number
   finalSwellDialMm: number
+  afterSoakingMoisturePct?: number | null
   gaugeReadings: number[]
 }
 
@@ -450,6 +451,7 @@ export interface CbrEffortSpecimenResult {
   bulkDensityKgM3: number | null
   dryDensityKgM3: number | null
   relativeCompactionPct: number | null
+  afterSoakingMoisturePct?: number | null
   swellDiffMm: number
   swellPct: number
   loadAt25Kn: number | null
@@ -461,6 +463,33 @@ export interface CbrEffortSpecimenResult {
   curve: CbrCurvePoint[]
 }
 
+export interface CbrCompactionTargetResult {
+  pctMdd: number
+  targetDryDensityKgM3: number
+  cbrPct: number | null
+  cbrPiecewisePct: number | null
+  extrapolated: boolean
+}
+
+export interface CbrThreePointSummary {
+  mddKgM3: number | null
+  omcPct: number | null
+  nmcPct: number | null
+  slope: number | null
+  intercept: number | null
+  rSquared: number | null
+  points: {
+    label: string
+    dryDensityKgM3: number
+    moisturePct: number | null
+    swellPct: number
+    cbr25Pct: number
+    cbr50Pct: number
+    reportedCbrPct: number
+  }[]
+  targets: CbrCompactionTargetResult[]
+}
+
 export interface CbrResult {
   mode?: CbrMode
   specimenId: string
@@ -470,6 +499,8 @@ export interface CbrResult {
   airDryMoisturePct?: number | null
   beforeSoakingMoisturePct?: number | null
   waterToBeAddedMl?: number | null
+  mddKgM3?: number | null
+  omcPct?: number | null
   loadAt25Kn: number | null
   loadAt50Kn: number | null
   cbr25Pct: number | null
@@ -478,6 +509,7 @@ export interface CbrResult {
   governingPenetrationMm: 2.5 | 5.0 | null
   curve: CbrCurvePoint[]
   specimens?: CbrEffortSpecimenResult[]
+  threePointSummary?: CbrThreePointSummary | null
 }
 
 export interface CubeSpecimenResult {

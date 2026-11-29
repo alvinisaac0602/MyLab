@@ -2,6 +2,7 @@ import type { Db } from './database'
 import { PERMISSIONS, ROLES, ROLE_DEFAULTS, ROLE_LABELS } from '@shared/permissions'
 import { IMPLEMENTED_LAB_TESTS, LAB_TEST_LABELS, LAB_TEST_SUBCATEGORIES, LAB_TEST_TYPES } from '@shared/lab'
 import { FIELD_TEST_LABELS, FIELD_TEST_TYPES } from '@shared/field'
+import { seedQmsReferenceData } from './qmsSeed'
 
 export interface Migration {
   version: number
@@ -532,6 +533,289 @@ ALTER TABLE test_types ADD COLUMN sub_category TEXT NOT NULL DEFAULT 'SOIL_CONCR
 ALTER TABLE standard_editions ADD COLUMN apparatus_notes TEXT NOT NULL DEFAULT '';
 ALTER TABLE standard_editions ADD COLUMN specimen_prep_notes TEXT NOT NULL DEFAULT '';
 `
+  },
+  {
+    version: 9,
+    name: 'quality & compliance phase 1: frameworks, requirements, controlled documents, equipment QMS, evidence repository',
+    sql: `
+CREATE TABLE compliance_frameworks (
+  id            INTEGER PRIMARY KEY,
+  code          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name          TEXT NOT NULL,
+  edition       TEXT NOT NULL DEFAULT '',
+  kind          TEXT NOT NULL CHECK (kind IN ('ACCREDITATION','RECOGNITION','TECHNICAL_STANDARD','REGULATORY','CONTRACTUAL')),
+  authority     TEXT NOT NULL DEFAULT '',
+  description   TEXT NOT NULL DEFAULT '',
+  scope_notes   TEXT NOT NULL DEFAULT '',
+  is_applicable INTEGER NOT NULL DEFAULT 1 CHECK (is_applicable IN (0,1)),
+  is_system     INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0,1)),
+  created_by    INTEGER REFERENCES users(id),
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE compliance_requirements (
+  id                         INTEGER PRIMARY KEY,
+  framework_id               INTEGER NOT NULL REFERENCES compliance_frameworks(id) ON DELETE CASCADE,
+  requirement_code           TEXT NOT NULL COLLATE NOCASE,
+  clause_group               TEXT NOT NULL,
+  clause_ref                 TEXT NOT NULL,
+  title                      TEXT NOT NULL,
+  description                TEXT NOT NULL DEFAULT '',
+  applicable_scope           TEXT NOT NULL DEFAULT 'All testing activities',
+  applicable_test_categories TEXT NOT NULL DEFAULT '[]',
+  required_evidence          TEXT NOT NULL DEFAULT '',
+  responsible_department     TEXT NOT NULL DEFAULT '',
+  responsible_user_id        INTEGER REFERENCES users(id),
+  implementation_status      TEXT NOT NULL DEFAULT 'NOT_ASSESSED'
+                             CHECK (implementation_status IN ('NOT_ASSESSED','NONCOMPLIANT','PARTIALLY_COMPLIANT','COMPLIANT','NOT_APPLICABLE')),
+  effectiveness_status       TEXT NOT NULL DEFAULT 'UNVERIFIED'
+                             CHECK (effectiveness_status IN ('UNVERIFIED','INTERNALLY_VERIFIED','EXTERNALLY_VERIFIED')),
+  formal_assessment_outcome  TEXT NOT NULL DEFAULT 'NOT_ASSESSED'
+                             CHECK (formal_assessment_outcome IN ('NOT_ASSESSED','CONFORMING','OBSERVATION','MINOR_NC','MAJOR_NC')),
+  assessment_notes           TEXT NOT NULL DEFAULT '',
+  identified_gaps            TEXT NOT NULL DEFAULT '',
+  corrective_action_summary  TEXT NOT NULL DEFAULT '',
+  last_assessment_date       TEXT,
+  review_date                TEXT,
+  updated_by                 INTEGER REFERENCES users(id),
+  created_at                 TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at                 TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (framework_id, requirement_code)
+);
+CREATE INDEX idx_req_framework ON compliance_requirements(framework_id);
+CREATE INDEX idx_req_group ON compliance_requirements(clause_group);
+CREATE INDEX idx_req_status ON compliance_requirements(implementation_status);
+
+CREATE TABLE qms_documents (
+  id                      INTEGER PRIMARY KEY,
+  document_number         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  title                   TEXT NOT NULL,
+  category                TEXT NOT NULL CHECK (category IN (
+    'QUALITY_MANUAL','QUALITY_POLICY','SOP','WORK_INSTRUCTION','TESTING_PROCEDURE',
+    'EQUIPMENT_OPERATING','EQUIPMENT_MAINTENANCE','CALIBRATION_VERIFICATION',
+    'SAMPLING_PROCEDURE','SAFETY_PROCEDURE','FORM_TEMPLATE','RISK_ASSESSMENT',
+    'INTERNAL_AUDIT_PROCEDURE','OTHER'
+  )),
+  department              TEXT NOT NULL DEFAULT 'Quality',
+  owner_user_id           INTEGER REFERENCES users(id),
+  distribution_scope      TEXT NOT NULL DEFAULT 'ALL_STAFF'
+                          CHECK (distribution_scope IN ('ALL_STAFF','ENGINEERS_AND_MANAGERS','TECHNICIANS','DIRECTORS_ONLY')),
+  related_test_types      TEXT NOT NULL DEFAULT '[]',
+  related_requirement_ids TEXT NOT NULL DEFAULT '[]',
+  is_active               INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  created_by              INTEGER REFERENCES users(id),
+  created_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_qms_docs_cat ON qms_documents(category);
+
+CREATE TABLE qms_document_revisions (
+  id                 INTEGER PRIMARY KEY,
+  document_id        INTEGER NOT NULL REFERENCES qms_documents(id),
+  revision_no        INTEGER NOT NULL CHECK (revision_no >= 1),
+  version_label      TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'DRAFT'
+                     CHECK (status IN ('DRAFT','SUBMITTED_FOR_REVIEW','REVIEWED','APPROVED','PUBLISHED','SUPERSEDED','WITHDRAWN')),
+  effective_date     TEXT,
+  review_date        TEXT,
+  change_description TEXT NOT NULL DEFAULT '',
+  file_name          TEXT,
+  stored_name        TEXT UNIQUE,
+  mime_type          TEXT,
+  size_bytes         INTEGER CHECK (size_bytes IS NULL OR size_bytes >= 0),
+  sha256             TEXT,
+  prepared_by        INTEGER REFERENCES users(id),
+  prepared_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  reviewed_by        INTEGER REFERENCES users(id),
+  reviewed_at        TEXT,
+  approved_by        INTEGER REFERENCES users(id),
+  approved_at        TEXT,
+  published_by       INTEGER REFERENCES users(id),
+  published_at       TEXT,
+  withdrawn_by       INTEGER REFERENCES users(id),
+  withdrawn_at       TEXT,
+  UNIQUE (document_id, revision_no)
+);
+CREATE INDEX idx_qms_rev_doc ON qms_document_revisions(document_id);
+CREATE INDEX idx_qms_rev_status ON qms_document_revisions(status);
+
+CREATE TRIGGER qms_document_revisions_no_delete BEFORE DELETE ON qms_document_revisions
+BEGIN SELECT RAISE(ABORT, 'qms_document_revisions cannot be deleted'); END;
+
+CREATE TABLE qms_document_acknowledgements (
+  id              INTEGER PRIMARY KEY,
+  revision_id     INTEGER NOT NULL REFERENCES qms_document_revisions(id),
+  user_id         INTEGER NOT NULL REFERENCES users(id),
+  acknowledged_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  notes           TEXT NOT NULL DEFAULT '',
+  UNIQUE (revision_id, user_id)
+);
+CREATE INDEX idx_qms_ack_rev ON qms_document_acknowledgements(revision_id);
+
+CREATE TRIGGER qms_doc_ack_no_update BEFORE UPDATE ON qms_document_acknowledgements
+BEGIN SELECT RAISE(ABORT, 'qms_document_acknowledgements is append-only'); END;
+CREATE TRIGGER qms_doc_ack_no_delete BEFORE DELETE ON qms_document_acknowledgements
+BEGIN SELECT RAISE(ABORT, 'qms_document_acknowledgements is append-only'); END;
+
+CREATE TABLE equipment (
+  id                            INTEGER PRIMARY KEY,
+  equipment_code                TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name                          TEXT NOT NULL,
+  category                      TEXT NOT NULL CHECK (category IN (
+    'COMPRESSION_MACHINE','WEIGHING_BALANCE','SIEVES','DRYING_OVEN','CBR_APPARATUS',
+    'COMPACTION_EQUIPMENT','PROCTOR_MOULD','PENETROMETER','CONCRETE_TESTING',
+    'ENVIRONMENTAL_MONITORING','FIELD_TESTING','OTHER'
+  )),
+  manufacturer                  TEXT NOT NULL DEFAULT '',
+  model                         TEXT NOT NULL DEFAULT '',
+  serial_number                 TEXT NOT NULL DEFAULT '',
+  location                      TEXT NOT NULL DEFAULT '',
+  responsible_user_id           INTEGER REFERENCES users(id),
+  date_acquired                 TEXT,
+  commissioning_date            TEXT,
+  measurement_range             TEXT NOT NULL DEFAULT '',
+  accuracy_spec                 TEXT NOT NULL DEFAULT '',
+  calibration_interval_days     INTEGER CHECK (calibration_interval_days IS NULL OR calibration_interval_days > 0),
+  last_calibration_date         TEXT,
+  next_calibration_date         TEXT,
+  verification_interval_days    INTEGER CHECK (verification_interval_days IS NULL OR verification_interval_days > 0),
+  last_verification_date        TEXT,
+  next_verification_date        TEXT,
+  maintenance_interval_days     INTEGER CHECK (maintenance_interval_days IS NULL OR maintenance_interval_days > 0),
+  next_maintenance_date         TEXT,
+  condition                     TEXT NOT NULL DEFAULT 'GOOD' CHECK (condition IN ('GOOD','FAIR','DEGRADED','FAULTY')),
+  status                        TEXT NOT NULL DEFAULT 'IN_SERVICE'
+                                CHECK (status IN ('IN_SERVICE','CALIBRATION_DUE','OUT_OF_SERVICE','UNDER_MAINTENANCE','RETIRED')),
+  restriction_mode              TEXT NOT NULL DEFAULT 'WARN' CHECK (restriction_mode IN ('WARN','BLOCK')),
+  operating_instructions_doc_id INTEGER REFERENCES qms_documents(id),
+  applicable_test_types         TEXT NOT NULL DEFAULT '[]',
+  notes                         TEXT NOT NULL DEFAULT '',
+  created_by                    INTEGER REFERENCES users(id),
+  created_at                    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at                    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_equipment_status ON equipment(status);
+CREATE INDEX idx_equipment_cal_due ON equipment(next_calibration_date);
+
+CREATE TABLE equipment_calibrations (
+  id                 INTEGER PRIMARY KEY,
+  equipment_id       INTEGER NOT NULL REFERENCES equipment(id),
+  calibration_date   TEXT NOT NULL,
+  due_date           TEXT,
+  provider           TEXT NOT NULL,
+  certificate_number TEXT NOT NULL,
+  traceability_notes TEXT NOT NULL DEFAULT '',
+  uncertainty_notes  TEXT NOT NULL DEFAULT '',
+  result             TEXT NOT NULL CHECK (result IN ('PASS','PASS_WITH_ADJUSTMENT','FAIL')),
+  file_name          TEXT,
+  stored_name        TEXT UNIQUE,
+  mime_type          TEXT,
+  size_bytes         INTEGER CHECK (size_bytes IS NULL OR size_bytes >= 0),
+  sha256             TEXT,
+  recorded_by        INTEGER REFERENCES users(id),
+  recorded_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_eq_cal_eq ON equipment_calibrations(equipment_id);
+
+CREATE TABLE equipment_verifications (
+  id                 INTEGER PRIMARY KEY,
+  equipment_id       INTEGER NOT NULL REFERENCES equipment(id),
+  verification_date  TEXT NOT NULL,
+  next_due_date      TEXT,
+  method_reference   TEXT NOT NULL,
+  reference_standard TEXT NOT NULL DEFAULT '',
+  result             TEXT NOT NULL CHECK (result IN ('PASS','FAIL')),
+  notes              TEXT NOT NULL DEFAULT '',
+  performed_by       INTEGER REFERENCES users(id),
+  recorded_by        INTEGER REFERENCES users(id),
+  recorded_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_eq_ver_eq ON equipment_verifications(equipment_id);
+
+CREATE TABLE equipment_maintenance (
+  id               INTEGER PRIMARY KEY,
+  equipment_id     INTEGER NOT NULL REFERENCES equipment(id),
+  maintenance_type TEXT NOT NULL CHECK (maintenance_type IN ('PREVENTIVE','CORRECTIVE','SERVICING')),
+  maintenance_date TEXT NOT NULL,
+  next_due_date    TEXT,
+  performed_by     TEXT NOT NULL,
+  description      TEXT NOT NULL,
+  status           TEXT NOT NULL DEFAULT 'COMPLETED' CHECK (status IN ('COMPLETED','OPEN')),
+  recorded_by      INTEGER REFERENCES users(id),
+  recorded_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_eq_maint_eq ON equipment_maintenance(equipment_id);
+
+CREATE TABLE equipment_incidents (
+  id                      INTEGER PRIMARY KEY,
+  equipment_id            INTEGER NOT NULL REFERENCES equipment(id),
+  reported_date           TEXT NOT NULL,
+  description             TEXT NOT NULL,
+  taken_out_of_service    INTEGER NOT NULL DEFAULT 1 CHECK (taken_out_of_service IN (0,1)),
+  affected_from_date      TEXT,
+  affected_to_date        TEXT,
+  impact_review_status    TEXT NOT NULL DEFAULT 'PENDING_REVIEW'
+                          CHECK (impact_review_status IN ('PENDING_REVIEW','NO_IMPACT','RETEST_REQUIRED','CLOSED')),
+  impact_assessment_notes TEXT NOT NULL DEFAULT '',
+  reviewed_by             INTEGER REFERENCES users(id),
+  reviewed_at             TEXT,
+  reported_by             INTEGER REFERENCES users(id),
+  created_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_eq_inc_eq ON equipment_incidents(equipment_id);
+
+CREATE TABLE lab_test_equipment (
+  id           INTEGER PRIMARY KEY,
+  lab_test_id  INTEGER NOT NULL REFERENCES laboratory_tests(id) ON DELETE CASCADE,
+  equipment_id INTEGER NOT NULL REFERENCES equipment(id),
+  recorded_by  INTEGER REFERENCES users(id),
+  recorded_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (lab_test_id, equipment_id)
+);
+CREATE INDEX idx_lte_test ON lab_test_equipment(lab_test_id);
+CREATE INDEX idx_lte_eq ON lab_test_equipment(equipment_id);
+
+CREATE TABLE qms_evidence (
+  id                    INTEGER PRIMARY KEY,
+  evidence_code         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  title                 TEXT NOT NULL,
+  category              TEXT NOT NULL CHECK (category IN (
+    'CALIBRATION_CERTIFICATE','CONTROLLED_DOCUMENT','TRAINING_RECORD','QC_RECORD',
+    'AUDIT_EVIDENCE','EQUIPMENT_VERIFICATION','FACILITY_RECORD','EXTERNAL_ASSESSMENT',
+    'MANAGEMENT_RECORD','OTHER'
+  )),
+  owner_user_id         INTEGER REFERENCES users(id),
+  approval_status       TEXT NOT NULL DEFAULT 'APPROVED' CHECK (approval_status IN ('DRAFT','APPROVED','EXPIRED','ARCHIVED')),
+  effective_date        TEXT,
+  review_date           TEXT,
+  version_label         TEXT NOT NULL DEFAULT '1.0',
+  notes                 TEXT NOT NULL DEFAULT '',
+  linked_document_id    INTEGER REFERENCES qms_documents(id),
+  linked_calibration_id INTEGER REFERENCES equipment_calibrations(id),
+  file_name             TEXT,
+  stored_name           TEXT UNIQUE,
+  mime_type             TEXT,
+  size_bytes            INTEGER CHECK (size_bytes IS NULL OR size_bytes >= 0),
+  sha256                TEXT,
+  uploaded_by           INTEGER REFERENCES users(id),
+  created_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE qms_evidence_links (
+  id          INTEGER PRIMARY KEY,
+  evidence_id INTEGER NOT NULL REFERENCES qms_evidence(id) ON DELETE CASCADE,
+  target_type TEXT NOT NULL CHECK (target_type IN ('REQUIREMENT','EQUIPMENT','TEST_TYPE')),
+  target_id   INTEGER,
+  target_code TEXT NOT NULL DEFAULT '',
+  linked_by   INTEGER REFERENCES users(id),
+  linked_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (evidence_id, target_type, target_id, target_code)
+);
+CREATE INDEX idx_qms_ev_link_ev ON qms_evidence_links(evidence_id);
+CREATE INDEX idx_qms_ev_link_target ON qms_evidence_links(target_type, target_id);
+`
   }
 ]
 
@@ -750,6 +1034,7 @@ export function seedReferenceData(db: Db): void {
         insCv.run('uscs-classifier', '1.0.0', 'ASTM D2487 combined Sieve Analysis + Atterberg Limits USCS classification')
       }
     }
+    seedQmsReferenceData(db)
     db.exec('COMMIT')
   } catch (e) {
     db.exec('ROLLBACK')

@@ -86,6 +86,7 @@ export function runSystemDiagnostics(ctx: AppContext, appVersion: string): Syste
   const backups = dirBytes(ctx.backupDir)
   const attachmentsSize = dirBytes(ctx.attachmentsDir)
   const reportsSize = dirBytes(ctx.reportsDir)
+  const qmsSize = dirBytes(ctx.qmsDir)
 
   return {
     checkedAt: new Date().toISOString(),
@@ -100,7 +101,7 @@ export function runSystemDiagnostics(ctx: AppContext, appVersion: string): Syste
       backups,
       attachments: attachmentsSize,
       reports: reportsSize,
-      total: database + backups + attachmentsSize + reportsSize
+      total: database + backups + attachmentsSize + reportsSize + qmsSize
     },
     runtime: {
       appVersion,

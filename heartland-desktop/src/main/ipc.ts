@@ -29,6 +29,41 @@ import * as fieldTests from './services/fieldTests'
 import * as analysis from './services/analysis'
 import * as qa from './services/qa'
 import * as reports from './services/reports'
+import * as qmsCompliance from './services/qmsCompliance'
+import * as qmsDocuments from './services/qmsDocuments'
+import * as qmsEquipment from './services/qmsEquipment'
+import * as qmsEvidence from './services/qmsEvidence'
+import { QMS_FILE_EXTENSIONS } from '@shared/qms'
+import {
+  equipmentCalibrationCreateSchema,
+  equipmentCreateSchema,
+  equipmentIdSchema,
+  equipmentIncidentCreateSchema,
+  equipmentIncidentReviewSchema,
+  equipmentListSchema,
+  equipmentMaintenanceCreateSchema,
+  equipmentUpdateSchema,
+  equipmentVerificationCreateSchema,
+  frameworkCreateSchema,
+  frameworkUpdateSchema,
+  labTestEquipmentSchema,
+  qmsDashboardQuerySchema,
+  qmsDocAckSchema,
+  qmsDocCreateSchema,
+  qmsDocIdSchema,
+  qmsDocListSchema,
+  qmsDocRevisionCreateSchema,
+  qmsDocTransitionSchema,
+  qmsEvidenceCreateSchema,
+  qmsEvidenceLinkSchema,
+  qmsEvidenceListSchema,
+  qmsEvidenceUnlinkSchema,
+  qmsEvidenceUpdateSchema,
+  requirementAssessSchema,
+  requirementCreateSchema,
+  requirementListSchema,
+  requirementUpdateSchema
+} from '@shared/schemas-qms'
 import { copyFileSync } from 'node:fs'
 import {
   reportListSchema,
@@ -457,5 +492,219 @@ export function registerIpc(ctx: AppContext): void {
       copyFileSync(f.path, res.filePath)
       return { saved: true, path: res.filePath }
     }
+  })
+
+  /* ----------------------------- QMS & Compliance (Phase 1) ----------------------------- */
+  const pickQmsFile = async (event: IpcMainInvokeEvent, title: string): Promise<string | undefined> => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const opts: Electron.OpenDialogOptions = {
+      title,
+      properties: ['openFile'],
+      filters: [{ name: 'Controlled documents, certificates & images', extensions: QMS_FILE_EXTENSIONS.map((e) => e.slice(1)) }]
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    return res.canceled ? undefined : res.filePaths[0]
+  }
+
+  define('qms:dashboard', {
+    permission: 'qms.view',
+    schema: qmsDashboardQuerySchema,
+    run: ({ ctx, user }, i) => qmsCompliance.getQmsDashboard(ctx.db, user, i)
+  })
+  define('qms:frameworks:list', {
+    permission: 'qms.view',
+    run: ({ ctx }) => qmsCompliance.listFrameworks(ctx.db)
+  })
+  define('qms:frameworks:create', {
+    permission: 'qms.frameworks.manage',
+    schema: frameworkCreateSchema,
+    run: ({ ctx, user }, i) => qmsCompliance.createFramework(ctx.db, user, i)
+  })
+  define('qms:frameworks:update', {
+    permission: 'qms.frameworks.manage',
+    schema: frameworkUpdateSchema,
+    run: ({ ctx, user }, i) => qmsCompliance.updateFramework(ctx.db, user, i)
+  })
+  define('qms:requirements:list', {
+    permission: 'qms.view',
+    schema: requirementListSchema,
+    run: ({ ctx }, i) => qmsCompliance.listRequirements(ctx.db, i)
+  })
+  define('qms:requirements:create', {
+    permission: 'qms.frameworks.manage',
+    schema: requirementCreateSchema,
+    run: ({ ctx, user }, i) => qmsCompliance.createRequirement(ctx.db, user, i)
+  })
+  define('qms:requirements:update', {
+    permission: 'qms.frameworks.manage',
+    schema: requirementUpdateSchema,
+    run: ({ ctx, user }, i) => qmsCompliance.updateRequirement(ctx.db, user, i)
+  })
+  define('qms:requirements:assess', {
+    permission: 'qms.assess',
+    schema: requirementAssessSchema,
+    run: ({ ctx, user }, i) => qmsCompliance.assessRequirement(ctx.db, user, i)
+  })
+
+  define('qms:documents:list', {
+    permission: 'qms.view',
+    schema: qmsDocListSchema,
+    run: ({ ctx, user }, i) => qmsDocuments.listQmsDocuments(ctx.db, user, i)
+  })
+  define('qms:documents:get', {
+    permission: 'qms.view',
+    schema: qmsDocIdSchema,
+    run: ({ ctx, user }, i) => qmsDocuments.getQmsDocument(ctx.db, user, i.id)
+  })
+  define('qms:documents:create', {
+    permission: 'qms.documents.manage',
+    schema: qmsDocCreateSchema,
+    run: ({ ctx, user }, i) => qmsDocuments.createQmsDocument(ctx.db, user, i)
+  })
+  define('qms:documents:createRevision', {
+    permission: 'qms.documents.manage',
+    schema: qmsDocRevisionCreateSchema,
+    run: ({ ctx, user }, i) => qmsDocuments.createQmsDocumentRevision(ctx.db, user, i)
+  })
+  define('qms:documents:transition', {
+    permission: 'qms.documents.manage',
+    schema: qmsDocTransitionSchema,
+    run: ({ ctx, user }, i) => qmsDocuments.transitionQmsDocumentRevision(ctx.db, user, i)
+  })
+  define('qms:documents:attachFile', {
+    permission: 'qms.documents.manage',
+    schema: qmsDocIdSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const p = await pickQmsFile(event, 'Select controlled document file')
+      if (!p) return null
+      return qmsDocuments.attachFileToQmsRevision(ctx, user, i.id, p)
+    }
+  })
+  define('qms:documents:openFile', {
+    permission: 'qms.view',
+    schema: qmsDocIdSchema,
+    run: async ({ ctx }, i) => {
+      const f = await qmsDocuments.openQmsRevisionFile(ctx, i.id)
+      const err = await shell.openPath(f.path)
+      if (err) throw new AppError('INTERNAL', `Could not open document file: ${err}`)
+    }
+  })
+  define('qms:documents:previewFile', {
+    permission: 'qms.view',
+    schema: qmsDocIdSchema,
+    run: ({ ctx }, i) => qmsDocuments.previewQmsRevisionPdf(ctx, i.id)
+  })
+  define('qms:documents:acknowledge', {
+    permission: 'qms.view',
+    schema: qmsDocAckSchema,
+    run: ({ ctx, user }, i) => qmsDocuments.acknowledgeQmsRevision(ctx.db, user, i)
+  })
+
+  define('qms:equipment:list', {
+    permission: 'qms.view',
+    schema: equipmentListSchema,
+    run: ({ ctx }, i) => qmsEquipment.listEquipment(ctx.db, i)
+  })
+  define('qms:equipment:get', {
+    permission: 'qms.view',
+    schema: equipmentIdSchema,
+    run: ({ ctx }, i) => qmsEquipment.getEquipment(ctx.db, i.id)
+  })
+  define('qms:equipment:create', {
+    permission: 'qms.equipment.manage',
+    schema: equipmentCreateSchema,
+    run: ({ ctx, user }, i) => qmsEquipment.createEquipment(ctx.db, user, i)
+  })
+  define('qms:equipment:update', {
+    permission: 'qms.equipment.manage',
+    schema: equipmentUpdateSchema,
+    run: ({ ctx, user }, i) => qmsEquipment.updateEquipment(ctx.db, user, i)
+  })
+  define('qms:equipment:addCalibration', {
+    permission: 'qms.equipment.manage',
+    schema: equipmentCalibrationCreateSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const p = i.attachFile ? await pickQmsFile(event, 'Select calibration certificate') : undefined
+      return qmsEquipment.addEquipmentCalibration(ctx, user, i, p)
+    }
+  })
+  define('qms:equipment:openCalibrationCert', {
+    permission: 'qms.view',
+    schema: equipmentIdSchema,
+    run: async ({ ctx }, i) => {
+      const f = await qmsEquipment.openEquipmentCalibrationCert(ctx, i.id)
+      const err = await shell.openPath(f.path)
+      if (err) throw new AppError('INTERNAL', `Could not open certificate: ${err}`)
+    }
+  })
+  define('qms:equipment:addVerification', {
+    permission: 'qms.equipment.manage',
+    schema: equipmentVerificationCreateSchema,
+    run: ({ ctx, user }, i) => qmsEquipment.addEquipmentVerification(ctx.db, user, i)
+  })
+  define('qms:equipment:addMaintenance', {
+    permission: 'qms.equipment.manage',
+    schema: equipmentMaintenanceCreateSchema,
+    run: ({ ctx, user }, i) => qmsEquipment.addEquipmentMaintenance(ctx.db, user, i)
+  })
+  define('qms:equipment:reportIncident', {
+    permission: 'qms.view',
+    schema: equipmentIncidentCreateSchema,
+    run: ({ ctx, user }, i) => qmsEquipment.reportEquipmentIncident(ctx.db, user, i)
+  })
+  define('qms:equipment:reviewIncident', {
+    permission: 'qms.equipment.manage',
+    schema: equipmentIncidentReviewSchema,
+    run: ({ ctx, user }, i) => qmsEquipment.reviewEquipmentIncident(ctx.db, user, i)
+  })
+  define('qms:equipment:labTestList', {
+    schema: labIdSchema,
+    run: ({ ctx, user }, i) => qmsEquipment.listLabTestEquipment(ctx.db, user, i.id)
+  })
+  define('qms:equipment:labTestAssign', {
+    schema: labTestEquipmentSchema,
+    run: ({ ctx, user }, i) => qmsEquipment.assignEquipmentToLabTest(ctx.db, user, i)
+  })
+  define('qms:equipment:labTestRemove', {
+    schema: labTestEquipmentSchema,
+    run: ({ ctx, user }, i) => qmsEquipment.removeEquipmentFromLabTest(ctx.db, user, i)
+  })
+
+  define('qms:evidence:list', {
+    permission: 'qms.view',
+    schema: qmsEvidenceListSchema,
+    run: ({ ctx }, i) => qmsEvidence.listQmsEvidence(ctx.db, i)
+  })
+  define('qms:evidence:create', {
+    permission: 'qms.evidence.manage',
+    schema: qmsEvidenceCreateSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const p = i.attachFile ? await pickQmsFile(event, 'Select compliance evidence file') : undefined
+      return qmsEvidence.createQmsEvidence(ctx, user, i, p)
+    }
+  })
+  define('qms:evidence:update', {
+    permission: 'qms.evidence.manage',
+    schema: qmsEvidenceUpdateSchema,
+    run: ({ ctx, user }, i) => qmsEvidence.updateQmsEvidence(ctx.db, user, i)
+  })
+  define('qms:evidence:openFile', {
+    permission: 'qms.view',
+    schema: equipmentIdSchema,
+    run: async ({ ctx }, i) => {
+      const f = await qmsEvidence.openQmsEvidenceFile(ctx, i.id)
+      const err = await shell.openPath(f.path)
+      if (err) throw new AppError('INTERNAL', `Could not open evidence file: ${err}`)
+    }
+  })
+  define('qms:evidence:link', {
+    permission: 'qms.evidence.manage',
+    schema: qmsEvidenceLinkSchema,
+    run: ({ ctx, user }, i) => qmsEvidence.linkQmsEvidence(ctx.db, user, i)
+  })
+  define('qms:evidence:unlink', {
+    permission: 'qms.evidence.manage',
+    schema: qmsEvidenceUnlinkSchema,
+    run: ({ ctx, user }, i) => qmsEvidence.unlinkQmsEvidence(ctx.db, user, i)
   })
 }

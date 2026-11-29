@@ -94,6 +94,7 @@ export const cbrEffortSpecimenSchema = z.object({
   mouldVolumeCm3: pos.max(20_000),
   initialSwellDialMm: nonNeg.max(100),
   finalSwellDialMm: nonNeg.max(100),
+  afterSoakingMoisturePct: nonNeg.max(200).nullable().optional().default(null),
   gaugeReadings: z.array(nonNeg).max(100)
 })
 

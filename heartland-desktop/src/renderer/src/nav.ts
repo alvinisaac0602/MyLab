@@ -11,6 +11,7 @@ import {
   Users,
   Settings,
   DatabaseBackup,
+  ClipboardCheck,
   type LucideIcon
 } from 'lucide-react'
 import type { PermissionKey } from '@shared/permissions'
@@ -35,6 +36,13 @@ export const NAV: NavModule[] = [
   { path: '/samples', label: 'Samples', icon: TestTubes, description: 'Sample register traceable to projects and boreholes.' },
   { path: '/analysis', label: 'Engineering Analysis', icon: Calculator, description: 'Standards registry, calculation versions, USCS soil classification, specification compliance and interpretations.' },
   { path: '/qa', label: 'Quality Assurance', icon: ShieldCheck, description: 'Submission, review, correction requests and approvals.' },
+  {
+    path: '/quality',
+    label: 'Quality & Compliance',
+    icon: ClipboardCheck,
+    anyOf: ['qms.view'],
+    description: 'ISO/IEC 17025:2017 & UNBS LRS compliance dashboard, requirements register, document control, equipment quality and evidence repository.'
+  },
   { path: '/reports', label: 'Reports', icon: FileText, description: 'Individual and consolidated PDF reports with revision control.' },
   { path: '/users', label: 'Users and Permissions', icon: Users, anyOf: ['users.manage', 'audit.view'] },
   { path: '/settings', label: 'Settings', icon: Settings, anyOf: ['settings.manage'] },

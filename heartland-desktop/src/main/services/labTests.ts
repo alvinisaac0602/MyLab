@@ -48,6 +48,7 @@ import { assertReadProject, assertWriteProject, mapDbError, projectScope, projec
 import { audit } from './audit'
 import { hasPermission } from './permissions'
 import { runLabCalculation } from '../engineering/lab'
+import { assertLabTestEquipmentEligible } from './qmsEquipment'
 
 interface StdRow {
   id: number
@@ -581,6 +582,8 @@ export function submitLabTest(db: Db, actor: SessionUser, input: z.input<typeof 
     if (errors.length > 0) {
       throw new AppError('VALIDATION', `Fix validation errors before submitting: ${errors.map((e) => e.message).join('; ')}`)
     }
+
+    assertLabTestEquipmentEligible(db, d.id)
 
     db.prepare("UPDATE laboratory_tests SET status = 'SUBMITTED', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(
       d.id

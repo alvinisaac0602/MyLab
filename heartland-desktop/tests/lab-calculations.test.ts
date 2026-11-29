@@ -520,6 +520,91 @@ describe('CBR calculation', () => {
     expect(res.specimens?.map((s) => s.cbr25Pct)).toEqual([70.2, 50.6, 26.4])
     expect(res.specimens?.map((s) => s.cbr50Pct)).toEqual([104.2, 51.1, 26.1])
     expect(res.specimens?.map((s) => s.reportedCbrPct)).toEqual([104.2, 51.1, 26.4])
+    expect(res.threePointSummary?.mddKgM3).toBe(1787)
+    expect(res.threePointSummary?.omcPct).toBe(17.7)
+    expect(res.threePointSummary?.slope).toBeCloseTo(4.3, 0)
+    expect(res.threePointSummary?.intercept).toBeGreaterThan(1700)
+    expect(res.threePointSummary?.targets.map((t) => t.targetDryDensityKgM3)).toEqual([
+      1751.26, 1697.65, 1661.91, 1608.3
+    ])
+    expect(res.threePointSummary?.targets.every((t) => t.extrapolated)).toBe(true)
+    expect(res.threePointSummary?.targets.slice(1).every((t) => t.cbrPct === null)).toBe(true)
+  })
+
+  it('computes HEL/TF/1-E regression and bracketed compaction targets at 98/95/93/90% MDD', () => {
+    const out = runLabCalculation('CBR', 'BS 1377-2', {
+      mode: 'THREE_POINT',
+      specimenId: 'CBR-3PT-BRACKET',
+      loadUnit: 'kN',
+      soaked: true,
+      soakingHours: 96,
+      soakingDays: 4,
+      swellPct: null,
+      applyConcavityCorrection: false,
+      zeroOffsetMm: 0,
+      readings: [],
+      provingRingLabel: '30 KN',
+      provingRingFactor: 0.1,
+      standardLoad25Kn: 13.24,
+      standardLoad50Kn: 19.96,
+      mddKgM3: 1950,
+      omcPct: 12.5,
+      soilBatchMassG: 15000,
+      airDryMoistureTrials: [
+        { containerId: 'AD1', containerMassG: 40, wetSoilPlusContainerG: 244, drySoilPlusContainerG: 240 }
+      ],
+      beforeSoakingMoistureTrials: [
+        { containerId: 'BS1', containerMassG: 40, wetSoilPlusContainerG: 265, drySoilPlusContainerG: 240 }
+      ],
+      penetrationsMm: [0, 2.5, 5.0],
+      specimens: [
+        {
+          label: '62 Blows 4.5kg',
+          mouldNo: 'M1',
+          mouldPlusWetSoilG: 10500,
+          mouldMassG: 6000,
+          mouldVolumeCm3: 2000,
+          initialSwellDialMm: 0,
+          finalSwellDialMm: 0.5,
+          gaugeReadings: [0, 66.2, 80.0]
+        },
+        {
+          label: '30 Blows 4.5kg',
+          mouldNo: 'M2',
+          mouldPlusWetSoilG: 10185,
+          mouldMassG: 6000,
+          mouldVolumeCm3: 2000,
+          initialSwellDialMm: 0,
+          finalSwellDialMm: 0.3,
+          gaugeReadings: [0, 42.368, 50.0]
+        },
+        {
+          label: '62 Blows 2.5kg',
+          mouldNo: 'M3',
+          mouldPlusWetSoilG: 9870,
+          mouldMassG: 6000,
+          mouldVolumeCm3: 2000,
+          initialSwellDialMm: 0,
+          finalSwellDialMm: 0.1,
+          gaugeReadings: [0, 18.536, 20.0]
+        }
+      ]
+    })
+    const res = out.results as CbrResult
+    expect(out.validation).toEqual([])
+    const summary = res.threePointSummary!
+    expect(summary.mddKgM3).toBe(1950)
+    expect(summary.omcPct).toBe(12.5)
+    expect(summary.nmcPct).toBe(2.0)
+    expect(summary.slope).toBeCloseTo(7.7784, 3)
+    expect(summary.intercept).toBeCloseTo(1611.11, 1)
+    expect(summary.rSquared).toBeCloseTo(1, 4)
+    expect(summary.targets).toEqual([
+      { pctMdd: 98, targetDryDensityKgM3: 1911, cbrPct: 38.6, cbrPiecewisePct: 38.6, extrapolated: false },
+      { pctMdd: 95, targetDryDensityKgM3: 1852.5, cbrPct: 31.0, cbrPiecewisePct: 31.0, extrapolated: false },
+      { pctMdd: 93, targetDryDensityKgM3: 1813.5, cbrPct: 26.0, cbrPiecewisePct: 26.0, extrapolated: false },
+      { pctMdd: 90, targetDryDensityKgM3: 1755, cbrPct: 18.5, cbrPiecewisePct: 18.5, extrapolated: false }
+    ])
   })
 })
 

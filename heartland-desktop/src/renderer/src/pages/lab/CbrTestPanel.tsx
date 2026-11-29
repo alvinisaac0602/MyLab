@@ -185,8 +185,10 @@ export function CbrTestPanel({
 
     const specStats = specimens.map((sp) => {
       const wetSoil = sp.mouldPlusWetSoilG - sp.mouldMassG
-      const bulk = sp.mouldVolumeCm3 > 0 && wetSoil > 0 ? Math.round((wetSoil / sp.mouldVolumeCm3) * 1000) : null
-      const dry = bulk != null && beforeAvg != null ? Math.round(bulk / (1 + beforeAvg / 100)) : null
+      const bulkRaw = sp.mouldVolumeCm3 > 0 && wetSoil > 0 ? (wetSoil / sp.mouldVolumeCm3) * 1000 : null
+      const bulk = bulkRaw != null ? Math.round(bulkRaw) : null
+      const dryRaw = bulkRaw != null && beforeAvg != null ? bulkRaw / (1 + beforeAvg / 100) : null
+      const dry = dryRaw != null ? Math.round(dryRaw) : null
       const relComp = dry != null && mdd != null && mdd > 0 ? Math.round((dry / mdd) * 100) : null
       const swellDiff = Math.max(0, sp.finalSwellDialMm - sp.initialSwellDialMm)
       const swellPctCalc = (swellDiff / 127) * 100
@@ -199,8 +201,108 @@ export function CbrTestPanel({
       const c25 = l25 != null && std25Kn > 0 ? (l25 / std25Kn) * 100 : null
       const c50 = l50 != null && std50Kn > 0 ? (l50 / std50Kn) * 100 : null
       const rep = c25 != null && c50 != null ? Math.max(c25, c50) : null
-      return { wetSoil, bulk, dry, relComp, swellDiff, swellPctCalc, l25, l50, c25, c50, rep }
+      return {
+        label: sp.label,
+        mcPct: sp.afterSoakingMoisturePct ?? beforeAvg,
+        wetSoil,
+        bulk,
+        dryRaw,
+        dry,
+        relComp,
+        swellDiff,
+        swellPctCalc,
+        l25,
+        l50,
+        c25,
+        c50,
+        rep
+      }
     })
+
+    const validThreePt = specStats.filter(
+      (st): st is typeof st & { dryRaw: number; dry: number; c25: number; c50: number; rep: number } =>
+        st.dryRaw != null && st.dry != null && st.c25 != null && st.c50 != null && st.rep != null
+    )
+
+    let slope: number | null = null
+    let intercept: number | null = null
+    let rSquared: number | null = null
+    if (validThreePt.length >= 2) {
+      const n = validThreePt.length
+      const meanX = validThreePt.reduce((a, p) => a + p.rep, 0) / n
+      const meanY = validThreePt.reduce((a, p) => a + p.dryRaw, 0) / n
+      const ssX = validThreePt.reduce((a, p) => a + (p.rep - meanX) ** 2, 0)
+      const ssY = validThreePt.reduce((a, p) => a + (p.dryRaw - meanY) ** 2, 0)
+      const spXY = validThreePt.reduce((a, p) => a + (p.rep - meanX) * (p.dryRaw - meanY), 0)
+      if (ssX > 0) {
+        slope = spXY / ssX
+        intercept = meanY - slope * meanX
+        rSquared = ssY > 0 ? Math.min(1, Math.max(0, (spXY * spXY) / (ssX * ssY))) : 1
+      }
+    }
+
+    const targets = [98, 95, 93, 90].map((pctMdd) => {
+      if (mdd == null || mdd <= 0) return null
+      const targetDryDensityKgM3 = Number(((pctMdd / 100) * mdd).toFixed(2))
+      const minDD = validThreePt.length > 0 ? Math.min(...validThreePt.map((p) => p.dryRaw)) : null
+      const maxDD = validThreePt.length > 0 ? Math.max(...validThreePt.map((p) => p.dryRaw)) : null
+      const extrapolated = minDD == null || maxDD == null || targetDryDensityKgM3 < minDD || targetDryDensityKgM3 > maxDD
+      let cbrPct: number | null = null
+      if (slope != null && slope > 0 && intercept != null) {
+        const fitted = (targetDryDensityKgM3 - intercept) / slope
+        if (fitted > 0) cbrPct = Number(fitted.toFixed(1))
+      }
+      let cbrPiecewisePct: number | null = null
+      const sortedByDd = [...validThreePt].sort((a, b) => a.dryRaw - b.dryRaw)
+      for (let i = 0; i < sortedByDd.length - 1; i++) {
+        const a = sortedByDd[i]
+        const b = sortedByDd[i + 1]
+        if (a.dryRaw <= targetDryDensityKgM3 && b.dryRaw >= targetDryDensityKgM3 && b.dryRaw > a.dryRaw) {
+          const interp = a.rep + ((targetDryDensityKgM3 - a.dryRaw) / (b.dryRaw - a.dryRaw)) * (b.rep - a.rep)
+          cbrPiecewisePct = interp > 0 ? Number(interp.toFixed(1)) : null
+          break
+        }
+      }
+      return { pctMdd, targetDryDensityKgM3, cbrPct, cbrPiecewisePct, extrapolated }
+    }).filter((t): t is NonNullable<typeof t> => t != null)
+
+    const maxMeasCbr = validThreePt.length > 0 ? Math.max(...validThreePt.map((p) => p.rep)) : 0
+    const maxTargetCbr = targets.reduce((mx, t) => (t.cbrPct != null && t.cbrPct <= Math.max(maxMeasCbr * 2, 100) ? Math.max(mx, t.cbrPct) : mx), 0)
+    const chartMaxX = Math.max(maxMeasCbr * 1.05, maxTargetCbr * 1.05, 10)
+
+    const ddVsCbrChartData: { cbr: number; dryDensity?: number; fittedDryDensity?: number }[] = []
+    if (validThreePt.length > 0) {
+      if (slope != null && slope > 0 && intercept != null) {
+        ddVsCbrChartData.push({ cbr: 0, fittedDryDensity: Number(intercept.toFixed(2)) })
+      }
+      for (const p of [...validThreePt].sort((a, b) => a.rep - b.rep)) {
+        ddVsCbrChartData.push({
+          cbr: Number(p.rep.toFixed(2)),
+          dryDensity: Number(p.dryRaw.toFixed(2)),
+          fittedDryDensity: slope != null && intercept != null ? Number((intercept + slope * p.rep).toFixed(2)) : undefined
+        })
+      }
+      if (slope != null && slope > 0 && intercept != null && chartMaxX > maxMeasCbr) {
+        ddVsCbrChartData.push({
+          cbr: Number(chartMaxX.toFixed(2)),
+          fittedDryDensity: Number((intercept + slope * chartMaxX).toFixed(2))
+        })
+      }
+      ddVsCbrChartData.sort((a, b) => a.cbr - b.cbr)
+    }
+
+    const yCandidates = [
+      ...validThreePt.map((p) => p.dryRaw),
+      ...targets.map((t) => t.targetDryDensityKgM3),
+      ...(slope != null && slope > 0 && intercept != null && intercept > 0 ? [intercept] : [])
+    ]
+    const ddYDomain: [number, number] =
+      yCandidates.length > 0
+        ? [
+            Math.floor((Math.min(...yCandidates) - 50) / 50) * 50,
+            Math.ceil((Math.max(...yCandidates) + 50) / 50) * 50
+          ]
+        : [1200, 2200]
 
     const chartData = penetrations.map((pen, idx) => {
       const pt: Record<string, number> = { pen }
@@ -210,7 +312,27 @@ export function CbrTestPanel({
       return pt
     })
 
-    return { adEvals, airDryAvg, bsEvals, beforeAvg, waterAddedMl, specStats, chartData }
+    return {
+      adEvals,
+      airDryAvg,
+      bsEvals,
+      beforeAvg,
+      waterAddedMl,
+      specStats,
+      chartData,
+      threePoint: {
+        mdd,
+        omc,
+        nmc: airRounded,
+        slope,
+        intercept,
+        rSquared,
+        targets,
+        ddVsCbrChartData,
+        ddYDomain,
+        chartMaxX
+      }
+    }
   }, [airDryTrials, beforeTrials, mddKgM3, omcPct, soilBatchMassG, specimens, penetrations, provingRingFactor, std25Kn, std50Kn])
 
   const save = () => {
@@ -268,7 +390,7 @@ export function CbrTestPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold tracking-wide text-slate-900">CALIFORNIA BEARING RATIO (CBR) — HEL/TF/1-D</h3>
+              <h3 className="text-sm font-bold tracking-wide text-slate-900">CALIFORNIA BEARING RATIO (CBR) — HEL/TF/1-D &amp; HEL/TF/1-E</h3>
               <StatusBadge tone={result ? 'green' : 'blue'}>
                 {result ? 'Calculated result stored' : 'Live worksheet'}
               </StatusBadge>
@@ -942,6 +1064,258 @@ export function CbrTestPanel({
                 </tr>
               </tbody>
             </table>
+
+            {/* 3 POINT CBR SUMMARY — HEL/TF/1-E */}
+            <div className="space-y-4 rounded border border-slate-400 bg-slate-50/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 pb-2">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wide text-slate-900">
+                    3 POINT CBR — HEL/TF/1-E (BS 1377: Part 2: 2022)
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Dry Density vs Reported CBR regression and compaction CBR interpolation at 98% / 95% / 93% / 90% MDD.
+                  </p>
+                </div>
+                {live.threePoint.slope != null && live.threePoint.intercept != null && (
+                  <div className="rounded border border-slate-300 bg-white px-2.5 py-1 font-mono text-[11px] text-slate-700">
+                    DD = {live.threePoint.intercept.toFixed(1)} + {live.threePoint.slope.toFixed(3)} · CBR
+                    {live.threePoint.rSquared != null ? ` (R² = ${live.threePoint.rSquared.toFixed(3)})` : ''}
+                  </div>
+                )}
+              </div>
+
+              {/* COMPACTION TEST DATA + REGRESSION */}
+              <table className="w-full border-collapse border border-slate-400 bg-white text-xs">
+                <tbody>
+                  <tr>
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">MDD (kg/m³)</td>
+                    <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-semibold">
+                      {live.threePoint.mdd != null ? live.threePoint.mdd : '—'}
+                    </td>
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">OMC (%)</td>
+                    <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-semibold">
+                      {live.threePoint.omc != null ? live.threePoint.omc.toFixed(1) : '—'}
+                    </td>
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">NMC (%)</td>
+                    <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono font-semibold">
+                      {live.threePoint.nmc != null ? live.threePoint.nmc.toFixed(1) : '—'}
+                    </td>
+                    <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Slope / Intercept</td>
+                    <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono">
+                      {live.threePoint.slope != null && live.threePoint.intercept != null
+                        ? `${live.threePoint.slope.toFixed(3)} / ${live.threePoint.intercept.toFixed(1)}`
+                        : '—'}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              {/* DRY DENSITY Vs C.B.R + CHART */}
+              <div className="grid gap-4 lg:grid-cols-12">
+                <div className="lg:col-span-7">
+                  <table className="w-full border-collapse border border-slate-400 bg-white text-xs">
+                    <thead>
+                      <tr className="bg-slate-200/70 text-center font-bold">
+                        <th className="border border-slate-400 px-2 py-1" colSpan={7}>
+                          DRY DENSITY Vs C.B.R
+                        </th>
+                      </tr>
+                      <tr className="bg-slate-100 text-center font-semibold">
+                        <th className="border border-slate-300 px-2 py-1 text-left">BLOWS</th>
+                        <th className="border border-slate-300 px-2 py-1">DRY DENSITY (kg/m³)</th>
+                        <th className="border border-slate-300 px-2 py-1">M.C (%)</th>
+                        <th className="border border-slate-300 px-2 py-1">SWELLS (%)</th>
+                        <th className="border border-slate-300 px-2 py-1">CBR (2.5 mm)</th>
+                        <th className="border border-slate-300 px-2 py-1">CBR (5.0 mm)</th>
+                        <th className="border border-slate-400 px-2 py-1">Reported CBR</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {specimens.map((sp, sIdx) => {
+                        const st = live.specStats[sIdx]
+                        return (
+                          <tr key={sIdx}>
+                            <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-semibold">{sp.label}</td>
+                            <td className="border border-slate-300 px-2 py-1 text-right font-mono">
+                              {st.dry ?? '—'}
+                            </td>
+                            <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                              <input
+                                className={numCls}
+                                type="number"
+                                step="any"
+                                min="0"
+                                disabled={!canEdit}
+                                placeholder={live.beforeAvg != null ? live.beforeAvg.toFixed(1) : '—'}
+                                value={sp.afterSoakingMoisturePct ?? ''}
+                                onChange={(e) =>
+                                  updateSpec(sIdx, {
+                                    afterSoakingMoisturePct:
+                                      e.target.value.trim() === '' ? null : Number(e.target.value)
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1 text-right font-mono">
+                              {st.swellPctCalc.toFixed(2)}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1 text-right font-mono">
+                              {st.c25 != null ? st.c25.toFixed(1) : '—'}
+                            </td>
+                            <td className="border border-slate-300 px-2 py-1 text-right font-mono">
+                              {st.c50 != null ? st.c50.toFixed(1) : '—'}
+                            </td>
+                            <td className="border border-slate-400 px-2 py-1 text-right font-mono font-bold text-slate-900">
+                              {st.rep != null ? st.rep.toFixed(1) : '—'}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Live Dry Density vs CBR Chart */}
+                <div className="rounded border border-slate-400 bg-white p-3 lg:col-span-5">
+                  <div className="mb-1 text-center text-xs font-bold text-slate-800">
+                    Dry Density vs Reported CBR
+                  </div>
+                  {live.threePoint.ddVsCbrChartData.length >= 2 ? (
+                    <div className="h-52">
+                      <ResponsiveContainer>
+                        <LineChart
+                          data={live.threePoint.ddVsCbrChartData}
+                          margin={{ top: 8, right: 14, bottom: 16, left: 6 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                          <XAxis
+                            dataKey="cbr"
+                            type="number"
+                            domain={[0, 'dataMax']}
+                            tick={{ fontSize: 10 }}
+                            label={{ value: 'CBR (%)', position: 'insideBottom', offset: -10, fontSize: 10 }}
+                          />
+                          <YAxis
+                            domain={live.threePoint.ddYDomain}
+                            tick={{ fontSize: 10 }}
+                            width={52}
+                            label={{ value: 'Dry Density (kg/m³)', angle: -90, position: 'insideLeft', fontSize: 10 }}
+                          />
+                          <Tooltip />
+                          <Legend wrapperStyle={{ fontSize: 10 }} />
+                          {live.threePoint.targets.map((t) => (
+                            <ReferenceLine
+                              key={`y-${t.pctMdd}`}
+                              y={t.targetDryDensityKgM3}
+                              stroke="#cbd5e1"
+                              strokeDasharray="3 3"
+                            />
+                          ))}
+                          {live.threePoint.targets
+                            .filter((t) => t.cbrPct != null && t.cbrPct > 0 && t.cbrPct <= live.threePoint.chartMaxX)
+                            .map((t) => (
+                              <ReferenceLine
+                                key={`x-${t.pctMdd}`}
+                                x={t.cbrPct!}
+                                stroke="#16a34a"
+                                strokeDasharray="3 3"
+                              />
+                            ))}
+                          <Line
+                            type="linear"
+                            dataKey="dryDensity"
+                            name="Measured"
+                            stroke="#2563eb"
+                            strokeWidth={2}
+                            connectNulls
+                            dot={{ r: 4 }}
+                          />
+                          {live.threePoint.slope != null && live.threePoint.slope > 0 && (
+                            <Line
+                              type="linear"
+                              dataKey="fittedDryDensity"
+                              name="Linear fit"
+                              stroke="#dc2626"
+                              strokeWidth={1.5}
+                              strokeDasharray="5 5"
+                              connectNulls
+                              dot={false}
+                            />
+                          )}
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <div className="flex h-44 items-center justify-center text-xs text-slate-400">
+                      Enter mould densities, moisture, and gauge readings for at least 2 efforts to plot.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Compaction at 98% / 95% / 93% / 90% of MDD */}
+              <table className="w-full border-collapse border border-slate-400 bg-white text-xs">
+                <tbody>
+                  {live.threePoint.targets.length > 0 ? (
+                    <>
+                      <tr className="bg-slate-100 font-semibold text-slate-800">
+                        <td className="w-48 border border-slate-300 px-2.5 py-1.5">Compaction at</td>
+                        {live.threePoint.targets.map((t) => (
+                          <td key={t.pctMdd} className="border border-slate-300 px-2.5 py-1.5 text-center">
+                            {t.pctMdd}% of MDD
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold">
+                          Dry density (kg/m³)
+                        </td>
+                        {live.threePoint.targets.map((t) => (
+                          <td key={t.pctMdd} className="border border-slate-300 px-2.5 py-1.5 text-center font-mono">
+                            {t.targetDryDensityKgM3.toFixed(2)}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr className="bg-emerald-50/40 font-bold text-slate-900">
+                        <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5">
+                          CBR Values — Linear Fit (%)
+                        </td>
+                        {live.threePoint.targets.map((t) => (
+                          <td key={t.pctMdd} className="border border-slate-300 px-2.5 py-1.5 text-center font-mono">
+                            {t.cbrPct != null ? (
+                              <span>
+                                {t.cbrPct.toFixed(1)}
+                                {t.extrapolated && (
+                                  <span className="ml-1 text-[10px] font-normal text-amber-700">(extrap.)</span>
+                                )}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-normal text-slate-400">Below range</span>
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="border border-slate-400 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-700">
+                          CBR Values — Curve Interp. (%)
+                        </td>
+                        {live.threePoint.targets.map((t) => (
+                          <td key={t.pctMdd} className="border border-slate-400 px-2.5 py-1.5 text-center font-mono">
+                            {t.cbrPiecewisePct != null ? t.cbrPiecewisePct.toFixed(1) : '—'}
+                          </td>
+                        ))}
+                      </tr>
+                    </>
+                  ) : (
+                    <tr>
+                      <td className="px-3 py-2 text-center text-slate-500">
+                        Enter <span className="font-semibold">MDD (Kg/m³)</span> above to calculate CBR values at 98%, 95%, 93%, and 90% compaction.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
           /* Single Specimen Excel Mode */

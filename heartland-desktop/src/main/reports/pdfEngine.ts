@@ -437,6 +437,62 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
           })
           doc.y += 174
         }
+        if (r.threePointSummary) {
+          const s = r.threePointSummary
+          sectionTitle(doc, '3-Point CBR Summary (HEL/TF/1-E — Dry Density vs CBR)')
+          drawKeyValueGrid(doc, [
+            ['MDD / OMC / NMC', `${s.mddKgM3 != null ? `${s.mddKgM3} kg/m³` : '—'} / ${s.omcPct != null ? `${s.omcPct.toFixed(1)}%` : '—'} / ${s.nmcPct != null ? `${s.nmcPct.toFixed(1)}%` : '—'}`],
+            ['Linear Fit (DD = a + b·CBR)', s.slope != null && s.intercept != null ? `Slope ${s.slope.toFixed(3)} · Intercept ${s.intercept.toFixed(1)}${s.rSquared != null ? ` · R² = ${s.rSquared.toFixed(3)}` : ''}` : '—']
+          ])
+          if (s.targets.length > 0) {
+            drawTable(
+              doc,
+              ['Compaction Target', 'Target Dry Density (kg/m³)', 'CBR — Linear Fit (%)', 'CBR — Interpolated (%)', 'Notes'],
+              s.targets.map((t) => [
+                `${t.pctMdd}% of MDD`,
+                t.targetDryDensityKgM3.toFixed(2),
+                t.cbrPct != null ? t.cbrPct.toFixed(1) : '—',
+                t.cbrPiecewisePct != null ? t.cbrPiecewisePct.toFixed(1) : '—',
+                t.cbrPct == null ? 'Below regression range' : t.extrapolated ? 'Extrapolated' : 'Within tested range'
+              ])
+            )
+          }
+          if (s.points.length >= 2) {
+            const sortedPts = [...s.points].sort((a, b) => a.reportedCbrPct - b.reportedCbrPct)
+            const maxCbr = Math.max(...sortedPts.map((p) => p.reportedCbrPct), 10)
+            const fitSeries: { x: number; y: number }[] =
+              s.slope != null && s.slope > 0 && s.intercept != null
+                ? [
+                    { x: 0, y: s.intercept },
+                    { x: maxCbr * 1.05, y: s.intercept + s.slope * (maxCbr * 1.05) }
+                  ]
+                : []
+            ensureSpace(doc, 185)
+            drawLineChart(doc, {
+              x: 42,
+              y: doc.y,
+              width: doc.page.width - 84,
+              height: 165,
+              title: 'Dry Density vs Reported CBR (HEL/TF/1-E)',
+              xLabel: 'Reported CBR (%)',
+              yLabel: 'Dry Density (kg/m³)',
+              referenceLinesX: s.targets
+                .filter((t) => t.cbrPct != null && t.cbrPct > 0 && t.cbrPct <= maxCbr * 1.1)
+                .map((t) => ({ x: t.cbrPct!, label: `${t.pctMdd}%` })),
+              series: [
+                {
+                  name: 'Measured',
+                  color: '#245cb8',
+                  points: sortedPts.map((p) => ({ x: p.reportedCbrPct, y: p.dryDensityKgM3 }))
+                },
+                ...(fitSeries.length === 2
+                  ? [{ name: 'Linear fit', color: '#dc2626', dashed: true, points: fitSeries }]
+                  : [])
+              ]
+            })
+            doc.y += 174
+          }
+        }
       } else {
         drawKeyValueGrid(doc, [
           ['Specimen ID', r.specimenId],

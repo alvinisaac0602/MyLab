@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Calculator, History, Send } from 'lucide-react'
+import { ArrowLeft, Calculator, History, Plus, Send, Trash2, Wrench } from 'lucide-react'
+import type { EquipmentRecord, LabTestEquipmentRecord } from '@shared/qms'
 import type {
   AtterbergRawInput,
   AtterbergResult,
@@ -467,6 +468,8 @@ export function LabTestDetailPage() {
 
       <QaActionBar testCategory="LAB" testId={test.id} status={test.status} readOnly={isArchived} onChanged={reload} />
 
+      <LabTestEquipmentCard labTestId={test.id} canEdit={canEdit} />
+
       {confirmSubmit && (
         <ConfirmDialog
           title="Submit test for engineering review"
@@ -480,6 +483,138 @@ export function LabTestDetailPage() {
             reload()
           }}
         />
+      )}
+    </div>
+  )
+}
+
+function LabTestEquipmentCard({ labTestId, canEdit }: { labTestId: number; canEdit: boolean }) {
+  const { can } = useAuth()
+  const toast = useToast()
+  const canViewQms = can('qms.view')
+  const [selectedEqId, setSelectedEqId] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const { data: linked, reload } = useAsync(
+    () => call<LabTestEquipmentRecord[]>('qms:equipment:labTestList', { id: labTestId }),
+    [labTestId]
+  )
+  const { data: allEq } = useAsync(
+    () => (canEdit && canViewQms ? call<EquipmentRecord[]>('qms:equipment:list', {}) : Promise.resolve([])),
+    [canEdit, canViewQms]
+  )
+
+  const assignedIds = new Set((linked ?? []).map((x) => x.equipmentId))
+  const availableEq = (allEq ?? []).filter((e) => !assignedIds.has(e.id) && e.status !== 'RETIRED')
+  const anyWarnings = (linked ?? []).flatMap((item) => item.warnings.map((w) => `${item.equipmentCode}: ${w}`))
+
+  const assign = async () => {
+    if (!selectedEqId) return
+    setBusy(true)
+    try {
+      const res = await call<{ items: LabTestEquipmentRecord[]; warnings: string[] }>('qms:equipment:labTestAssign', {
+        labTestId,
+        equipmentId: Number(selectedEqId)
+      })
+      if (res.warnings.length > 0) {
+        toast('error', `Equipment linked with warning: ${res.warnings.join('; ')}`)
+      } else {
+        toast('success', 'Equipment linked to test')
+      }
+      setSelectedEqId('')
+      reload()
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (equipmentId: number) => {
+    setBusy(true)
+    try {
+      await call('qms:equipment:labTestRemove', { labTestId, equipmentId })
+      reload()
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card space-y-3 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <Wrench className="h-4 w-4 text-slate-500" /> Equipment Used (Calibration &amp; Suitability)
+        </div>
+        {canEdit && canViewQms && (
+          <div className="flex items-center gap-2">
+            <select
+              className="input h-8 w-72 py-1 text-xs"
+              value={selectedEqId}
+              onChange={(e) => setSelectedEqId(e.target.value)}
+            >
+              <option value="">Select equipment used…</option>
+              {availableEq.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.equipmentCode} — {e.name} ({e.complianceFlag.replace(/_/g, ' ')})
+                </option>
+              ))}
+            </select>
+            <button className="btn-secondary btn-sm" disabled={busy || !selectedEqId} onClick={() => void assign()}>
+              <Plus className="h-3.5 w-3.5" /> Link
+            </button>
+          </div>
+        )}
+      </div>
+
+      {anyWarnings.length > 0 && (
+        <Alert kind="warning">
+          Equipment suitability notice: {anyWarnings.join(' · ')}
+        </Alert>
+      )}
+
+      {(linked ?? []).length === 0 ? (
+        <p className="text-xs text-slate-500">
+          No calibrated equipment linked yet. Link balances, sieves, ovens or compression machines from the Equipment Quality register.
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-100 text-xs">
+          {(linked ?? []).map((item) => (
+            <li key={item.linkId} className="flex items-center justify-between py-2">
+              <div>
+                <span className="font-mono font-semibold text-brand-700">{item.equipmentCode}</span> · {item.name}
+                <span className="ml-2 text-slate-400">
+                  Cal Due: {item.nextCalibrationDate ?? '—'} · Rule: {item.restrictionMode}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge
+                  tone={
+                    item.complianceFlag === 'OK'
+                      ? 'green'
+                      : item.complianceFlag === 'CALIBRATION_DUE_SOON' || item.complianceFlag === 'MISSING_CERTIFICATE'
+                        ? 'amber'
+                        : 'red'
+                  }
+                >
+                  {item.complianceFlag.replace(/_/g, ' ')}
+                </StatusBadge>
+                {canEdit && (
+                  <button
+                    className="text-slate-400 hover:text-red-600"
+                    disabled={busy}
+                    title="Unlink equipment"
+                    onClick={() => void remove(item.equipmentId)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   )
