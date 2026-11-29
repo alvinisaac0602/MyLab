@@ -121,7 +121,18 @@ export const IPC_CHANNELS = [
   'qms:evidence:update',
   'qms:evidence:openFile',
   'qms:evidence:link',
-  'qms:evidence:unlink'
+  'qms:evidence:unlink',
+
+  'inventory:summary',
+  'inventory:list',
+  'inventory:get',
+  'inventory:create',
+  'inventory:update',
+  'inventory:adjustStock',
+  'inventory:archive',
+  'inventory:syncQmsEquipment',
+  'inventory:exportPdf',
+  'inventory:exportCsv'
 ] as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]

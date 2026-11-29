@@ -29,7 +29,9 @@ export const PERMISSIONS = [
   { key: 'qms.documents.manage', label: 'Create and revise controlled documents', group: 'Quality & Compliance' },
   { key: 'qms.documents.approve', label: 'Approve, publish and withdraw controlled documents', group: 'Quality & Compliance' },
   { key: 'qms.equipment.manage', label: 'Manage equipment register, calibrations, verifications and maintenance', group: 'Quality & Compliance' },
-  { key: 'qms.evidence.manage', label: 'Upload and link compliance evidence records', group: 'Quality & Compliance' }
+  { key: 'qms.evidence.manage', label: 'Upload and link compliance evidence records', group: 'Quality & Compliance' },
+  { key: 'inventory.view', label: 'View laboratory, stationery and office equipment inventory', group: 'Inventory' },
+  { key: 'inventory.manage', label: 'Manage inventory items, stock adjustments, QMS sync and exports', group: 'Inventory' }
 ] as const
 
 export type PermissionKey = (typeof PERMISSIONS)[number]['key']
@@ -58,7 +60,9 @@ export const ROLE_DEFAULTS: Record<RoleName, PermissionKey[]> = {
     'qms.assess',
     'qms.documents.manage',
     'qms.equipment.manage',
-    'qms.evidence.manage'
+    'qms.evidence.manage',
+    'inventory.view',
+    'inventory.manage'
   ],
   TECHNICIAN: [
     'projects.viewAssigned',
@@ -67,7 +71,8 @@ export const ROLE_DEFAULTS: Record<RoleName, PermissionKey[]> = {
     'measurements.enter',
     'attachments.upload',
     'results.submit',
-    'qms.view'
+    'qms.view',
+    'inventory.view'
   ]
 }
 
