@@ -3,6 +3,7 @@ import { PERMISSIONS, ROLES, ROLE_DEFAULTS, ROLE_LABELS } from '@shared/permissi
 import { IMPLEMENTED_LAB_TESTS, LAB_TEST_LABELS, LAB_TEST_SUBCATEGORIES, LAB_TEST_TYPES } from '@shared/lab'
 import { FIELD_TEST_LABELS, FIELD_TEST_TYPES } from '@shared/field'
 import { seedQmsReferenceData } from './qmsSeed'
+import { seedHelInventoryData } from './inventorySeed'
 
 export interface Migration {
   version: number
@@ -816,6 +817,86 @@ CREATE TABLE qms_evidence_links (
 CREATE INDEX idx_qms_ev_link_ev ON qms_evidence_links(evidence_id);
 CREATE INDEX idx_qms_ev_link_target ON qms_evidence_links(target_type, target_id);
 `
+  },
+  {
+    version: 10,
+    name: 'inventory_register_and_stock_movements',
+    sql: `
+CREATE TABLE inventory_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  register_type TEXT NOT NULL CHECK (register_type IN ('EQUIPMENT','STATIONERY','OFFICE_EQUIPMENT')),
+  item_no TEXT NOT NULL,
+  item_name TEXT NOT NULL,
+  code TEXT,
+  model TEXT,
+  serial_no TEXT,
+  capacity_range TEXT,
+  supplier TEXT,
+  manufacturer TEXT,
+  unit TEXT NOT NULL DEFAULT 'PC',
+  previous_qty REAL NOT NULL DEFAULT 0 CHECK (previous_qty >= 0),
+  current_qty REAL NOT NULL DEFAULT 0 CHECK (current_qty >= 0),
+  reorder_level REAL NOT NULL DEFAULT 0 CHECK (reorder_level >= 0),
+  calibration_date TEXT,
+  next_calibration_date TEXT,
+  location TEXT,
+  condition TEXT,
+  status TEXT NOT NULL DEFAULT 'AVAILABLE' CHECK (
+    status IN (
+      'AVAILABLE',
+      'IN_USE',
+      'LOW_STOCK',
+      'OUT_OF_STOCK',
+      'MAINTENANCE_DUE',
+      'CALIBRATION_DUE',
+      'DAMAGED',
+      'DISPOSED'
+    )
+  ),
+  remarks TEXT,
+  linked_equipment_id INTEGER REFERENCES equipment(id) ON DELETE SET NULL,
+  doc_no TEXT NOT NULL DEFAULT 'HEL/EI/31',
+  issue_no TEXT NOT NULL DEFAULT '1',
+  effective_date TEXT,
+  revision_date TEXT,
+  last_counted_at TEXT,
+  last_counted_by INTEGER REFERENCES users(id),
+  archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_inv_register_arch ON inventory_items(register_type, archived);
+CREATE INDEX idx_inv_status ON inventory_items(status);
+CREATE INDEX idx_inv_code ON inventory_items(code);
+CREATE INDEX idx_inv_linked_eq ON inventory_items(linked_equipment_id);
+
+CREATE TABLE inventory_stock_movements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+  movement_type TEXT NOT NULL CHECK (
+    movement_type IN ('RECEIPT','ISSUE','RETURN','AUDIT_ADJUSTMENT','TRANSFER','DAMAGED_WRITE_OFF')
+  ),
+  delta_qty REAL NOT NULL,
+  previous_qty REAL NOT NULL,
+  new_qty REAL NOT NULL CHECK (new_qty >= 0),
+  reference_no TEXT,
+  location_to TEXT,
+  reason TEXT NOT NULL,
+  performed_by INTEGER NOT NULL REFERENCES users(id),
+  performed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_inv_mov_item ON inventory_stock_movements(inventory_item_id, performed_at);
+
+CREATE TRIGGER inventory_stock_movements_no_update BEFORE UPDATE ON inventory_stock_movements
+BEGIN
+  SELECT RAISE(ABORT, 'inventory_stock_movements is append-only');
+END;
+CREATE TRIGGER inventory_stock_movements_no_delete BEFORE DELETE ON inventory_stock_movements
+BEGIN
+  SELECT RAISE(ABORT, 'inventory_stock_movements is append-only');
+END;
+`
   }
 ]
 
@@ -1035,6 +1116,7 @@ export function seedReferenceData(db: Db): void {
       }
     }
     seedQmsReferenceData(db)
+    seedHelInventoryData(db)
     db.exec('COMMIT')
   } catch (e) {
     db.exec('ROLLBACK')

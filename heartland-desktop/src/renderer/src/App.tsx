@@ -18,6 +18,7 @@ import { FieldTestDetailPage } from './pages/FieldTestDetailPage'
 import { EngineeringAnalysisPage } from './pages/EngineeringAnalysisPage'
 import { QualityAssurancePage } from './pages/QualityAssurancePage'
 import { QualityCompliancePage } from './pages/QualityCompliancePage'
+import { InventoryPage } from './pages/InventoryPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { ModuleNotAvailablePage } from './pages/ModuleNotAvailablePage'
 import { NAV } from './nav'
@@ -48,6 +49,7 @@ function Root() {
         <Route path="analysis" element={<EngineeringAnalysisPage />} />
         <Route path="qa" element={<QualityAssurancePage />} />
         <Route path="quality" element={<Guard anyOf={['qms.view']}><QualityCompliancePage /></Guard>} />
+        <Route path="inventory" element={<Guard anyOf={['inventory.view']}><InventoryPage /></Guard>} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="users" element={<Guard anyOf={['users.manage', 'audit.view']}><UsersPage /></Guard>} />
         <Route path="settings" element={<Guard anyOf={['settings.manage']}><SettingsPage /></Guard>} />

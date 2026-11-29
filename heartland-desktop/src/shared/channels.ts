@@ -132,7 +132,8 @@ export const IPC_CHANNELS = [
   'inventory:archive',
   'inventory:syncQmsEquipment',
   'inventory:exportPdf',
-  'inventory:exportCsv'
+  'inventory:exportCsv',
+  'inventory:exportXlsx'
 ] as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]

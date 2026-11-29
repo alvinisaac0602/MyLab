@@ -33,7 +33,18 @@ import * as qmsCompliance from './services/qmsCompliance'
 import * as qmsDocuments from './services/qmsDocuments'
 import * as qmsEquipment from './services/qmsEquipment'
 import * as qmsEvidence from './services/qmsEvidence'
+import * as inventory from './services/inventory'
 import { QMS_FILE_EXTENSIONS } from '@shared/qms'
+import {
+  inventoryAdjustStockSchema,
+  inventoryArchiveSchema,
+  inventoryCreateSchema,
+  inventoryExportSchema,
+  inventoryGetSchema,
+  inventoryListSchema,
+  inventorySyncQmsSchema,
+  inventoryUpdateSchema
+} from '@shared/schemas-inventory'
 import {
   equipmentCalibrationCreateSchema,
   equipmentCreateSchema,
@@ -706,5 +717,97 @@ export function registerIpc(ctx: AppContext): void {
     permission: 'qms.evidence.manage',
     schema: qmsEvidenceUnlinkSchema,
     run: ({ ctx, user }, i) => qmsEvidence.unlinkQmsEvidence(ctx.db, user, i)
+  })
+
+  /* ----------------------------- Inventory Management (HEL/EI/31) ----------------------------- */
+  define('inventory:summary', {
+    permission: 'inventory.view',
+    run: ({ ctx }) => inventory.getInventorySummary(ctx.db)
+  })
+  define('inventory:list', {
+    permission: 'inventory.view',
+    schema: inventoryListSchema,
+    run: ({ ctx }, i) => inventory.listInventory(ctx.db, i)
+  })
+  define('inventory:get', {
+    permission: 'inventory.view',
+    schema: inventoryGetSchema,
+    run: ({ ctx }, i) => inventory.getInventoryItem(ctx.db, i.id)
+  })
+  define('inventory:create', {
+    permission: 'inventory.manage',
+    schema: inventoryCreateSchema,
+    run: ({ ctx, user }, i) => inventory.createInventoryItem(ctx.db, user, i)
+  })
+  define('inventory:update', {
+    permission: 'inventory.manage',
+    schema: inventoryUpdateSchema,
+    run: ({ ctx, user }, i) => inventory.updateInventoryItem(ctx.db, user, i)
+  })
+  define('inventory:adjustStock', {
+    permission: 'inventory.manage',
+    schema: inventoryAdjustStockSchema,
+    run: ({ ctx, user }, i) => inventory.adjustInventoryStock(ctx.db, user, i)
+  })
+  define('inventory:archive', {
+    permission: 'inventory.manage',
+    schema: inventoryArchiveSchema,
+    run: ({ ctx, user }, i) => inventory.archiveInventoryItem(ctx.db, user, i)
+  })
+  define('inventory:syncQmsEquipment', {
+    permission: 'inventory.manage',
+    schema: inventorySyncQmsSchema,
+    run: ({ ctx, user }, i) => inventory.syncInventoryToQmsEquipment(ctx.db, user, i)
+  })
+  define('inventory:exportPdf', {
+    permission: 'inventory.view',
+    schema: inventoryExportSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.registerType ? i.registerType.toLowerCase() : 'all'
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/EI/31 Inventory Register (PDF)',
+        defaultPath: `HEL-EI-31-inventory-${suffix}.pdf`,
+        filters: [{ name: 'PDF Documents', extensions: ['pdf'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = await inventory.exportInventoryPdf(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('inventory:exportCsv', {
+    permission: 'inventory.view',
+    schema: inventoryExportSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.registerType ? i.registerType.toLowerCase() : 'all'
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/EI/31 Inventory Register (CSV)',
+        defaultPath: `HEL-EI-31-inventory-${suffix}.csv`,
+        filters: [{ name: 'CSV Files', extensions: ['csv'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = inventory.exportInventoryCsv(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
+  })
+  define('inventory:exportXlsx', {
+    permission: 'inventory.view',
+    schema: inventoryExportSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const suffix = i.registerType ? i.registerType.toLowerCase() : 'all'
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export HEL/EI/31 Excel Workbook (.xlsx)',
+        defaultPath: `HEL-EI-31-inventory-${suffix}.xlsx`,
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      const out = inventory.exportInventoryXlsx(ctx.db, user, res.filePath, i)
+      return { saved: true, ...out }
+    }
   })
 }

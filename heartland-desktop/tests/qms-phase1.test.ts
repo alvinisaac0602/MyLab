@@ -69,7 +69,7 @@ describe('QMS Phase 1: migration, frameworks, documents, equipment & evidence', 
     migrated.exec('PRAGMA foreign_keys = ON')
     const ver = migrate(migrated)
     expect(ver).toBe(allMigrations[allMigrations.length - 1].version)
-    expect(currentSchemaVersion(migrated)).toBe(9)
+    expect(currentSchemaVersion(migrated)).toBeGreaterThanOrEqual(9)
 
     const fws = listFrameworks(migrated)
     const codes = fws.map((f) => f.code)

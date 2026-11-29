@@ -23,7 +23,7 @@ export const inventoryListSchema = z
     search: z.string().trim().max(120).optional()
   })
   .optional()
-  .default({})
+  .default({ attentionOnly: false, includeArchived: false })
 
 export const inventoryGetSchema = z.object({
   id
@@ -84,7 +84,7 @@ export const inventoryExportSchema = z
     search: z.string().trim().max(120).optional()
   })
   .optional()
-  .default({})
+  .default({ includeArchived: false })
 
 export type InventoryListInput = z.infer<typeof inventoryListSchema>
 export type InventoryCreateInput = z.infer<typeof inventoryCreateSchema>

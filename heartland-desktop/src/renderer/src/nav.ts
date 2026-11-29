@@ -12,6 +12,7 @@ import {
   Settings,
   DatabaseBackup,
   ClipboardCheck,
+  Package,
   type LucideIcon
 } from 'lucide-react'
 import type { PermissionKey } from '@shared/permissions'
@@ -42,6 +43,13 @@ export const NAV: NavModule[] = [
     icon: ClipboardCheck,
     anyOf: ['qms.view'],
     description: 'ISO/IEC 17025:2017 & UNBS LRS compliance dashboard, requirements register, document control, equipment quality and evidence repository.'
+  },
+  {
+    path: '/inventory',
+    label: 'Inventory',
+    icon: Package,
+    anyOf: ['inventory.view'],
+    description: 'HEL/EI/31 laboratory equipment, stationery & office equipment registers, stock movements, calibration alerts and QMS sync.'
   },
   { path: '/reports', label: 'Reports', icon: FileText, description: 'Individual and consolidated PDF reports with revision control.' },
   { path: '/users', label: 'Users and Permissions', icon: Users, anyOf: ['users.manage', 'audit.view'] },
