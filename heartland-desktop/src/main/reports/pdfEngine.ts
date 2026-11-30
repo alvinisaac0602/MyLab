@@ -198,6 +198,49 @@ function drawTable(doc: Doc, headers: string[], rows: string[][], colWidths?: nu
   doc.moveDown(0.4)
 }
 
+function drawCompactDcpSummaryTable(
+  doc: Doc,
+  opts: { x: number; y: number; width: number; height: number; headers: string[]; rows: string[][]; fractions: number[] }
+): void {
+  const headerHeight = 18
+  const rowHeight = (opts.height - headerHeight) / Math.max(1, opts.rows.length)
+  const fontSize = Math.max(4.5, Math.min(7, rowHeight * 0.58))
+  const widths = opts.fractions.map((fraction) => opts.width * fraction)
+
+  doc.rect(opts.x, opts.y, opts.width, headerHeight).fill('#1e293b')
+  let x = opts.x
+  opts.headers.forEach((header, idx) => {
+    doc.font('Helvetica-Bold').fontSize(Math.min(6.5, fontSize)).fillColor('#ffffff').text(header, x + 2, opts.y + 5, {
+      width: widths[idx] - 4,
+      lineBreak: false,
+      ellipsis: true
+    })
+    x += widths[idx]
+  })
+
+  opts.rows.forEach((row, rowIdx) => {
+    const y = opts.y + headerHeight + rowIdx * rowHeight
+    if (rowIdx % 2 === 1) doc.rect(opts.x, y, opts.width, rowHeight).fill('#f8fafc')
+    let cellX = opts.x
+    row.forEach((cell, cellIdx) => {
+      doc.font('Helvetica').fontSize(fontSize).fillColor('#0f172a').text(cell ?? '—', cellX + 2, y + Math.max(1, (rowHeight - fontSize) / 2), {
+        width: widths[cellIdx] - 4,
+        lineBreak: false,
+        ellipsis: true
+      })
+      cellX += widths[cellIdx]
+    })
+    doc.moveTo(opts.x, y + rowHeight).lineTo(opts.x + opts.width, y + rowHeight).strokeColor('#cbd5e1').lineWidth(0.35).stroke()
+  })
+
+  let gridX = opts.x
+  for (const width of widths) {
+    gridX += width
+    doc.moveTo(gridX, opts.y).lineTo(gridX, opts.y + opts.height).strokeColor('#cbd5e1').lineWidth(0.35).stroke()
+  }
+  doc.rect(opts.x, opts.y, opts.width, opts.height).strokeColor('#94a3b8').lineWidth(0.6).stroke()
+}
+
 function drawSignOffBlock(doc: Doc, signOff: ReportSignOff): void {
   ensureSpace(doc, 85)
   doc.moveDown(0.6)
@@ -1314,55 +1357,7 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
                 bearingSummary: r.bearingSummary ?? { intervalM: 0.3, factorOfSafety: 3, minAllowableKpa: null, maxAllowableKpa: null }
               }
             ]
-      const multiPts = dcpPoints.length > 1
       const chartPalette = ['#1d4ed8', '#0f766e', '#b45309', '#7c3aed', '#be123c', '#0369a1']
-
-      dcpPoints.forEach((pt, idx) => {
-        if (multiPts) {
-          ensureSpace(doc, 80)
-          doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0f172a').text(`Test Point ${idx + 1}: ${pt.testPoint}`, 42)
-          doc.moveDown(0.25)
-        }
-        drawKeyValueGrid(doc, [
-          ['Test point / Depth span', `${pt.testPoint} | ${pt.initialDepthMm} – ${pt.finalDepthMm} mm`],
-          ['Total blows / Penetration', `${pt.totalBlows} blows / ${pt.totalPenetrationMm} mm`],
-          ['Average DPI', pt.averageDpiMmPerBlow != null ? `${pt.averageDpiMmPerBlow} mm/blow` : '—'],
-          ['Profile notes', pt.soilProfileNotes || dIn?.soilProfileNotes || '—']
-        ])
-        drawTable(
-          doc,
-          r.includeEmpiricalCbrEstimate
-            ? ['Depth (mm)', 'Δ Blows', 'Δ Pen (mm)', 'DPI (mm/blow)', 'Emp. CBR (%)']
-            : ['Depth (mm)', 'Δ Blows', 'Δ Pen (mm)', 'DPI (mm/blow)'],
-          pt.intervals.map((iv) =>
-            r.includeEmpiricalCbrEstimate
-              ? [`${iv.fromDepthMm}–${iv.toDepthMm}`, String(iv.deltaBlows), String(iv.deltaPenetrationMm), iv.dpiMmPerBlow.toFixed(2), iv.empiricalCbrEstimatePct != null ? String(iv.empiricalCbrEstimatePct) : '—']
-              : [`${iv.fromDepthMm}–${iv.toDepthMm}`, String(iv.deltaBlows), String(iv.deltaPenetrationMm), iv.dpiMmPerBlow.toFixed(2)]
-          )
-        )
-        if (pt.bearingCapacity.length > 0) {
-          ensureSpace(doc, 80)
-          doc.font('Helvetica-Bold').fontSize(9).fillColor('#1e293b').text(
-            `Evaluation of Bearing Capacities${multiPts ? ` — ${pt.testPoint}` : ''} (HLE/TF/S/1-1)`,
-            42
-          )
-          doc.moveDown(0.3)
-          drawTable(
-            doc,
-            ['Depth (m)', 'DN (mm/blow)', 'Approx. N', 'qu (kPa)', 'Cu (kPa)', 'Ult. BC (kPa)', 'Allow. BC (kPa)'],
-            pt.bearingCapacity.map((b) => [
-              b.depthM.toFixed(2),
-              b.penetrationIndexMmPerBlow.toFixed(2),
-              b.approxNValue.toFixed(2),
-              b.ucsQuKpa.toFixed(1),
-              b.undrainedCohesionCuKpa.toFixed(1),
-              b.ultimateBearingKpa.toFixed(1),
-              b.allowableBearingKpa.toFixed(1)
-            ])
-          )
-        }
-      })
-
       const bearingPoints = dcpPoints
         .filter((pt) => pt.bearingCapacity.length > 0)
         .slice()
@@ -1382,14 +1377,66 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
           bearingGroups.push([pt])
         }
       }
+      const normalizeSeriesName = (label: string) =>
+        label
+          .trim()
+          .replace(/[\s_-]*(?:SURFACE|SURF|TOP|BOTTOM|BTTM|BOT)$/i, '')
+          .replace(/^FDN(?=[\s_-]|$)/i, 'FOUNDATION')
+          .replace(/^ANC(?=[\s_-]|$)/i, 'ANCHOR')
+          .replace(/[\s_-]+/g, '_')
+          .toUpperCase()
+      const summaryRows = dcpPoints.flatMap((pt) => {
+        const capacityRows = [...pt.bearingCapacity].sort((a, b) => a.depthM - b.depthM)
+        if (capacityRows.length === 0) {
+          return [[
+            pt.testPoint,
+            `${(pt.testStartDepthM ?? 0).toFixed(2)}–${(pt.finalDepthMm / 1000).toFixed(2)}`,
+            '—',
+            '—',
+            '—',
+            '—',
+            '—',
+            '—'
+          ]]
+        }
+        return capacityRows.map((row, idx) => [
+          idx === 0 ? pt.testPoint : '',
+          row.depthM.toFixed(2),
+          row.penetrationIndexMmPerBlow.toFixed(2),
+          row.approxNValue.toFixed(2),
+          row.ucsQuKpa.toFixed(1),
+          row.undrainedCohesionCuKpa.toFixed(1),
+          row.ultimateBearingKpa.toFixed(1),
+          row.allowableBearingKpa.toFixed(1)
+        ])
+      })
+      // Give the complete point summary and its plot one dedicated landscape page.
+      doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+      sectionTitle(doc, 'Evaluation of Bearing Capacities Using DCP Results')
+      const summaryTop = doc.y
+      const summaryHeight = doc.page.height - summaryTop - 36
+      const summaryTableX = 36
+      const summaryTableWidth = 400
+      const summaryChartX = 450
+      const summaryChartWidth = doc.page.width - summaryChartX - 36
+      drawCompactDcpSummaryTable(doc, {
+        x: summaryTableX,
+        y: summaryTop,
+        width: summaryTableWidth,
+        height: summaryHeight,
+        headers: ['Location ID', 'Depth m', 'DPI mm/blow', 'Approx N', 'qu kPa', 'Cu kPa', 'Ultimate kPa', 'Allowable kPa'],
+        rows: summaryRows,
+        fractions: [0.22, 0.08, 0.12, 0.1, 0.1, 0.09, 0.14, 0.15]
+      })
       const bcSeries = bearingGroups
         .map((group, idx) => {
           const rowsByDepth = new Map<number, (typeof group)[number]['bearingCapacity'][number]>()
           for (const pt of group) {
             for (const row of pt.bearingCapacity) rowsByDepth.set(Number(row.depthM.toFixed(2)), row)
           }
+          const labels = Array.from(new Set(group.map((pt) => normalizeSeriesName(pt.testPoint))))
           return {
-            name: group.map((pt) => pt.testPoint).join(' → '),
+            name: labels.join(' / '),
             color: chartPalette[idx % chartPalette.length],
             drawLine: true,
             points: Array.from(rowsByDepth.entries())
@@ -1405,12 +1452,11 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
         const maxDepthAbs = Math.max(0.3, ...allBcPts.map((p) => Math.abs(p.y)))
         const niceMaxX = Math.ceil(maxAllow * 1.1)
         const niceMaxDepth = Math.ceil(maxDepthAbs / 0.3) * 0.3
-        ensureSpace(doc, 210)
         drawLineChart(doc, {
-          x: 42,
-          y: doc.y,
-          width: doc.page.width - 84,
-          height: 195,
+          x: summaryChartX,
+          y: summaryTop,
+          width: summaryChartWidth,
+          height: summaryHeight,
           title: 'Allowable Bearing Capacity (kPa) vs Depth (m)',
           xLabel: 'Allowable Bearing Capacity (kPa)',
           yLabel: 'Depth (m)',
@@ -1421,34 +1467,9 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
           showLegend: bcSeries.length > 1,
           series: bcSeries
         })
-        doc.y += 205
       }
+      doc.y = summaryTop + summaryHeight
 
-      const penSeries = dcpPoints
-        .filter((pt) => pt.penetrationCurve.length >= 2)
-        .map((pt, idx) => ({
-          name: pt.testPoint,
-          color: chartPalette[idx % chartPalette.length],
-          points: pt.penetrationCurve.map((c) => ({ x: c.cumulativeBlows, y: c.depthMm }))
-        }))
-      if (penSeries.length > 0) {
-        ensureSpace(doc, 185)
-        drawLineChart(doc, {
-          x: 42,
-          y: doc.y,
-          width: doc.page.width - 84,
-          height: 170,
-          title: 'DCP Penetration Depth vs Cumulative Blows',
-          xLabel: 'Cumulative Blows',
-          yLabel: 'Depth (mm)',
-          reverseY: true,
-          showLegend: penSeries.length > 1,
-          series: penSeries
-        })
-        doc.y += 180
-      }
-
-      doc.font('Helvetica').fontSize(8).fillColor('#475569').text(r.correlationNote, 42)
       break
     }
     case 'FDT': {
