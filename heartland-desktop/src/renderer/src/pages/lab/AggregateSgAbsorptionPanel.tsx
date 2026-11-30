@@ -16,7 +16,7 @@ import type {
 } from '@shared/lab'
 import { AGG_FA_SG_DOC_META, AGG_SG_DOC_META } from '@shared/aggregates'
 import { toStr } from '../../hooks'
-import { StatusBadge, useToast } from '../../components/ui'
+import { NumInput, StatusBadge, useToast } from '../../components/ui'
 import { call } from '../../api'
 
 export const DEFAULT_FINE_AGG_SG: FineAggSgRawInput = {
@@ -558,17 +558,14 @@ export function AggregateSgAbsorptionPanel({
                   <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-700">A</td>
                   {coarseTrials.map((t, idx) => (
                     <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={txtCls}
-                        type="number"
-                        step="0.1"
-                        min="0"
                         disabled={!canEdit}
                         data-col={idx}
                         data-row={0}
                         onKeyDown={(e) => handleKey(e, idx, 0)}
                         value={t.ssdMassInAirBG}
-                        onChange={(e) => updateCoarse(idx, { ssdMassInAirBG: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateCoarse(idx, { ssdMassInAirBG: n })}
                       />
                     </td>
                   ))}
@@ -585,17 +582,14 @@ export function AggregateSgAbsorptionPanel({
                   <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-700">B</td>
                   {coarseTrials.map((t, idx) => (
                     <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={txtCls}
-                        type="number"
-                        step="0.1"
-                        min="0"
                         disabled={!canEdit}
                         data-col={idx}
                         data-row={1}
                         onKeyDown={(e) => handleKey(e, idx, 1)}
                         value={t.basketSampleInWaterBG ?? t.apparentMassInWaterCG}
-                        onChange={(e) => updateCoarse(idx, { basketSampleInWaterBG: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateCoarse(idx, { basketSampleInWaterBG: n })}
                       />
                     </td>
                   ))}
@@ -612,17 +606,14 @@ export function AggregateSgAbsorptionPanel({
                   <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-700">C</td>
                   {coarseTrials.map((t, idx) => (
                     <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={txtCls}
-                        type="number"
-                        step="0.1"
-                        min="0"
                         disabled={!canEdit}
                         data-col={idx}
                         data-row={2}
                         onKeyDown={(e) => handleKey(e, idx, 2)}
                         value={t.emptyBasketInWaterCG ?? 0}
-                        onChange={(e) => updateCoarse(idx, { emptyBasketInWaterCG: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateCoarse(idx, { emptyBasketInWaterCG: n })}
                       />
                     </td>
                   ))}
@@ -639,17 +630,14 @@ export function AggregateSgAbsorptionPanel({
                   <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-700">D</td>
                   {coarseTrials.map((t, idx) => (
                     <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={txtCls}
-                        type="number"
-                        step="0.1"
-                        min="0"
                         disabled={!canEdit}
                         data-col={idx}
                         data-row={3}
                         onKeyDown={(e) => handleKey(e, idx, 3)}
                         value={t.ovenDryMassInAirAG}
-                        onChange={(e) => updateCoarse(idx, { ovenDryMassInAirAG: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateCoarse(idx, { ovenDryMassInAirAG: n })}
                       />
                     </td>
                   ))}
@@ -1093,19 +1081,14 @@ export function AggregateSgAbsorptionPanel({
                   <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-800">{symbol}</td>
                   {fineTrials.map((t, idx) => (
                     <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         data-col={idx}
                         data-row={rowIdx}
                         onKeyDown={(e) => handleKey(e, idx, rowIdx)}
                         value={t[field]}
-                        onChange={(e) =>
-                          setFineTrials((p) => p.map((x, i) => (i === idx ? { ...x, [field]: Number(e.target.value) } : x)))
-                        }
+                        onChangeNumber={(n) => setFineTrials((p) => p.map((x, i) => (i === idx ? { ...x, [field]: n } : x)))}
                       />
                     </td>
                   ))}
@@ -1121,20 +1104,16 @@ export function AggregateSgAbsorptionPanel({
                 <td className="border-r border-slate-300 text-center font-semibold text-slate-500">°C</td>
                 {fineTrials.map((t, idx) => (
                   <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       data-col={idx}
                       data-row={4}
                       onKeyDown={(e) => handleKey(e, idx, 4)}
                       value={toStr(t.waterTempC)}
-                      onChange={(e) =>
-                        setFineTrials((p) =>
-                          p.map((x, i) => (i === idx ? { ...x, waterTempC: e.target.value === '' ? null : Number(e.target.value) } : x))
-                        )
-                      }
+                      onChangeNullable={(n) => setFineTrials((p) =>
+                          p.map((x, i) => (i === idx ? { ...x, waterTempC: n } : x))
+                        )}
                     />
                   </td>
                 ))}

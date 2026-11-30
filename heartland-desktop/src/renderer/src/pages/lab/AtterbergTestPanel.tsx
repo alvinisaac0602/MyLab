@@ -21,7 +21,7 @@ import type {
   AtterbergResult,
   MoistureTrialInput
 } from '@shared/lab'
-import { StatusBadge } from '../../components/ui'
+import { NumInput, StatusBadge } from '../../components/ui'
 
 const emptyConeReading = (id: string): AtterbergConeReadingInput => ({
   initialDialMm: 0,
@@ -418,18 +418,15 @@ export function AtterbergTestPanel({
                     <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">g</td>
                     {plTrials.map((t, idx) => (
                       <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numInputCls}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           data-sheet="pl"
                           data-col={idx}
                           data-row={1}
                           onKeyDown={(e) => handleCellKey(e, 'pl', idx, 1)}
                           value={t.wetSoilPlusContainerG}
-                          onChange={(e) => updatePl(idx, { wetSoilPlusContainerG: Number(e.target.value) })}
+                          onChangeNumber={(n) => updatePl(idx, { wetSoilPlusContainerG: n })}
                         />
                       </td>
                     ))}
@@ -439,18 +436,15 @@ export function AtterbergTestPanel({
                     <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">g</td>
                     {plTrials.map((t, idx) => (
                       <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numInputCls}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           data-sheet="pl"
                           data-col={idx}
                           data-row={2}
                           onKeyDown={(e) => handleCellKey(e, 'pl', idx, 2)}
                           value={t.drySoilPlusContainerG}
-                          onChange={(e) => updatePl(idx, { drySoilPlusContainerG: Number(e.target.value) })}
+                          onChangeNumber={(n) => updatePl(idx, { drySoilPlusContainerG: n })}
                         />
                       </td>
                     ))}
@@ -460,18 +454,15 @@ export function AtterbergTestPanel({
                     <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">g</td>
                     {plTrials.map((t, idx) => (
                       <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numInputCls}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           data-sheet="pl"
                           data-col={idx}
                           data-row={3}
                           onKeyDown={(e) => handleCellKey(e, 'pl', idx, 3)}
                           value={t.containerMassG}
-                          onChange={(e) => updatePl(idx, { containerMassG: Number(e.target.value) })}
+                          onChangeNumber={(n) => updatePl(idx, { containerMassG: n })}
                         />
                       </td>
                     ))}
@@ -550,18 +541,15 @@ export function AtterbergTestPanel({
                       <td className="w-10 border border-slate-300 bg-slate-100" />
                       {flatConeCols.map(({ pIdx, rIdx, r }, cIdx) => (
                         <td key={`${pIdx}-${rIdx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numInputCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="cone"
                             data-col={cIdx}
                             data-row={0}
                             onKeyDown={(e) => handleCellKey(e, 'cone', cIdx, 0)}
                             value={r.initialDialMm}
-                            onChange={(e) => updateCone(pIdx, rIdx, { initialDialMm: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateCone(pIdx, rIdx, { initialDialMm: n })}
                           />
                         </td>
                       ))}
@@ -571,18 +559,15 @@ export function AtterbergTestPanel({
                       <td className="border border-slate-300 bg-slate-100" />
                       {flatConeCols.map(({ pIdx, rIdx, r }, cIdx) => (
                         <td key={`${pIdx}-${rIdx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numInputCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="cone"
                             data-col={cIdx}
                             data-row={1}
                             onKeyDown={(e) => handleCellKey(e, 'cone', cIdx, 1)}
                             value={r.finalDialMm}
-                            onChange={(e) => updateCone(pIdx, rIdx, { finalDialMm: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateCone(pIdx, rIdx, { finalDialMm: n })}
                           />
                         </td>
                       ))}
@@ -629,18 +614,15 @@ export function AtterbergTestPanel({
                       <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">g</td>
                       {flatConeCols.map(({ pIdx, rIdx, r }, cIdx) => (
                         <td key={`${pIdx}-${rIdx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numInputCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="cone"
                             data-col={cIdx}
                             data-row={3}
                             onKeyDown={(e) => handleCellKey(e, 'cone', cIdx, 3)}
                             value={r.wetSoilPlusContainerG}
-                            onChange={(e) => updateCone(pIdx, rIdx, { wetSoilPlusContainerG: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateCone(pIdx, rIdx, { wetSoilPlusContainerG: n })}
                           />
                         </td>
                       ))}
@@ -650,18 +632,15 @@ export function AtterbergTestPanel({
                       <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">g</td>
                       {flatConeCols.map(({ pIdx, rIdx, r }, cIdx) => (
                         <td key={`${pIdx}-${rIdx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numInputCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="cone"
                             data-col={cIdx}
                             data-row={4}
                             onKeyDown={(e) => handleCellKey(e, 'cone', cIdx, 4)}
                             value={r.drySoilPlusContainerG}
-                            onChange={(e) => updateCone(pIdx, rIdx, { drySoilPlusContainerG: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateCone(pIdx, rIdx, { drySoilPlusContainerG: n })}
                           />
                         </td>
                       ))}
@@ -671,18 +650,15 @@ export function AtterbergTestPanel({
                       <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">g</td>
                       {flatConeCols.map(({ pIdx, rIdx, r }, cIdx) => (
                         <td key={`${pIdx}-${rIdx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numInputCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="cone"
                             data-col={cIdx}
                             data-row={5}
                             onKeyDown={(e) => handleCellKey(e, 'cone', cIdx, 5)}
                             value={r.containerMassG}
-                            onChange={(e) => updateCone(pIdx, rIdx, { containerMassG: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateCone(pIdx, rIdx, { containerMassG: n })}
                           />
                         </td>
                       ))}
@@ -779,17 +755,15 @@ export function AtterbergTestPanel({
                       <td className="border border-slate-300 bg-slate-100" />
                       {llTrials.map((t, idx) => (
                         <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numInputCls}
-                            type="number"
-                            min="1"
                             disabled={!canEdit}
                             data-sheet="casa"
                             data-col={idx}
                             data-row={1}
                             onKeyDown={(e) => handleCellKey(e, 'casa', idx, 1)}
                             value={t.blows}
-                            onChange={(e) => updateLl(idx, { blows: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateLl(idx, { blows: n })}
                           />
                         </td>
                       ))}
@@ -799,18 +773,15 @@ export function AtterbergTestPanel({
                       <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center">g</td>
                       {llTrials.map((t, idx) => (
                         <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numInputCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="casa"
                             data-col={idx}
                             data-row={2}
                             onKeyDown={(e) => handleCellKey(e, 'casa', idx, 2)}
                             value={t.wetSoilPlusContainerG}
-                            onChange={(e) => updateLl(idx, { wetSoilPlusContainerG: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateLl(idx, { wetSoilPlusContainerG: n })}
                           />
                         </td>
                       ))}
@@ -820,18 +791,15 @@ export function AtterbergTestPanel({
                       <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center">g</td>
                       {llTrials.map((t, idx) => (
                         <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numInputCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="casa"
                             data-col={idx}
                             data-row={3}
                             onKeyDown={(e) => handleCellKey(e, 'casa', idx, 3)}
                             value={t.drySoilPlusContainerG}
-                            onChange={(e) => updateLl(idx, { drySoilPlusContainerG: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateLl(idx, { drySoilPlusContainerG: n })}
                           />
                         </td>
                       ))}
@@ -841,18 +809,15 @@ export function AtterbergTestPanel({
                       <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center">g</td>
                       {llTrials.map((t, idx) => (
                         <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numInputCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="casa"
                             data-col={idx}
                             data-row={4}
                             onKeyDown={(e) => handleCellKey(e, 'casa', idx, 4)}
                             value={t.containerMassG}
-                            onChange={(e) => updateLl(idx, { containerMassG: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateLl(idx, { containerMassG: n })}
                           />
                         </td>
                       ))}
@@ -957,12 +922,8 @@ export function AtterbergTestPanel({
                 As received / washed on 425 µm sieve (% passing 425 µm)
               </td>
               <td className={`w-28 border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                <input
+                <NumInput
                   className={numInputCls}
-                  type="number"
-                  step="any"
-                  min="0"
-                  max="100"
                   disabled={!canEdit}
                   placeholder="e.g. 46.5"
                   data-sheet="sum"
@@ -970,7 +931,7 @@ export function AtterbergTestPanel({
                   data-row={0}
                   onKeyDown={(e) => handleCellKey(e, 'sum', 0, 0)}
                   value={pctPassing425Um}
-                  onChange={(e) => setPctPassing425Um(e.target.value)}
+                  onChangeText={(v) => setPctPassing425Um(v)}
                 />
               </td>
               <td className="w-60 border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Mould No.</td>
@@ -997,18 +958,15 @@ export function AtterbergTestPanel({
                 Initial length of specimen (mm)
               </td>
               <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                <input
+                <NumInput
                   className={numInputCls}
-                  type="number"
-                  step="any"
-                  min="0"
                   disabled={!canEdit}
                   data-sheet="sum"
                   data-col={1}
                   data-row={1}
                   onKeyDown={(e) => handleCellKey(e, 'sum', 1, 1)}
                   value={initialLengthMm}
-                  onChange={(e) => setInitialLengthMm(e.target.value)}
+                  onChangeText={(v) => setInitialLengthMm(v)}
                 />
               </td>
             </tr>
@@ -1021,11 +979,8 @@ export function AtterbergTestPanel({
                 Final length of specimen (mm)
               </td>
               <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                <input
+                <NumInput
                   className={numInputCls}
-                  type="number"
-                  step="any"
-                  min="0"
                   disabled={!canEdit}
                   placeholder="e.g. 126.5"
                   data-sheet="sum"
@@ -1033,7 +988,7 @@ export function AtterbergTestPanel({
                   data-row={2}
                   onKeyDown={(e) => handleCellKey(e, 'sum', 1, 2)}
                   value={finalLengthMm}
-                  onChange={(e) => setFinalLengthMm(e.target.value)}
+                  onChangeText={(v) => setFinalLengthMm(v)}
                 />
               </td>
             </tr>

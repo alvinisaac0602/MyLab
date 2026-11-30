@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { SpecificGravityRawInput, SpecificGravityResult, SpecificGravityTrialInput } from '@shared/lab'
-import { numOrNull, toStr } from '../../hooks'
-import { EmptyState } from '../../components/ui'
+import { toStr } from '../../hooks'
+import { NumInput, EmptyState } from '../../components/ui'
 
 export const DEFAULT_SG_INPUT: SpecificGravityRawInput = {
   trials: [
@@ -71,19 +71,19 @@ export function SpecificGravityPanel({
                   <input className="input" disabled={!canEdit} value={t.pycnometerId} onChange={(e) => update(idx, { pycnometerId: e.target.value })} />
                 </td>
                 <td className="px-2 py-1.5">
-                  <input className="input" type="number" step="any" min="0" disabled={!canEdit} value={t.m1PycnometerEmptyG} onChange={(e) => update(idx, { m1PycnometerEmptyG: Number(e.target.value) })} />
+                  <NumInput className="input" disabled={!canEdit} value={t.m1PycnometerEmptyG} onChangeNumber={(n) => update(idx, { m1PycnometerEmptyG: n })} />
                 </td>
                 <td className="px-2 py-1.5">
-                  <input className="input" type="number" step="any" min="0" disabled={!canEdit} value={t.m2PycnometerDrySoilG} onChange={(e) => update(idx, { m2PycnometerDrySoilG: Number(e.target.value) })} />
+                  <NumInput className="input" disabled={!canEdit} value={t.m2PycnometerDrySoilG} onChangeNumber={(n) => update(idx, { m2PycnometerDrySoilG: n })} />
                 </td>
                 <td className="px-2 py-1.5">
-                  <input className="input" type="number" step="any" min="0" disabled={!canEdit} value={t.m3PycnometerSoilWaterG} onChange={(e) => update(idx, { m3PycnometerSoilWaterG: Number(e.target.value) })} />
+                  <NumInput className="input" disabled={!canEdit} value={t.m3PycnometerSoilWaterG} onChangeNumber={(n) => update(idx, { m3PycnometerSoilWaterG: n })} />
                 </td>
                 <td className="px-2 py-1.5">
-                  <input className="input" type="number" step="any" min="0" disabled={!canEdit} value={t.m4PycnometerWaterG} onChange={(e) => update(idx, { m4PycnometerWaterG: Number(e.target.value) })} />
+                  <NumInput className="input" disabled={!canEdit} value={t.m4PycnometerWaterG} onChangeNumber={(n) => update(idx, { m4PycnometerWaterG: n })} />
                 </td>
                 <td className="px-2 py-1.5">
-                  <input className="input w-20" type="number" step="any" disabled={!canEdit} value={toStr(t.testTemperatureC)} onChange={(e) => update(idx, { testTemperatureC: numOrNull(e.target.value) })} />
+                  <NumInput className="input w-20" disabled={!canEdit} value={toStr(t.testTemperatureC)} onChangeNullable={(n) => update(idx, { testTemperatureC: n })} />
                 </td>
                 <td className="px-2 py-1.5 text-right">
                   {canEdit && trials.length > 1 && (

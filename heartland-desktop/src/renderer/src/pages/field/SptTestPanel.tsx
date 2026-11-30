@@ -32,7 +32,7 @@ import {
   roundSpt
 } from '@shared/sptMath'
 import { call } from '../../api'
-import { EmptyState, useToast } from '../../components/ui'
+import { NumInput, EmptyState, useToast } from '../../components/ui'
 
 export const DEFAULT_SPT_INPUT: SptRawInput = {
   depthFromM: 0,
@@ -584,25 +584,21 @@ export function SptTestPanel({
 
                       {/* Col B: Depth From */}
                       <td className="border border-slate-200 px-1.5 py-1">
-                        <input
-                          type="number"
-                          step="0.1"
+                        <NumInput
                           disabled={!canEdit}
                           className="w-14 rounded border border-transparent bg-transparent px-1 py-0.5 text-center font-mono text-xs focus:border-sky-500 focus:bg-white focus:outline-none"
                           value={excelRows[idx]?.depthFromM ?? ''}
-                          onChange={(e) => updateRowField(idx, 'depthFromM', Number(e.target.value))}
+                          onChangeNumber={(n) => updateRowField(idx, 'depthFromM', n)}
                         />
                       </td>
 
                       {/* Col C: Depth To */}
                       <td className="border border-slate-200 px-1.5 py-1">
-                        <input
-                          type="number"
-                          step="0.05"
+                        <NumInput
                           disabled={!canEdit}
                           className="w-14 rounded border border-transparent bg-transparent px-1 py-0.5 text-center font-mono text-xs focus:border-sky-500 focus:bg-white focus:outline-none"
                           value={excelRows[idx]?.depthToM ?? ''}
-                          onChange={(e) => updateRowField(idx, 'depthToM', Number(e.target.value))}
+                          onChangeNumber={(n) => updateRowField(idx, 'depthToM', n)}
                         />
                       </td>
 
@@ -640,53 +636,43 @@ export function SptTestPanel({
 
                       {/* Correction factors CN, ƞ1..ƞ4 */}
                       <td className="border border-slate-200 px-1 py-1 text-center font-mono text-[11px]">
-                        <input
-                          type="number"
-                          step="0.05"
+                        <NumInput
                           disabled={!canEdit}
                           className="w-10 rounded border border-transparent bg-transparent text-center focus:border-sky-500 focus:bg-white"
                           value={excelRows[idx]?.cn ?? 1}
-                          onChange={(e) => updateRowField(idx, 'cn', Number(e.target.value))}
+                          onChangeNumber={(n) => updateRowField(idx, 'cn', n)}
                         />
                       </td>
                       <td className="border border-slate-200 px-1 py-1 text-center font-mono text-[11px]">
-                        <input
-                          type="number"
-                          step="0.01"
+                        <NumInput
                           disabled={!canEdit}
                           className="w-11 rounded border border-transparent bg-transparent text-center focus:border-sky-500 focus:bg-white"
                           value={excelRows[idx]?.eta1 ?? 0.91}
-                          onChange={(e) => updateRowField(idx, 'eta1', Number(e.target.value))}
+                          onChangeNumber={(n) => updateRowField(idx, 'eta1', n)}
                         />
                       </td>
                       <td className="border border-slate-200 px-1 py-1 text-center font-mono text-[11px]">
-                        <input
-                          type="number"
-                          step="0.01"
+                        <NumInput
                           disabled={!canEdit}
                           className="w-11 rounded border border-transparent bg-transparent text-center focus:border-sky-500 focus:bg-white"
                           value={excelRows[idx]?.eta2 ?? 0.75}
-                          onChange={(e) => updateRowField(idx, 'eta2', Number(e.target.value))}
+                          onChangeNumber={(n) => updateRowField(idx, 'eta2', n)}
                         />
                       </td>
                       <td className="border border-slate-200 px-1 py-1 text-center font-mono text-[11px]">
-                        <input
-                          type="number"
-                          step="0.05"
+                        <NumInput
                           disabled={!canEdit}
                           className="w-10 rounded border border-transparent bg-transparent text-center focus:border-sky-500 focus:bg-white"
                           value={excelRows[idx]?.eta3 ?? 1}
-                          onChange={(e) => updateRowField(idx, 'eta3', Number(e.target.value))}
+                          onChangeNumber={(n) => updateRowField(idx, 'eta3', n)}
                         />
                       </td>
                       <td className="border border-slate-200 px-1 py-1 text-center font-mono text-[11px]">
-                        <input
-                          type="number"
-                          step="0.05"
+                        <NumInput
                           disabled={!canEdit}
                           className="w-10 rounded border border-transparent bg-transparent text-center focus:border-sky-500 focus:bg-white"
                           value={excelRows[idx]?.eta4 ?? 1}
-                          onChange={(e) => updateRowField(idx, 'eta4', Number(e.target.value))}
+                          onChangeNumber={(n) => updateRowField(idx, 'eta4', n)}
                         />
                       </td>
 

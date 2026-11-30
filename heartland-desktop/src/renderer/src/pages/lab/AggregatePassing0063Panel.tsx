@@ -7,8 +7,8 @@ import type {
 } from '@shared/aggregates'
 import { AGG_FA_PASSING_0063_DOC_META } from '@shared/aggregates'
 import { call } from '../../api'
-import { numOrNull, toStr } from '../../hooks'
-import { Field, StatusBadge, useToast } from '../../components/ui'
+import { toStr } from '../../hooks'
+import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
 
 export const DEFAULT_PASSING_0063_INPUT: AggregatePassing0063RawInput = {
   projectName: '',
@@ -254,16 +254,12 @@ export function AggregatePassing0063Panel({
             <input className="input" disabled={!canEdit} value={technicianName} onChange={(e) => setTechnicianName(e.target.value)} />
           </Field>
           <Field label="Max Passing Spec (%)">
-            <input
+            <NumInput
               className="input font-mono"
-              type="number"
-              step="any"
-              min="0"
-              max="100"
               placeholder="Optional (e.g. 5)"
               disabled={!canEdit}
               value={toStr(specMaxPassingPct)}
-              onChange={(e) => setSpecMaxPassingPct(numOrNull(e.target.value))}
+              onChangeNullable={(n) => setSpecMaxPassingPct(n)}
             />
           </Field>
         </div>
@@ -311,21 +307,16 @@ export function AggregatePassing0063Panel({
                 <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-800">A (g)</td>
                 {trials.map((t, idx) => (
                   <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-col={idx}
                       data-row={0}
                       onKeyDown={(e) => handleKey(e, idx, 0)}
                       value={t.initialDryMassAG}
-                      onChange={(e) =>
-                        setTrials((p) =>
-                          p.map((x, i) => (i === idx ? { ...x, initialDryMassAG: Number(e.target.value) } : x))
-                        )
-                      }
+                      onChangeNumber={(n) => setTrials((p) =>
+                          p.map((x, i) => (i === idx ? { ...x, initialDryMassAG: n } : x))
+                        )}
                     />
                   </td>
                 ))}
@@ -341,21 +332,16 @@ export function AggregatePassing0063Panel({
                 <td className="border-r border-slate-300 text-center font-mono font-bold text-brand-800">B (g)</td>
                 {trials.map((t, idx) => (
                   <td key={idx} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-col={idx}
                       data-row={1}
                       onKeyDown={(e) => handleKey(e, idx, 1)}
                       value={t.dryMassAfterWashingBG}
-                      onChange={(e) =>
-                        setTrials((p) =>
-                          p.map((x, i) => (i === idx ? { ...x, dryMassAfterWashingBG: Number(e.target.value) } : x))
-                        )
-                      }
+                      onChangeNumber={(n) => setTrials((p) =>
+                          p.map((x, i) => (i === idx ? { ...x, dryMassAfterWashingBG: n } : x))
+                        )}
                     />
                   </td>
                 ))}

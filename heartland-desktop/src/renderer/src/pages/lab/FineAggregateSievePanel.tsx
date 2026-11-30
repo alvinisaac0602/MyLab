@@ -4,8 +4,8 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import type { AggregateSieveRawInput, AggregateSieveResult, AggregateSieveRowInput } from '@shared/aggregates'
 import { AGG_FA_SIEVE_DOC_META, FA_HEL_TF_3A_SIEVES } from '@shared/aggregates'
 import { call } from '../../api'
-import { numOrNull, toStr } from '../../hooks'
-import { Field, StatusBadge, useToast } from '../../components/ui'
+import { toStr } from '../../hooks'
+import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
 
 type Bs882Zone = 'OVERALL' | 'C' | 'M' | 'F' | 'CLEAR'
 
@@ -423,27 +423,21 @@ export function FineAggregateSievePanel({
         {/* Washing & M3 / M2 Dry Mass Section */}
         <div className="grid grid-cols-1 gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Initial dry weight before washing, M₃ (g)">
-            <input
+            <NumInput
               className="input font-mono"
-              type="number"
-              step="any"
-              min="0"
               disabled={!canEdit}
               value={totalDryMassG}
-              onChange={(e) => setTotalDryMassG(Number(e.target.value))}
+              onChangeNumber={(n) => setTotalDryMassG(n)}
             />
           </Field>
           <Field label="Dry mass after washing, M₂ (g)">
-            <input
+            <NumInput
               className="input font-mono"
-              type="number"
-              step="any"
-              min="0"
               placeholder="Optional (BS EN 933-1 wash)"
               disabled={!canEdit}
               value={toStr(dryMassAfterWashingG)}
-              onChange={(e) => {
-                const next = numOrNull(e.target.value)
+              onChangeNullable={(nextVal) => {
+                const next = nextVal
                 setDryMassAfterWashingG(next)
                 if (next != null && next < totalDryMassG) setWashingUsed(true)
               }}
@@ -568,31 +562,25 @@ export function FineAggregateSievePanel({
                       {idx + 1}
                     </td>
                     <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={`${ctrCls} font-semibold`}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         data-col="size"
                         data-row={idx}
                         onKeyDown={(e) => handleKey(e, 'size', idx)}
                         value={s.sieveSizeMm}
-                        onChange={(e) => updateRow(idx, { sieveSizeMm: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateRow(idx, { sieveSizeMm: n })}
                       />
                     </td>
                     <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         data-col="mass"
                         data-row={idx}
                         onKeyDown={(e) => handleKey(e, 'mass', idx)}
                         value={s.massRetainedG}
-                        onChange={(e) => updateRow(idx, { massRetainedG: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateRow(idx, { massRetainedG: n })}
                       />
                     </td>
                     <td className="border border-slate-300 bg-white px-2.5 py-1 text-right font-mono">
@@ -608,33 +596,25 @@ export function FineAggregateSievePanel({
                       {(row?.pctPass ?? 100).toFixed(1)}
                     </td>
                     <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/30' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={ctrCls}
-                        type="number"
-                        step="any"
-                        min="0"
-                        max="100"
                         disabled={!canEdit}
                         data-col="lower"
                         data-row={idx}
                         onKeyDown={(e) => handleKey(e, 'lower', idx)}
                         value={toStr(s.lowerLimitPct)}
-                        onChange={(e) => updateRow(idx, { lowerLimitPct: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateRow(idx, { lowerLimitPct: n })}
                       />
                     </td>
                     <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/30' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={ctrCls}
-                        type="number"
-                        step="any"
-                        min="0"
-                        max="100"
                         disabled={!canEdit}
                         data-col="upper"
                         data-row={idx}
                         onKeyDown={(e) => handleKey(e, 'upper', idx)}
                         value={toStr(s.upperLimitPct)}
-                        onChange={(e) => updateRow(idx, { upperLimitPct: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateRow(idx, { upperLimitPct: n })}
                       />
                     </td>
                     {canEdit && (
@@ -657,14 +637,11 @@ export function FineAggregateSievePanel({
                 <td className="border border-slate-300" />
                 <td className="border border-slate-300 px-2.5 py-1 text-center">Pan</td>
                 <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                  <input
+                  <NumInput
                     className={numCls}
-                    type="number"
-                    step="any"
-                    min="0"
                     disabled={!canEdit}
                     value={panMassG}
-                    onChange={(e) => setPanMassG(Number(e.target.value))}
+                    onChangeNumber={(n) => setPanMassG(n)}
                   />
                 </td>
                 <td className="border border-slate-300 px-2.5 py-1 text-right font-mono">{live.recovered.toFixed(1)}</td>

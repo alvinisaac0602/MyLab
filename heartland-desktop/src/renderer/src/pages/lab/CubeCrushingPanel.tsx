@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { CubeCrushingRawInput, CubeCrushingResult, CubeSpecimenInput } from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
-import { EmptyState, Field, StatusBadge } from '../../components/ui'
+import { NumInput, EmptyState, Field, StatusBadge } from '../../components/ui'
 
 export const DEFAULT_CUBE_INPUT: CubeCrushingRawInput = {
   certificateNo: '',
@@ -232,14 +232,11 @@ export function CubeCrushingPanel({
             />
           </Field>
           <Field label="Target strength (MPa)">
-            <input
+            <NumInput
               className="input"
-              type="number"
-              step="any"
-              min="0"
               disabled={!canEdit}
               value={targetStrengthMpa}
-              onChange={(e) => setTargetStrengthMpa(e.target.value)}
+              onChangeText={(v) => setTargetStrengthMpa(v)}
             />
           </Field>
           <Field label="Sample reception date">
@@ -364,78 +361,68 @@ export function CubeCrushingPanel({
                     </td>
                     <td className="border border-slate-300 p-0">
                       <div className="flex items-center justify-center">
-                        <input
+                        <NumInput
                           data-sheet="cube"
                           data-col={4}
                           data-row={rowIdx}
-                          type="number"
-                          step="any"
                           title="Width W (mm)"
                           className={dimCls}
                           disabled={!canEdit}
                           value={s.widthMm}
                           onKeyDown={(e) => handleCellKey(e, 4, rowIdx)}
-                          onChange={(e) => updateSpec(rowIdx, { widthMm: Number(e.target.value) })}
+                          onChangeNumber={(n) => updateSpec(rowIdx, { widthMm: n })}
                         />
                         <span className="text-[10px] text-slate-400">×</span>
-                        <input
+                        <NumInput
                           data-sheet="cube"
                           data-col={5}
                           data-row={rowIdx}
-                          type="number"
-                          step="any"
                           title="Depth / Length D (mm)"
                           className={dimCls}
                           disabled={!canEdit}
                           value={s.lengthMm}
                           onKeyDown={(e) => handleCellKey(e, 5, rowIdx)}
-                          onChange={(e) => updateSpec(rowIdx, { lengthMm: Number(e.target.value) })}
+                          onChangeNumber={(n) => updateSpec(rowIdx, { lengthMm: n })}
                         />
                         <span className="text-[10px] text-slate-400">×</span>
-                        <input
+                        <NumInput
                           data-sheet="cube"
                           data-col={6}
                           data-row={rowIdx}
-                          type="number"
-                          step="any"
                           title="Height H (mm)"
                           className={dimCls}
                           disabled={!canEdit}
                           value={s.heightMm}
                           onKeyDown={(e) => handleCellKey(e, 6, rowIdx)}
-                          onChange={(e) => updateSpec(rowIdx, { heightMm: Number(e.target.value) })}
+                          onChangeNumber={(n) => updateSpec(rowIdx, { heightMm: n })}
                         />
                       </div>
                     </td>
                     <td className="border border-slate-300 p-0">
-                      <input
+                      <NumInput
                         data-sheet="cube"
                         data-col={7}
                         data-row={rowIdx}
-                        type="number"
-                        step="any"
                         className={numCls}
                         disabled={!canEdit}
                         value={toStr(s.massG)}
                         onKeyDown={(e) => handleCellKey(e, 7, rowIdx)}
-                        onChange={(e) => updateSpec(rowIdx, { massG: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateSpec(rowIdx, { massG: n })}
                       />
                     </td>
                     <td className="border border-slate-300 bg-amber-50/50 px-2 text-right font-mono text-xs font-semibold text-slate-800">
                       {rowCalc.densityKgM3 != null ? rowCalc.densityKgM3 : '—'}
                     </td>
                     <td className="border border-slate-300 p-0">
-                      <input
+                      <NumInput
                         data-sheet="cube"
                         data-col={8}
                         data-row={rowIdx}
-                        type="number"
-                        step="0.01"
                         className={numCls}
                         disabled={!canEdit}
                         value={s.failureLoadKn}
                         onKeyDown={(e) => handleCellKey(e, 8, rowIdx)}
-                        onChange={(e) => updateSpec(rowIdx, { failureLoadKn: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateSpec(rowIdx, { failureLoadKn: n })}
                       />
                     </td>
                     <td className="border border-slate-300 bg-amber-50/70 px-2 text-right font-mono text-xs font-bold text-brand-700">

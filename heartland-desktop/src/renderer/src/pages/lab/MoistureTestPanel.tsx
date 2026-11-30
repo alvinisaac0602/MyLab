@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { MoistureRawInput, MoistureResult, MoistureTrialInput } from '@shared/lab'
-import { StatusBadge } from '../../components/ui'
+import { NumInput, StatusBadge } from '../../components/ui'
 
 export const DEFAULT_MOISTURE_INPUT: MoistureRawInput = {
   trials: [
@@ -88,7 +88,7 @@ export function MoistureTestPanel({
                 onClick={() =>
                   setTrials((p) => [
                     ...p,
-                    { containerId: `Tin ${p.length + 1}`, containerMassG: 15, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
+                    { containerId: `Tin ${p.length + 1}`, containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 }
                   ])
                 }
               >
@@ -149,18 +149,15 @@ export function MoistureTestPanel({
                 <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">(g)</td>
                 {trials.map((t, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-sheet="mc"
                       data-col={idx}
                       data-row={1}
                       onKeyDown={(e) => handleCellKey(e, idx, 1)}
                       value={t.wetSoilPlusContainerG}
-                      onChange={(e) => update(idx, { wetSoilPlusContainerG: Number(e.target.value) })}
+                      onChangeNumber={(n) => update(idx, { wetSoilPlusContainerG: n })}
                     />
                   </td>
                 ))}
@@ -170,18 +167,15 @@ export function MoistureTestPanel({
                 <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">(g)</td>
                 {trials.map((t, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-sheet="mc"
                       data-col={idx}
                       data-row={2}
                       onKeyDown={(e) => handleCellKey(e, idx, 2)}
                       value={t.drySoilPlusContainerG}
-                      onChange={(e) => update(idx, { drySoilPlusContainerG: Number(e.target.value) })}
+                      onChangeNumber={(n) => update(idx, { drySoilPlusContainerG: n })}
                     />
                   </td>
                 ))}
@@ -191,18 +185,15 @@ export function MoistureTestPanel({
                 <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">(g)</td>
                 {trials.map((t, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-sheet="mc"
                       data-col={idx}
                       data-row={3}
                       onKeyDown={(e) => handleCellKey(e, idx, 3)}
                       value={t.containerMassG}
-                      onChange={(e) => update(idx, { containerMassG: Number(e.target.value) })}
+                      onChangeNumber={(n) => update(idx, { containerMassG: n })}
                     />
                   </td>
                 ))}

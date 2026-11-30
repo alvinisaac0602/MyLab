@@ -8,7 +8,7 @@ import type {
   FdtResult
 } from '@shared/field'
 import { numOrNull, toStr } from '../../hooks'
-import { EmptyState, StatusBadge } from '../../components/ui'
+import { NumInput, EmptyState, StatusBadge } from '../../components/ui'
 
 const DEFAULT_CALIBRATION: FdtCalibrationInput = {
   conePours: [
@@ -313,20 +313,17 @@ export function FdtTestPanel({
               </td>
               <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Min % Specified</td>
               <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                <input className={numCls} type="number" step="any" disabled={!canEdit} value={minSpecPct} onChange={(e) => setMinSpecPct(e.target.value)} />
+                <NumInput className={numCls} disabled={!canEdit} value={minSpecPct} onChangeText={(v) => setMinSpecPct(v)} />
               </td>
             </tr>
             <tr>
               <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Density of Sand F (Mg/m³)</td>
               <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                <input
+                <NumInput
                   className={numCls}
-                  type="number"
-                  step="any"
                   disabled={!canEdit}
                   value={globalF}
-                  onChange={(e) => {
-                    const v = Number(e.target.value)
+                  onChangeNumber={(v) => {
                     setGlobalF(v)
                     setPoints((p) => p.map((pt) => ({ ...pt, sandBulkDensityMgM3: v })))
                   }}
@@ -334,14 +331,11 @@ export function FdtTestPanel({
               </td>
               <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Sand in Cone + Ring D (g)</td>
               <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                <input
+                <NumInput
                   className={numCls}
-                  type="number"
-                  step="any"
                   disabled={!canEdit}
                   value={globalD}
-                  onChange={(e) => {
-                    const v = Number(e.target.value)
+                  onChangeNumber={(v) => {
                     setGlobalD(v)
                     setPoints((p) => p.map((pt) => ({ ...pt, coneCorrectionMassG: v })))
                   }}
@@ -350,29 +344,25 @@ export function FdtTestPanel({
               <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">MDD (Mg/m³) / OMC (%)</td>
               <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                 <div className="flex">
-                  <input
+                  <NumInput
                     className={`${numCls} border-r border-slate-300`}
-                    type="number"
-                    step="any"
                     placeholder="MDD"
                     disabled={!canEdit}
                     value={globalMdd}
-                    onChange={(e) => {
-                      setGlobalMdd(e.target.value)
-                      const n = numOrNull(e.target.value)
+                    onChangeText={(v) => {
+                      setGlobalMdd(v)
+                      const n = numOrNull(v)
                       setPoints((p) => p.map((pt) => ({ ...pt, mddMgM3: n })))
                     }}
                   />
-                  <input
+                  <NumInput
                     className={numCls}
-                    type="number"
-                    step="any"
                     placeholder="OMC"
                     disabled={!canEdit}
                     value={globalOmc}
-                    onChange={(e) => {
-                      setGlobalOmc(e.target.value)
-                      const n = numOrNull(e.target.value)
+                    onChangeText={(v) => {
+                      setGlobalOmc(v)
+                      const n = numOrNull(v)
                       setPoints((p) => p.map((pt) => ({ ...pt, omcPct: n })))
                     }}
                   />
@@ -428,33 +418,25 @@ export function FdtTestPanel({
                       <tr key={idx}>
                         <td className="border border-slate-300 px-2 py-1 font-mono">Pour {idx + 1}</td>
                         <td className="border border-slate-300 p-0">
-                          <input
+                          <NumInput
                             className={numCls}
-                            type="number"
-                            step="any"
                             disabled={!canEdit}
                             value={p.beforeG}
-                            onChange={(e) =>
-                              setCalibration((c) => ({
+                            onChangeNumber={(n) => setCalibration((c) => ({
                                 ...c,
-                                conePours: c.conePours.map((x, i) => (i === idx ? { ...x, beforeG: Number(e.target.value) } : x))
-                              }))
-                            }
+                                conePours: c.conePours.map((x, i) => (i === idx ? { ...x, beforeG: n } : x))
+                              }))}
                           />
                         </td>
                         <td className="border border-slate-300 p-0">
-                          <input
+                          <NumInput
                             className={numCls}
-                            type="number"
-                            step="any"
                             disabled={!canEdit}
                             value={p.afterG}
-                            onChange={(e) =>
-                              setCalibration((c) => ({
+                            onChangeNumber={(n) => setCalibration((c) => ({
                                 ...c,
-                                conePours: c.conePours.map((x, i) => (i === idx ? { ...x, afterG: Number(e.target.value) } : x))
-                              }))
-                            }
+                                conePours: c.conePours.map((x, i) => (i === idx ? { ...x, afterG: n } : x))
+                              }))}
                           />
                         </td>
                         <td className="border border-slate-300 px-2 py-1 text-center font-mono">
@@ -475,13 +457,11 @@ export function FdtTestPanel({
                   <span>Density of Sand (HLE/FTF/3-B)</span>
                   <span className="flex items-center gap-1 font-normal normal-case">
                     Can vol (cm³):
-                    <input
+                    <NumInput
                       className="input h-6 w-24 px-1.5 text-xs font-mono"
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={calibration.canVolumeCm3}
-                      onChange={(e) => setCalibration((c) => ({ ...c, canVolumeCm3: Number(e.target.value) }))}
+                      onChangeNumber={(n) => setCalibration((c) => ({ ...c, canVolumeCm3: n }))}
                     />
                   </span>
                 </div>
@@ -499,33 +479,25 @@ export function FdtTestPanel({
                       <tr key={idx}>
                         <td className="border border-slate-300 px-2 py-1 font-mono">Run {idx + 1}</td>
                         <td className="border border-slate-300 p-0">
-                          <input
+                          <NumInput
                             className={numCls}
-                            type="number"
-                            step="any"
                             disabled={!canEdit}
                             value={p.beforeG}
-                            onChange={(e) =>
-                              setCalibration((c) => ({
+                            onChangeNumber={(n) => setCalibration((c) => ({
                                 ...c,
-                                sandPours: c.sandPours.map((x, i) => (i === idx ? { ...x, beforeG: Number(e.target.value) } : x))
-                              }))
-                            }
+                                sandPours: c.sandPours.map((x, i) => (i === idx ? { ...x, beforeG: n } : x))
+                              }))}
                           />
                         </td>
                         <td className="border border-slate-300 p-0">
-                          <input
+                          <NumInput
                             className={numCls}
-                            type="number"
-                            step="any"
                             disabled={!canEdit}
                             value={p.afterG}
-                            onChange={(e) =>
-                              setCalibration((c) => ({
+                            onChangeNumber={(n) => setCalibration((c) => ({
                                 ...c,
-                                sandPours: c.sandPours.map((x, i) => (i === idx ? { ...x, afterG: Number(e.target.value) } : x))
-                              }))
-                            }
+                                sandPours: c.sandPours.map((x, i) => (i === idx ? { ...x, afterG: n } : x))
+                              }))}
                           />
                         </td>
                         <td className="border border-slate-300 px-2 py-1 text-center font-mono">
@@ -580,17 +552,15 @@ export function FdtTestPanel({
                 <td className="border border-slate-300 text-center font-mono text-slate-400">—</td>
                 {points.map((pt, idx) => (
                   <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="fdt"
                       data-col={idx * 2}
                       data-row={0}
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={toStr(pt.offsetFromClM)}
                       onKeyDown={(e) => handleCellKey(e, idx * 2, 0)}
-                      onChange={(e) => updatePoint(idx, { offsetFromClM: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updatePoint(idx, { offsetFromClM: n })}
                     />
                   </td>
                 ))}
@@ -600,17 +570,15 @@ export function FdtTestPanel({
                 <td className="border border-slate-300 text-center font-mono text-slate-400">—</td>
                 {points.map((pt, idx) => (
                   <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="fdt"
                       data-col={idx * 2}
                       data-row={1}
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={toStr(pt.testDepthMm)}
                       onKeyDown={(e) => handleCellKey(e, idx * 2, 1)}
-                      onChange={(e) => updatePoint(idx, { testDepthMm: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updatePoint(idx, { testDepthMm: n })}
                     />
                   </td>
                 ))}
@@ -640,17 +608,15 @@ export function FdtTestPanel({
                 <td className="border border-slate-300 text-center font-mono font-semibold">A</td>
                 {points.map((pt, idx) => (
                   <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="fdt"
                       data-col={idx * 2}
                       data-row={2}
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={pt.massOfSandG}
                       onKeyDown={(e) => handleCellKey(e, idx * 2, 2)}
-                      onChange={(e) => updatePoint(idx, { massOfSandG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updatePoint(idx, { massOfSandG: n })}
                     />
                   </td>
                 ))}
@@ -660,17 +626,15 @@ export function FdtTestPanel({
                 <td className="border border-slate-300 text-center font-mono font-semibold">B</td>
                 {points.map((pt, idx) => (
                   <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="fdt"
                       data-col={idx * 2}
                       data-row={3}
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={pt.massOfResidueG}
                       onKeyDown={(e) => handleCellKey(e, idx * 2, 3)}
-                      onChange={(e) => updatePoint(idx, { massOfResidueG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updatePoint(idx, { massOfResidueG: n })}
                     />
                   </td>
                 ))}
@@ -689,17 +653,15 @@ export function FdtTestPanel({
                 <td className="border border-slate-300 text-center font-mono font-semibold">D</td>
                 {points.map((pt, idx) => (
                   <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="fdt"
                       data-col={idx * 2}
                       data-row={4}
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={pt.coneCorrectionMassG}
                       onKeyDown={(e) => handleCellKey(e, idx * 2, 4)}
-                      onChange={(e) => updatePoint(idx, { coneCorrectionMassG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updatePoint(idx, { coneCorrectionMassG: n })}
                     />
                   </td>
                 ))}
@@ -718,17 +680,15 @@ export function FdtTestPanel({
                 <td className="border border-slate-300 text-center font-mono font-semibold">F</td>
                 {points.map((pt, idx) => (
                   <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="fdt"
                       data-col={idx * 2}
                       data-row={5}
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={pt.sandBulkDensityMgM3}
                       onKeyDown={(e) => handleCellKey(e, idx * 2, 5)}
-                      onChange={(e) => updatePoint(idx, { sandBulkDensityMgM3: Number(e.target.value) })}
+                      onChangeNumber={(n) => updatePoint(idx, { sandBulkDensityMgM3: n })}
                     />
                   </td>
                 ))}
@@ -747,17 +707,15 @@ export function FdtTestPanel({
                 <td className="border border-slate-300 text-center font-mono font-semibold">M</td>
                 {points.map((pt, idx) => (
                   <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="fdt"
                       data-col={idx * 2}
                       data-row={6}
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={pt.wetExcavatedSoilMassG}
                       onKeyDown={(e) => handleCellKey(e, idx * 2, 6)}
-                      onChange={(e) => updatePoint(idx, { wetExcavatedSoilMassG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updatePoint(idx, { wetExcavatedSoilMassG: n })}
                     />
                   </td>
                 ))}
@@ -799,17 +757,15 @@ export function FdtTestPanel({
                 {points.flatMap((pt, ptIdx) =>
                   pt.containers.map((c, cIdx) => (
                     <td key={`${ptIdx}-${cIdx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         data-sheet="fdt"
                         data-col={ptIdx * 2 + cIdx}
                         data-row={7}
                         className={numCls}
-                        type="number"
-                        step="any"
                         disabled={!canEdit}
                         value={toStr(c.wetPlusContainerG)}
                         onKeyDown={(e) => handleCellKey(e, ptIdx * 2 + cIdx, 7)}
-                        onChange={(e) => updateContainer(ptIdx, cIdx, { wetPlusContainerG: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateContainer(ptIdx, cIdx, { wetPlusContainerG: n })}
                       />
                     </td>
                   ))
@@ -821,17 +777,15 @@ export function FdtTestPanel({
                 {points.flatMap((pt, ptIdx) =>
                   pt.containers.map((c, cIdx) => (
                     <td key={`${ptIdx}-${cIdx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         data-sheet="fdt"
                         data-col={ptIdx * 2 + cIdx}
                         data-row={8}
                         className={numCls}
-                        type="number"
-                        step="any"
                         disabled={!canEdit}
                         value={toStr(c.dryPlusContainerG)}
                         onKeyDown={(e) => handleCellKey(e, ptIdx * 2 + cIdx, 8)}
-                        onChange={(e) => updateContainer(ptIdx, cIdx, { dryPlusContainerG: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateContainer(ptIdx, cIdx, { dryPlusContainerG: n })}
                       />
                     </td>
                   ))
@@ -843,17 +797,15 @@ export function FdtTestPanel({
                 {points.flatMap((pt, ptIdx) =>
                   pt.containers.map((c, cIdx) => (
                     <td key={`${ptIdx}-${cIdx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         data-sheet="fdt"
                         data-col={ptIdx * 2 + cIdx}
                         data-row={9}
                         className={numCls}
-                        type="number"
-                        step="any"
                         disabled={!canEdit}
                         value={toStr(c.containerMassG)}
                         onKeyDown={(e) => handleCellKey(e, ptIdx * 2 + cIdx, 9)}
-                        onChange={(e) => updateContainer(ptIdx, cIdx, { containerMassG: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateContainer(ptIdx, cIdx, { containerMassG: n })}
                       />
                     </td>
                   ))
@@ -906,13 +858,11 @@ export function FdtTestPanel({
                 <td className="border border-slate-300 text-center font-mono text-slate-400">—</td>
                 {points.map((pt, idx) => (
                   <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={toStr(pt.omcPct)}
-                      onChange={(e) => updatePoint(idx, { omcPct: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updatePoint(idx, { omcPct: n })}
                     />
                   </td>
                 ))}
@@ -937,13 +887,11 @@ export function FdtTestPanel({
                 <td className="border border-slate-300 text-center font-mono text-[11px]">MDD</td>
                 {points.map((pt, idx) => (
                   <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
                       disabled={!canEdit}
                       value={toStr(pt.mddMgM3)}
-                      onChange={(e) => updatePoint(idx, { mddMgM3: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updatePoint(idx, { mddMgM3: n })}
                     />
                   </td>
                 ))}

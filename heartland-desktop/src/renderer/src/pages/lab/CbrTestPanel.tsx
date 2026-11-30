@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { CbrEffortSpecimenInput, CbrMode, CbrRawInput, CbrReadingInput, CbrResult, MoistureTrialInput } from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
-import { StatusBadge } from '../../components/ui'
+import { NumInput, StatusBadge } from '../../components/ui'
 
 export const HEL_CBR_PENETRATIONS = [
   0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5
@@ -418,13 +418,11 @@ export function CbrTestPanel({
                 <tr>
                   <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">SOAKING DAYS</td>
                   <td className={`w-24 border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      min="0"
                       disabled={!canEdit}
                       value={soakingDays}
-                      onChange={(e) => setSoakingDays(e.target.value)}
+                      onChangeText={(v) => setSoakingDays(v)}
                     />
                   </td>
                   <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">PROVING RING</td>
@@ -438,40 +436,31 @@ export function CbrTestPanel({
                   </td>
                   <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">PROVING RING FACTOR</td>
                   <td className={`w-24 border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       value={provingRingFactor}
-                      onChange={(e) => setProvingRingFactor(Number(e.target.value))}
+                      onChangeNumber={(n) => setProvingRingFactor(n)}
                     />
                   </td>
                   <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">MDD (Kg/m³)</td>
                   <td className={`w-24 border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       placeholder="1787"
                       value={mddKgM3}
-                      onChange={(e) => setMddKgM3(e.target.value)}
+                      onChangeText={(v) => setMddKgM3(v)}
                     />
                   </td>
                   <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">OMC (%)</td>
                   <td className={`w-20 border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       placeholder="17.7"
                       value={omcPct}
-                      onChange={(e) => setOmcPct(e.target.value)}
+                      onChangeText={(v) => setOmcPct(v)}
                     />
                   </td>
                 </tr>
@@ -523,22 +512,17 @@ export function CbrTestPanel({
                     <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Tin + wet soil (g)</td>
                     {allMcCols.map((c, colIdx) => (
                       <td key={`${c.group}-${c.idx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numCls}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           data-sheet="mc"
                           data-col={colIdx}
                           data-row={1}
                           onKeyDown={(e) => handleCellKey(e, 'mc', colIdx, 1)}
                           value={c.t.wetSoilPlusContainerG}
-                          onChange={(e) =>
-                            c.group === 'AIR_DRY'
-                              ? updateAirDry(c.idx, { wetSoilPlusContainerG: Number(e.target.value) })
-                              : updateBefore(c.idx, { wetSoilPlusContainerG: Number(e.target.value) })
-                          }
+                          onChangeNumber={(n) => c.group === 'AIR_DRY'
+                              ? updateAirDry(c.idx, { wetSoilPlusContainerG: n })
+                              : updateBefore(c.idx, { wetSoilPlusContainerG: n })}
                         />
                       </td>
                     ))}
@@ -547,22 +531,17 @@ export function CbrTestPanel({
                     <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Tin + dry soil (g)</td>
                     {allMcCols.map((c, colIdx) => (
                       <td key={`${c.group}-${c.idx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numCls}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           data-sheet="mc"
                           data-col={colIdx}
                           data-row={2}
                           onKeyDown={(e) => handleCellKey(e, 'mc', colIdx, 2)}
                           value={c.t.drySoilPlusContainerG}
-                          onChange={(e) =>
-                            c.group === 'AIR_DRY'
-                              ? updateAirDry(c.idx, { drySoilPlusContainerG: Number(e.target.value) })
-                              : updateBefore(c.idx, { drySoilPlusContainerG: Number(e.target.value) })
-                          }
+                          onChangeNumber={(n) => c.group === 'AIR_DRY'
+                              ? updateAirDry(c.idx, { drySoilPlusContainerG: n })
+                              : updateBefore(c.idx, { drySoilPlusContainerG: n })}
                         />
                       </td>
                     ))}
@@ -571,22 +550,17 @@ export function CbrTestPanel({
                     <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Tin weight (g)</td>
                     {allMcCols.map((c, colIdx) => (
                       <td key={`${c.group}-${c.idx}`} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numCls}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           data-sheet="mc"
                           data-col={colIdx}
                           data-row={3}
                           onKeyDown={(e) => handleCellKey(e, 'mc', colIdx, 3)}
                           value={c.t.containerMassG}
-                          onChange={(e) =>
-                            c.group === 'AIR_DRY'
-                              ? updateAirDry(c.idx, { containerMassG: Number(e.target.value) })
-                              : updateBefore(c.idx, { containerMassG: Number(e.target.value) })
-                          }
+                          onChangeNumber={(n) => c.group === 'AIR_DRY'
+                              ? updateAirDry(c.idx, { containerMassG: n })
+                              : updateBefore(c.idx, { containerMassG: n })}
                         />
                       </td>
                     ))}
@@ -665,18 +639,15 @@ export function CbrTestPanel({
                     <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Mould + Wet soil (g)</td>
                     {specimens.map((sp, sIdx) => (
                       <td key={sIdx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numCls}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           data-sheet="den"
                           data-col={sIdx}
                           data-row={1}
                           onKeyDown={(e) => handleCellKey(e, 'den', sIdx, 1)}
                           value={sp.mouldPlusWetSoilG}
-                          onChange={(e) => updateSpec(sIdx, { mouldPlusWetSoilG: Number(e.target.value) })}
+                          onChangeNumber={(n) => updateSpec(sIdx, { mouldPlusWetSoilG: n })}
                         />
                       </td>
                     ))}
@@ -685,18 +656,15 @@ export function CbrTestPanel({
                     <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Weight of mould (g)</td>
                     {specimens.map((sp, sIdx) => (
                       <td key={sIdx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numCls}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           data-sheet="den"
                           data-col={sIdx}
                           data-row={2}
                           onKeyDown={(e) => handleCellKey(e, 'den', sIdx, 2)}
                           value={sp.mouldMassG}
-                          onChange={(e) => updateSpec(sIdx, { mouldMassG: Number(e.target.value) })}
+                          onChangeNumber={(n) => updateSpec(sIdx, { mouldMassG: n })}
                         />
                       </td>
                     ))}
@@ -713,18 +681,15 @@ export function CbrTestPanel({
                     <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Volume of mould (cm³)</td>
                     {specimens.map((sp, sIdx) => (
                       <td key={sIdx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numCls}
-                          type="number"
-                          step="any"
-                          min="1"
                           disabled={!canEdit}
                           data-sheet="den"
                           data-col={sIdx}
                           data-row={3}
                           onKeyDown={(e) => handleCellKey(e, 'den', sIdx, 3)}
                           value={sp.mouldVolumeCm3}
-                          onChange={(e) => updateSpec(sIdx, { mouldVolumeCm3: Number(e.target.value) })}
+                          onChangeNumber={(n) => updateSpec(sIdx, { mouldVolumeCm3: n })}
                         />
                       </td>
                     ))}
@@ -804,18 +769,15 @@ export function CbrTestPanel({
                               <td
                                 className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}
                               >
-                                <input
+                                <NumInput
                                   className={numCls}
-                                  type="number"
-                                  step="any"
-                                  min="0"
                                   disabled={!canEdit}
                                   data-sheet="test"
                                   data-col={sIdx}
                                   data-row={pIdx}
                                   onKeyDown={(e) => handleCellKey(e, 'test', sIdx, pIdx)}
                                   value={gVal}
-                                  onChange={(e) => updateGauge(sIdx, pIdx, Number(e.target.value))}
+                                  onChangeNumber={(n) => updateGauge(sIdx, pIdx, n)}
                                 />
                               </td>
                               <td
@@ -839,15 +801,12 @@ export function CbrTestPanel({
                     <tr>
                       <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Soil batch mass (g)</td>
                       <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numCls}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           placeholder="optional"
                           value={soilBatchMassG}
-                          onChange={(e) => setSoilBatchMassG(e.target.value)}
+                          onChangeText={(v) => setSoilBatchMassG(v)}
                         />
                       </td>
                       <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-semibold">Water to add:</td>
@@ -858,26 +817,20 @@ export function CbrTestPanel({
                     <tr>
                       <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Std Load @ 2.5mm (kN)</td>
                       <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numCls}
-                          type="number"
-                          step="any"
-                          min="0.1"
                           disabled={!canEdit}
                           value={std25Kn}
-                          onChange={(e) => setStd25Kn(Number(e.target.value))}
+                          onChangeNumber={(n) => setStd25Kn(n)}
                         />
                       </td>
                       <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Std Load @ 5.0mm (kN)</td>
                       <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
+                        <NumInput
                           className={numCls}
-                          type="number"
-                          step="any"
-                          min="0.1"
                           disabled={!canEdit}
                           value={std50Kn}
-                          onChange={(e) => setStd50Kn(Number(e.target.value))}
+                          onChangeNumber={(n) => setStd50Kn(n)}
                         />
                       </td>
                     </tr>
@@ -906,18 +859,15 @@ export function CbrTestPanel({
                       <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Initial Dial Gauge (mm)</td>
                       {specimens.map((sp, sIdx) => (
                         <td key={sIdx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="sw"
                             data-col={sIdx}
                             data-row={0}
                             onKeyDown={(e) => handleCellKey(e, 'sw', sIdx, 0)}
                             value={sp.initialSwellDialMm}
-                            onChange={(e) => updateSpec(sIdx, { initialSwellDialMm: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateSpec(sIdx, { initialSwellDialMm: n })}
                           />
                         </td>
                       ))}
@@ -926,18 +876,15 @@ export function CbrTestPanel({
                       <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Final Dial Gauge (mm)</td>
                       {specimens.map((sp, sIdx) => (
                         <td key={sIdx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             className={numCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             data-sheet="sw"
                             data-col={sIdx}
                             data-row={1}
                             onKeyDown={(e) => handleCellKey(e, 'sw', sIdx, 1)}
                             value={sp.finalSwellDialMm}
-                            onChange={(e) => updateSpec(sIdx, { finalSwellDialMm: Number(e.target.value) })}
+                            onChangeNumber={(n) => updateSpec(sIdx, { finalSwellDialMm: n })}
                           />
                         </td>
                       ))}
@@ -1133,20 +1080,15 @@ export function CbrTestPanel({
                               {st.dry ?? '—'}
                             </td>
                             <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                              <input
+                              <NumInput
                                 className={numCls}
-                                type="number"
-                                step="any"
-                                min="0"
                                 disabled={!canEdit}
                                 placeholder={live.beforeAvg != null ? live.beforeAvg.toFixed(1) : '—'}
                                 value={sp.afterSoakingMoisturePct ?? ''}
-                                onChange={(e) =>
-                                  updateSpec(sIdx, {
+                                onChangeNullable={(n) => updateSpec(sIdx, {
                                     afterSoakingMoisturePct:
-                                      e.target.value.trim() === '' ? null : Number(e.target.value)
-                                  })
-                                }
+                                      n
+                                  })}
                               />
                             </td>
                             <td className="border border-slate-300 px-2 py-1 text-right font-mono">
@@ -1327,11 +1269,11 @@ export function CbrTestPanel({
               </div>
               <div>
                 <label className="label">Soaking (h)</label>
-                <input className="input" type="number" min="0" disabled={!canEdit || !soaked} value={soakingHours} onChange={(e) => setSoakingHours(e.target.value)} />
+                <NumInput className="input" disabled={!canEdit || !soaked} value={soakingHours} onChangeText={(v) => setSoakingHours(v)} />
               </div>
               <div>
                 <label className="label">Swell (%)</label>
-                <input className="input" type="number" step="any" min="0" disabled={!canEdit || !soaked} value={swellPct} onChange={(e) => setSwellPct(e.target.value)} />
+                <NumInput className="input" disabled={!canEdit || !soaked} value={swellPct} onChangeText={(v) => setSwellPct(v)} />
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-6 text-xs text-slate-700">
@@ -1349,14 +1291,11 @@ export function CbrTestPanel({
                 Apply concavity zero-offset
               </label>
               {applyConcavityCorrection && (
-                <input
+                <NumInput
                   className="input w-24"
-                  type="number"
-                  step="any"
-                  min="0"
                   disabled={!canEdit}
                   value={zeroOffsetMm}
-                  onChange={(e) => setZeroOffsetMm(Number(e.target.value))}
+                  onChangeNumber={(n) => setZeroOffsetMm(n)}
                 />
               )}
               {canEdit && (
@@ -1377,25 +1316,19 @@ export function CbrTestPanel({
                 {readings.map((r, idx) => (
                   <tr key={idx}>
                     <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         value={r.penetrationMm}
-                        onChange={(e) => updateReading(idx, { penetrationMm: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateReading(idx, { penetrationMm: n })}
                       />
                     </td>
                     <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         value={r.load}
-                        onChange={(e) => updateReading(idx, { load: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateReading(idx, { load: n })}
                       />
                     </td>
                     {canEdit && (

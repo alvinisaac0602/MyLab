@@ -1,4 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useState, type InputHTMLAttributes, type ReactNode } from 'react'
+import {
+  createContext,
+  forwardRef,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type InputHTMLAttributes,
+  type ReactNode
+} from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -365,3 +374,95 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export const fmtDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString() : '—')
 export const fmtDateTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : '—')
+
+export interface NumInputProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange' | 'min' | 'max' | 'step'> {
+  value: number | string | null | undefined
+  onChangeNumber?: (val: number) => void
+  onChangeNullable?: (val: number | null) => void
+  onChangeText?: (val: string) => void
+  allowNegative?: boolean
+}
+
+function toBlankableStr(v: number | string | null | undefined): string {
+  if (v == null || v === '') return ''
+  const n = typeof v === 'number' ? v : Number(v)
+  if (!Number.isFinite(n) || n === 0) return ''
+  return typeof v === 'string' ? v : String(v)
+}
+
+/**
+ * Clean decimal numeric input without browser up/down arrows and without showing default zeros.
+ */
+export const NumInput = forwardRef<HTMLInputElement, NumInputProps>(function NumInput(
+  { value, onChangeNumber, onChangeNullable, onChangeText, allowNegative = false, onBlur, ...rest },
+  ref
+) {
+  const [draft, setDraft] = useState<string>(() => toBlankableStr(value))
+
+  useEffect(() => {
+    if (value == null || value === '') {
+      setDraft((prev) => (prev === '' || prev === '-' || prev === '.' ? prev : ''))
+      return
+    }
+    const n = typeof value === 'number' ? value : Number(value)
+    if (!Number.isFinite(n)) {
+      setDraft('')
+      return
+    }
+    if (n === 0) {
+      setDraft((prev) =>
+        prev === '' || prev === '0' || prev === '0.' || prev === '0.0' || prev === '-0' || prev === '-' || prev === '.'
+          ? prev
+          : ''
+      )
+      return
+    }
+    setDraft((prev) => {
+      const prevNum = prev === '' || prev === '-' || prev === '.' ? Number.NaN : Number(prev)
+      if (Number.isFinite(prevNum) && prevNum === n) return prev
+      return typeof value === 'string' ? value : String(value)
+    })
+  }, [value])
+
+  const pattern = allowNegative ? /^-?\d*\.?\d*$/ : /^\d*\.?\d*$/
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value
+    if (!pattern.test(raw)) return
+    setDraft(raw)
+    if (raw === '' || raw === '-' || raw === '.') {
+      onChangeNumber?.(0)
+      onChangeNullable?.(null)
+      onChangeText?.(raw === '' ? '' : raw)
+      return
+    }
+    const parsed = Number(raw)
+    if (Number.isFinite(parsed)) {
+      onChangeNumber?.(parsed)
+      onChangeNullable?.(parsed)
+      onChangeText?.(raw)
+    }
+  }
+
+  return (
+    <input
+      {...rest}
+      ref={ref}
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      value={draft}
+      onChange={handleChange}
+      onBlur={(e) => {
+        if (draft === '-' || draft === '.' || draft === '-.') {
+          setDraft('')
+          onChangeNumber?.(0)
+          onChangeNullable?.(null)
+          onChangeText?.('')
+        }
+        onBlur?.(e)
+      }}
+    />
+  )
+})

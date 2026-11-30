@@ -13,7 +13,7 @@ import {
 } from 'recharts'
 import type { ProctorPointInput, ProctorRawInput, ProctorResult } from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
-import { StatusBadge } from '../../components/ui'
+import { NumInput, StatusBadge } from '../../components/ui'
 
 const emptyProctorPt = (n: number): ProctorPointInput => ({
   pointId: String(n),
@@ -229,17 +229,13 @@ export function ProctorTestPanel({
               <option value="MODIFIED">Modified Proctor (4.5 kg / AASHTO T 180)</option>
               <option value="STANDARD">Standard Proctor (2.5 kg / ASTM D698)</option>
             </select>
-            <input
+            <NumInput
               className="input h-8 w-28 py-1 text-xs"
-              type="number"
-              step="any"
-              min="1.5"
-              max="4"
               disabled={!canEdit}
               placeholder="Gs (opt.)"
               title="Specific gravity Gs for Zero Air Voids"
               value={specificGravityGs}
-              onChange={(e) => setSpecificGravityGs(e.target.value)}
+              onChangeText={(v) => setSpecificGravityGs(v)}
             />
             {canEdit && (
               <>
@@ -314,18 +310,15 @@ export function ProctorTestPanel({
                 <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">(ml)</td>
                 {points.map((pt, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-sheet="pr"
                       data-col={idx}
                       data-row={1}
                       onKeyDown={(e) => handleCellKey(e, 'pr', idx, 1)}
                       value={toStr(pt.waterAddedMl ?? null)}
-                      onChange={(e) => updatePt(idx, { waterAddedMl: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updatePt(idx, { waterAddedMl: n })}
                     />
                   </td>
                 ))}
@@ -335,18 +328,15 @@ export function ProctorTestPanel({
                 <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">(g)</td>
                 {points.map((pt, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-sheet="pr"
                       data-col={idx}
                       data-row={2}
                       onKeyDown={(e) => handleCellKey(e, 'pr', idx, 2)}
                       value={pt.wetSoilPlusMouldG}
-                      onChange={(e) => updatePt(idx, { wetSoilPlusMouldG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updatePt(idx, { wetSoilPlusMouldG: n })}
                     />
                   </td>
                 ))}
@@ -355,14 +345,11 @@ export function ProctorTestPanel({
                 <td className="border border-slate-300 bg-slate-100 px-2.5 py-1 font-semibold">WEIGHT OF MOULD</td>
                 <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">(g)</td>
                 <td colSpan={points.length} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                  <input
+                  <NumInput
                     className={`${txtCls} font-semibold`}
-                    type="number"
-                    step="any"
-                    min="0"
                     disabled={!canEdit}
                     value={mouldMassG}
-                    onChange={(e) => setMouldMassG(Number(e.target.value))}
+                    onChangeNumber={(n) => setMouldMassG(n)}
                   />
                 </td>
               </tr>
@@ -379,14 +366,11 @@ export function ProctorTestPanel({
                 <td className="border border-slate-300 bg-slate-100 px-2.5 py-1 font-semibold">VOLUME OF MOULD</td>
                 <td className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-semibold">(cm³)</td>
                 <td colSpan={points.length} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                  <input
+                  <NumInput
                     className={`${txtCls} font-semibold`}
-                    type="number"
-                    step="any"
-                    min="1"
                     disabled={!canEdit}
                     value={mouldVolumeCm3}
-                    onChange={(e) => setMouldVolumeCm3(Number(e.target.value))}
+                    onChangeNumber={(n) => setMouldVolumeCm3(n)}
                   />
                 </td>
               </tr>
@@ -449,18 +433,15 @@ export function ProctorTestPanel({
                 {points.map((pt, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                     {pt.moistureMode === 'OVEN_DRY' ? (
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         data-sheet="pr"
                         data-col={idx}
                         data-row={4}
                         onKeyDown={(e) => handleCellKey(e, 'pr', idx, 4)}
                         value={toStr(pt.wetSoilPlusContainerG)}
-                        onChange={(e) => updatePt(idx, { wetSoilPlusContainerG: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updatePt(idx, { wetSoilPlusContainerG: n })}
                       />
                     ) : (
                       <div className="px-2 text-center text-slate-400">Direct %</div>
@@ -474,18 +455,15 @@ export function ProctorTestPanel({
                 {points.map((pt, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                     {pt.moistureMode === 'OVEN_DRY' ? (
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         data-sheet="pr"
                         data-col={idx}
                         data-row={5}
                         onKeyDown={(e) => handleCellKey(e, 'pr', idx, 5)}
                         value={toStr(pt.drySoilPlusContainerG)}
-                        onChange={(e) => updatePt(idx, { drySoilPlusContainerG: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updatePt(idx, { drySoilPlusContainerG: n })}
                       />
                     ) : (
                       <div className="px-2 text-center text-slate-400">—</div>
@@ -499,29 +477,23 @@ export function ProctorTestPanel({
                 {points.map((pt, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                     {pt.moistureMode === 'OVEN_DRY' ? (
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         data-sheet="pr"
                         data-col={idx}
                         data-row={6}
                         onKeyDown={(e) => handleCellKey(e, 'pr', idx, 6)}
                         value={toStr(pt.containerMassG)}
-                        onChange={(e) => updatePt(idx, { containerMassG: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updatePt(idx, { containerMassG: n })}
                       />
                     ) : (
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         placeholder="MC %"
                         value={toStr(pt.directMoisturePct)}
-                        onChange={(e) => updatePt(idx, { directMoisturePct: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updatePt(idx, { directMoisturePct: n })}
                       />
                     )}
                   </td>

@@ -44,6 +44,17 @@
   ::-webkit-scrollbar-thumb:hover {
     background: rgba(100, 116, 139, 0.7);
   }
+
+  /* Hide browser number input spin buttons (up/down arrows) globally */
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 }
 
 @layer components {

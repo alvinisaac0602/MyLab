@@ -20,7 +20,7 @@ import {
 } from '@shared/aggregates'
 import { call } from '../../api'
 import { numOrNull, toStr } from '../../hooks'
-import { Field, StatusBadge, useToast } from '../../components/ui'
+import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
 
 export function buildDefaultFiFractions(): ShapeFractionRowInput[] {
   return BS812_FLAKINESS_FRACTIONS.map((f) => ({
@@ -430,15 +430,12 @@ export function ShapeIndexPanel({
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5 text-xs">
               <span className="font-semibold text-slate-600">Total mass of sample:</span>
-              <input
+              <NumInput
                 className="input h-7 w-24 py-1 text-right font-mono text-xs"
-                type="number"
-                step="0.1"
-                min="0"
                 disabled={!canEdit}
-                placeholder={fiLive.subTotalMass > 0 ? fiLive.subTotalMass.toFixed(1) : '0.0'}
+                placeholder={fiLive.subTotalMass > 0 ? fiLive.subTotalMass.toFixed(1) : ''}
                 value={fiTotalSampleMassG}
-                onChange={(e) => setFiTotalSampleMassG(e.target.value)}
+                onChangeText={(v) => setFiTotalSampleMassG(v)}
               />
               <span className="text-slate-500">grams</span>
             </div>
@@ -491,42 +488,33 @@ export function ShapeIndexPanel({
                 return (
                   <tr key={idx} className={info.invalidGauge ? 'bg-rose-50/70' : info.excluded && f.fractionMassG > 0 ? 'bg-amber-50/40' : ''}>
                     <td className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/30' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={txtCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         value={toStr(f.passingMm)}
                         placeholder={f.fractionLabel}
-                        onChange={(e) => updateFiRow(idx, { passingMm: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateFiRow(idx, { passingMm: n })}
                       />
                     </td>
                     <td className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/30' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={txtCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         value={toStr(f.retainedMm)}
                         placeholder={f.sieveRangeMm}
-                        onChange={(e) => updateFiRow(idx, { retainedMm: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateFiRow(idx, { retainedMm: n })}
                       />
                     </td>
                     <td className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="0.1"
-                        min="0"
                         disabled={!canEdit}
                         data-section="fi"
                         data-col={0}
                         data-row={idx}
                         onKeyDown={(e) => handleKey(e, 'fi', 0, idx)}
                         value={f.fractionMassG}
-                        onChange={(e) => updateFiRow(idx, { fractionMassG: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateFiRow(idx, { fractionMassG: n })}
                       />
                     </td>
                     <td className="border-r border-slate-300 px-2 py-1 text-right font-mono">
@@ -545,29 +533,23 @@ export function ShapeIndexPanel({
                       {f.fractionMassG > 0 ? info.otherMass.toFixed(1) : '—'}
                     </td>
                     <td className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-slate-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="0.01"
-                        min="0"
                         disabled={!canEdit}
                         value={toStr(f.gaugeDimensionMm)}
-                        onChange={(e) => updateFiRow(idx, { gaugeDimensionMm: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateFiRow(idx, { gaugeDimensionMm: n })}
                       />
                     </td>
                     <td className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={`${numCls} ${info.invalidGauge ? 'text-rose-700 font-bold' : ''}`}
-                        type="number"
-                        step="0.1"
-                        min="0"
                         disabled={!canEdit}
                         data-section="fi"
                         data-col={1}
                         data-row={idx}
                         onKeyDown={(e) => handleKey(e, 'fi', 1, idx)}
                         value={f.gaugeMassG}
-                        onChange={(e) => updateFiRow(idx, { gaugeMassG: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateFiRow(idx, { gaugeMassG: n })}
                       />
                     </td>
                     {canEdit && (
@@ -633,15 +615,12 @@ export function ShapeIndexPanel({
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-1.5 text-xs">
               <span className="font-semibold text-slate-600">Total mass of sample:</span>
-              <input
+              <NumInput
                 className="input h-7 w-24 py-1 text-right font-mono text-xs"
-                type="number"
-                step="0.1"
-                min="0"
                 disabled={!canEdit}
-                placeholder={eiLive.subTotalMass > 0 ? eiLive.subTotalMass.toFixed(1) : '0.0'}
+                placeholder={eiLive.subTotalMass > 0 ? eiLive.subTotalMass.toFixed(1) : ''}
                 value={eiTotalSampleMassG}
-                onChange={(e) => setEiTotalSampleMassG(e.target.value)}
+                onChangeText={(v) => setEiTotalSampleMassG(v)}
               />
               <span className="text-slate-500">grams</span>
             </div>
@@ -694,42 +673,33 @@ export function ShapeIndexPanel({
                 return (
                   <tr key={idx} className={info.invalidGauge ? 'bg-rose-50/70' : info.excluded && f.fractionMassG > 0 ? 'bg-amber-50/40' : ''}>
                     <td className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/30' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={txtCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         value={toStr(f.passingMm)}
                         placeholder={f.fractionLabel}
-                        onChange={(e) => updateEiRow(idx, { passingMm: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateEiRow(idx, { passingMm: n })}
                       />
                     </td>
                     <td className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/30' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={txtCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         value={toStr(f.retainedMm)}
                         placeholder={f.sieveRangeMm}
-                        onChange={(e) => updateEiRow(idx, { retainedMm: numOrNull(e.target.value) })}
+                        onChangeNullable={(n) => updateEiRow(idx, { retainedMm: n })}
                       />
                     </td>
                     <td className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={numCls}
-                        type="number"
-                        step="0.1"
-                        min="0"
                         disabled={!canEdit}
                         data-section="ei"
                         data-col={0}
                         data-row={idx}
                         onKeyDown={(e) => handleKey(e, 'ei', 0, idx)}
                         value={f.fractionMassG}
-                        onChange={(e) => updateEiRow(idx, { fractionMassG: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateEiRow(idx, { fractionMassG: n })}
                       />
                     </td>
                     <td className="border-r border-slate-300 px-2 py-1 text-right font-mono">
@@ -745,18 +715,15 @@ export function ShapeIndexPanel({
                       </div>
                     </td>
                     <td className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         className={`${numCls} ${info.invalidGauge ? 'text-rose-700 font-bold' : ''}`}
-                        type="number"
-                        step="0.1"
-                        min="0"
                         disabled={!canEdit}
                         data-section="ei"
                         data-col={1}
                         data-row={idx}
                         onKeyDown={(e) => handleKey(e, 'ei', 1, idx)}
                         value={f.gaugeMassG}
-                        onChange={(e) => updateEiRow(idx, { gaugeMassG: Number(e.target.value) })}
+                        onChangeNumber={(n) => updateEiRow(idx, { gaugeMassG: n })}
                       />
                     </td>
                     <td className="border-r border-slate-300 bg-slate-50/70 px-2 py-1 text-right font-mono text-slate-600">

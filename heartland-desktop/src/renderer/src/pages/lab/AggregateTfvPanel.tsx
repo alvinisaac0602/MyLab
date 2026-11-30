@@ -14,8 +14,8 @@ import type {
 } from '@shared/aggregates'
 import { AGG_TFV_DOC_META } from '@shared/aggregates'
 import { call } from '../../api'
-import { numOrNull, toStr } from '../../hooks'
-import { Field, StatusBadge, useToast } from '../../components/ui'
+import { toStr } from '../../hooks'
+import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
 
 export const DEFAULT_TFV_INPUT: AggregateTfvRawInput = {
   sampleDescription: '',
@@ -280,19 +280,15 @@ export function AggregateTfvPanel({
                 </td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'} ${t.discarded ? 'opacity-50' : ''}`}>
-                    <input
+                    <NumInput
                       data-sec={sec}
                       data-col={i}
                       data-row={0}
                       className={txtCls}
-                      type="number"
-                      step="0.5"
-                      min="0"
                       disabled={!canEdit}
                       value={t.crushingForceKn || ''}
-                      placeholder="0"
                       onKeyDown={(e) => handleKey(e, sec, i, 0)}
-                      onChange={(e) => updateRow(i, { crushingForceKn: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateRow(i, { crushingForceKn: n })}
                     />
                   </td>
                 ))}
@@ -303,19 +299,15 @@ export function AggregateTfvPanel({
                 </td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'} ${t.discarded ? 'opacity-50' : ''}`}>
-                    <input
+                    <NumInput
                       data-sec={sec}
                       data-col={i}
                       data-row={1}
                       className={txtCls}
-                      type="number"
-                      step="0.5"
-                      min="0"
                       disabled={!canEdit}
                       value={t.massAfterCrushingM1G || ''}
-                      placeholder="0"
                       onKeyDown={(e) => handleKey(e, sec, i, 1)}
-                      onChange={(e) => updateRow(i, { massAfterCrushingM1G: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateRow(i, { massAfterCrushingM1G: n })}
                     />
                   </td>
                 ))}
@@ -326,19 +318,16 @@ export function AggregateTfvPanel({
                 </td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'} ${t.discarded ? 'opacity-50' : ''}`}>
-                    <input
+                    <NumInput
                       data-sec={sec}
                       data-col={i}
                       data-row={2}
                       className={txtCls}
-                      type="number"
-                      step="0.5"
-                      min="0"
                       disabled={!canEdit}
                       value={toStr(t.massRetainedM3G)}
                       placeholder="Optional"
                       onKeyDown={(e) => handleKey(e, sec, i, 2)}
-                      onChange={(e) => updateRow(i, { massRetainedM3G: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updateRow(i, { massRetainedM3G: n })}
                     />
                   </td>
                 ))}
@@ -349,19 +338,15 @@ export function AggregateTfvPanel({
                 </td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'} ${t.discarded ? 'opacity-50' : ''}`}>
-                    <input
+                    <NumInput
                       data-sec={sec}
                       data-col={i}
                       data-row={3}
                       className={txtCls}
-                      type="number"
-                      step="0.5"
-                      min="0"
                       disabled={!canEdit}
                       value={t.massPassingM2G || ''}
-                      placeholder="0"
                       onKeyDown={(e) => handleKey(e, sec, i, 3)}
-                      onChange={(e) => updateRow(i, { massPassingM2G: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateRow(i, { massPassingM2G: n })}
                     />
                   </td>
                 ))}
@@ -517,15 +502,39 @@ export function AggregateTfvPanel({
           <div className="mt-2.5 grid grid-cols-1 gap-2.5 border-t border-slate-200 pt-2.5 text-xs sm:grid-cols-3">
             <div>
               <label className="font-semibold text-slate-600">Test Sieve (mm)</label>
-              <input className="input mt-0.5 h-7 w-full bg-white py-1 text-right font-mono text-xs" type="number" step="0.01" min="0.1" disabled={!canEdit} value={testSieveMm} onChange={(e) => setTestSieveMm(Number(e.target.value) || 2.36)} />
+              <NumInput
+                className="input mt-0.5 h-7 w-full bg-white py-1 text-right font-mono text-xs"
+                disabled={!canEdit}
+                value={testSieveMm}
+                onChangeNumber={setTestSieveMm}
+                onBlur={() => {
+                  if (!Number.isFinite(testSieveMm) || testSieveMm <= 0) setTestSieveMm(2.36)
+                }}
+              />
             </div>
             <div>
               <label className="font-semibold text-slate-600">Min TFV Spec (kN)</label>
-              <input className="input mt-0.5 h-7 w-full bg-white py-1 text-right font-mono text-xs" type="number" step="1" min="1" disabled={!canEdit} value={specMinTfvKn} onChange={(e) => setSpecMinTfvKn(Number(e.target.value) || 110)} />
+              <NumInput
+                className="input mt-0.5 h-7 w-full bg-white py-1 text-right font-mono text-xs"
+                disabled={!canEdit}
+                value={specMinTfvKn}
+                onChangeNumber={setSpecMinTfvKn}
+                onBlur={() => {
+                  if (!Number.isFinite(specMinTfvKn) || specMinTfvKn <= 0) setSpecMinTfvKn(110)
+                }}
+              />
             </div>
             <div>
               <label className="font-semibold text-slate-600">Min Wet / Dry Ratio Spec (%)</label>
-              <input className="input mt-0.5 h-7 w-full bg-white py-1 text-right font-mono text-xs" type="number" step="1" min="1" max="100" disabled={!canEdit} value={specMinWetDryPct} onChange={(e) => setSpecMinWetDryPct(Number(e.target.value) || 75)} />
+              <NumInput
+                className="input mt-0.5 h-7 w-full bg-white py-1 text-right font-mono text-xs"
+                disabled={!canEdit}
+                value={specMinWetDryPct}
+                onChangeNumber={setSpecMinWetDryPct}
+                onBlur={() => {
+                  if (!Number.isFinite(specMinWetDryPct) || specMinWetDryPct <= 0) setSpecMinWetDryPct(75)
+                }}
+              />
             </div>
           </div>
         </div>

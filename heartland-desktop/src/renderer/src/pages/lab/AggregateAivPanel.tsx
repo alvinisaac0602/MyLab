@@ -14,8 +14,8 @@ import type {
 } from '@shared/aggregates'
 import { AGG_AIV_DOC_META } from '@shared/aggregates'
 import { call } from '../../api'
-import { numOrNull, toStr } from '../../hooks'
-import { Field, StatusBadge, useToast } from '../../components/ui'
+import { toStr } from '../../hooks'
+import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
 
 export const DEFAULT_HEL_AIV_INPUT: AggregateAivRawInput = {
   sampleDescription: '',
@@ -355,25 +355,20 @@ export function AggregateAivPanel({
             </div>
             <div>
               <label className="font-semibold text-slate-600">Test Sieve (mm)</label>
-              <input
+              <NumInput
                 className="input mt-0.5 h-7 w-full bg-white py-1 text-right font-mono text-xs"
-                type="number"
-                step="any"
-                min="0"
                 disabled={!canEdit}
                 value={commonSieve}
-                onChange={(e) => setTrials((p) => p.map((x) => ({ ...x, testSieveMm: Number(e.target.value) })))}
+                onChangeNumber={(n) => setTrials((p) => p.map((x) => ({ ...x, testSieveMm: n })))}
               />
             </div>
             <div>
               <label className="font-semibold text-slate-600">Hammer Blows</label>
-              <input
+              <NumInput
                 className="input mt-0.5 h-7 w-full bg-white py-1 text-right font-mono text-xs"
-                type="number"
-                min="1"
                 disabled={!canEdit}
                 value={commonBlows}
-                onChange={(e) => setTrials((p) => p.map((x) => ({ ...x, blows: Number(e.target.value) })))}
+                onChangeNumber={(n) => setTrials((p) => p.map((x) => ({ ...x, blows: n })))}
               />
             </div>
           </div>
@@ -454,18 +449,15 @@ export function AggregateAivPanel({
                 </td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="aiv"
                       data-col={i}
                       data-row={0}
                       className={txtCls}
-                      type="number"
-                      step="0.1"
-                      min="0"
                       disabled={!canEdit}
                       value={t.initialMassG}
                       onKeyDown={(e) => handleCellKey(e, i, 0)}
-                      onChange={(e) => updateTrial(i, { initialMassG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateTrial(i, { initialMassG: n })}
                     />
                   </td>
                 ))}
@@ -476,18 +468,15 @@ export function AggregateAivPanel({
                 </td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="aiv"
                       data-col={i}
                       data-row={1}
                       className={txtCls}
-                      type="number"
-                      step="0.1"
-                      min="0"
                       disabled={!canEdit}
                       value={toStr(t.massAfterCrushingG)}
                       onKeyDown={(e) => handleCellKey(e, i, 1)}
-                      onChange={(e) => updateTrial(i, { massAfterCrushingG: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updateTrial(i, { massAfterCrushingG: n })}
                     />
                   </td>
                 ))}
@@ -498,18 +487,15 @@ export function AggregateAivPanel({
                 </td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="aiv"
                       data-col={i}
                       data-row={2}
                       className={txtCls}
-                      type="number"
-                      step="0.1"
-                      min="0"
                       disabled={!canEdit}
                       value={toStr(t.retainedMassG)}
                       onKeyDown={(e) => handleCellKey(e, i, 2)}
-                      onChange={(e) => updateTrial(i, { retainedMassG: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updateTrial(i, { retainedMassG: n })}
                     />
                   </td>
                 ))}
@@ -520,18 +506,15 @@ export function AggregateAivPanel({
                 </td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border-r border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="aiv"
                       data-col={i}
                       data-row={3}
                       className={txtCls}
-                      type="number"
-                      step="0.1"
-                      min="0"
                       disabled={!canEdit}
                       value={t.passingMassG}
                       onKeyDown={(e) => handleCellKey(e, i, 3)}
-                      onChange={(e) => updateTrial(i, { passingMassG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateTrial(i, { passingMassG: n })}
                     />
                   </td>
                 ))}

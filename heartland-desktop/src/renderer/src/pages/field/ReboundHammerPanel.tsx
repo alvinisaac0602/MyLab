@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import type { ReboundHammerRawInput, ReboundHammerResult, ReboundOrientation } from '@shared/field'
 import { REBOUND_ORIENTATIONS, REBOUND_ORIENTATION_LABELS } from '@shared/field'
 import { strOrNull } from '../../hooks'
-import { Alert, EmptyState, Field } from '../../components/ui'
+import { NumInput, Alert, EmptyState, Field } from '../../components/ui'
 
 export const DEFAULT_REBOUND_INPUT: ReboundHammerRawInput = {
   concreteElementId: '',
@@ -98,7 +98,7 @@ export function ReboundHammerPanel({
             </select>
           </Field>
           <Field label="Orientation correction (from manual)" hint="0 if horizontal or uncorrected">
-            <input className="input" type="number" step="any" min="-20" max="20" disabled={!canEdit} value={orientationCorrection} onChange={(e) => setOrientationCorrection(Number(e.target.value))} />
+            <NumInput allowNegative className="input" disabled={!canEdit} value={orientationCorrection} onChangeNumber={(n) => setOrientationCorrection(n)} />
           </Field>
         </div>
 
@@ -107,15 +107,11 @@ export function ReboundHammerPanel({
           <div className="grid grid-cols-5 gap-2">
             {readings.map((r, idx) => (
               <div key={idx} className="flex items-center gap-1">
-                <input
+                <NumInput
                   className="input"
-                  type="number"
-                  step="any"
-                  min="10"
-                  max="100"
                   disabled={!canEdit}
                   value={r}
-                  onChange={(e) => setReadings((p) => p.map((x, i) => (i === idx ? Number(e.target.value) : x)))}
+                  onChangeNumber={(n) => setReadings((p) => p.map((x, i) => (i === idx ? n : x)))}
                 />
                 {canEdit && readings.length > 1 && (
                   <button

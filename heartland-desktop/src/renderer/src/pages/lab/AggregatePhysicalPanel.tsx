@@ -15,7 +15,7 @@ import type {
   SiltClayTrialInput
 } from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
-import { Field, StatusBadge } from '../../components/ui'
+import { NumInput, Field, StatusBadge } from '../../components/ui'
 
 export const DEFAULT_SILT_CLAY: SiltClayRawInput = {
   washingMethod: 'Decantation washing over 0.075 mm sieve (ASTM C117)',
@@ -98,7 +98,7 @@ export function SiltClayPanel({
           <div className="flex gap-2">
             <button
               className="btn-secondary btn-sm"
-              onClick={() => setTrials((p) => [...p, { trialId: `T${p.length + 1}`, initialDryMassG: 500, finalDryMassG: 0 }])}
+              onClick={() => setTrials((p) => [...p, { trialId: `T${p.length + 1}`, initialDryMassG: 0, finalDryMassG: 0 }])}
             >
               <Plus className="h-3.5 w-3.5" /> Add trial
             </button>
@@ -135,10 +135,10 @@ export function SiltClayPanel({
                   <input className={txtCls} disabled={!canEdit} value={t.trialId} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, trialId: e.target.value } : x)))} />
                 </td>
                 <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={t.initialDryMassG} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, initialDryMassG: Number(e.target.value) } : x)))} />
+                  <NumInput className={numCls} disabled={!canEdit} value={t.initialDryMassG} onChangeNumber={(n) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, initialDryMassG: n } : x)))} />
                 </td>
                 <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={t.finalDryMassG} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, finalDryMassG: Number(e.target.value) } : x)))} />
+                  <NumInput className={numCls} disabled={!canEdit} value={t.finalDryMassG} onChangeNumber={(n) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, finalDryMassG: n } : x)))} />
                 </td>
                 <td className="border border-slate-300 px-2 text-right font-mono">{loss != null ? loss.toFixed(2) : '—'}</td>
                 <td className="border border-slate-300 px-2 text-right font-mono font-semibold">{pct != null ? `${pct.toFixed(2)}%` : '—'}</td>
@@ -237,10 +237,10 @@ export function SandBulkingPanel({
                   <input className={txtCls} disabled={!canEdit} value={t.trialId} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, trialId: e.target.value } : x)))} />
                 </td>
                 <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={t.initialWetVolumeMl} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, initialWetVolumeMl: Number(e.target.value) } : x)))} />
+                  <NumInput className={numCls} disabled={!canEdit} value={t.initialWetVolumeMl} onChangeNumber={(n) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, initialWetVolumeMl: n } : x)))} />
                 </td>
                 <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={t.saturatedVolumeMl} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, saturatedVolumeMl: Number(e.target.value) } : x)))} />
+                  <NumInput className={numCls} disabled={!canEdit} value={t.saturatedVolumeMl} onChangeNumber={(n) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, saturatedVolumeMl: n } : x)))} />
                 </td>
                 <td className="border border-slate-300 px-2 text-right font-mono font-semibold">{pct != null ? `${pct.toFixed(1)}%` : '—'}</td>
                 {canEdit && (
@@ -519,18 +519,15 @@ export function BulkDensityVoidsPanel({
                 <td className="border border-slate-300 px-2 py-1.5 text-center font-mono text-slate-500">g</td>
                 {list.map((t, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet={sheetKey}
                       data-col={idx}
                       data-row={0}
                       className={txtCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       value={t.measureMassG}
                       onKeyDown={(e) => handleCellKey(e, sheetKey, idx, 0)}
-                      onChange={(e) => updateItem(idx, { measureMassG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateItem(idx, { measureMassG: n })}
                     />
                   </td>
                 ))}
@@ -540,18 +537,15 @@ export function BulkDensityVoidsPanel({
                 <td className="border border-slate-300 px-2 py-1.5 text-center font-mono text-slate-500">g</td>
                 {list.map((t, idx) => (
                   <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet={sheetKey}
                       data-col={idx}
                       data-row={1}
                       className={txtCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       value={t.measurePlusAggMassG}
                       onKeyDown={(e) => handleCellKey(e, sheetKey, idx, 1)}
-                      onChange={(e) => updateItem(idx, { measurePlusAggMassG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateItem(idx, { measurePlusAggMassG: n })}
                     />
                   </td>
                 ))}
@@ -563,19 +557,15 @@ export function BulkDensityVoidsPanel({
                   const vol = t.volumeCm3 ?? t.measureVolumeL * 1000
                   return (
                     <td key={idx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                      <input
+                      <NumInput
                         data-sheet={sheetKey}
                         data-col={idx}
                         data-row={2}
                         className={txtCls}
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         value={vol}
                         onKeyDown={(e) => handleCellKey(e, sheetKey, idx, 2)}
-                        onChange={(e) => {
-                          const v = Number(e.target.value)
+                        onChangeNumber={(v) => {
                           updateItem(idx, { volumeCm3: v, measureVolumeL: v / 1000 })
                         }}
                       />
@@ -662,16 +652,12 @@ export function BulkDensityVoidsPanel({
             </td>
             <td className="w-44 border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Agg. SG (for % voids, opt.)</td>
             <td className={`w-28 border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-              <input
+              <NumInput
                 className={numCls}
-                type="number"
-                step="0.001"
-                min="1.5"
-                max="4"
                 placeholder="Optional"
                 disabled={!canEdit}
                 value={aggregateSg}
-                onChange={(e) => setAggregateSg(e.target.value)}
+                onChangeText={(v) => setAggregateSg(v)}
               />
             </td>
           </tr>

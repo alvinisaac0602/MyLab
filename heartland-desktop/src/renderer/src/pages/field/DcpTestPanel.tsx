@@ -30,7 +30,7 @@ import {
 import { computeDcpWorkbook, excelRowsToReadings, hydrateDcpExcelRows } from '@shared/dcpMath'
 import { call } from '../../api'
 import { useAsync } from '../../hooks'
-import { Alert, EmptyState, useToast } from '../../components/ui'
+import { NumInput, Alert, EmptyState, useToast } from '../../components/ui'
 
 export const DEFAULT_DCP_INPUT: DcpRawInput = {
   initialDepthMm: 0,
@@ -522,14 +522,11 @@ export function DcpTestPanel({
                     DCP Zero Reading (mm)
                   </td>
                   <td className={`w-28 border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numInputCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       value={zeroReadingMm}
-                      onChange={(e) => setZeroReadingMm(Number(e.target.value) || 0)}
+                      onChangeNumber={(n) => setZeroReadingMm(n)}
                     />
                   </td>
                 </tr>
@@ -557,14 +554,11 @@ export function DcpTestPanel({
                     Test Started at (m)
                   </td>
                   <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numInputCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       value={testStartDepthM}
-                      onChange={(e) => setTestStartDepthM(Number(e.target.value) || 0)}
+                      onChangeNumber={(n) => setTestStartDepthM(n)}
                     />
                   </td>
                 </tr>
@@ -595,14 +589,11 @@ export function DcpTestPanel({
                     Rod Ext. Offset (mm)
                   </td>
                   <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={numInputCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       value={rodExtensionOffsetMm}
-                      onChange={(e) => setRodExtensionOffsetMm(Number(e.target.value) || 0)}
+                      onChangeNumber={(n) => setRodExtensionOffsetMm(n)}
                     />
                   </td>
                 </tr>
@@ -713,14 +704,12 @@ export function DcpTestPanel({
                           {idx + 1}
                         </td>
                         <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             data-dcp-cell={`${idx}-0`}
                             className={numInputCls}
-                            type="number"
-                            min="1"
                             disabled={!canEdit}
                             value={row.blows}
-                            onChange={(e) => updateRow(idx, { blows: Math.max(1, Math.round(Number(e.target.value) || 0)) })}
+                            onChangeNumber={(n) => updateRow(idx, { blows: Math.round(n) })}
                             onPaste={(e) => handleCellPaste(e, idx)}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 0)}
                           />
@@ -729,15 +718,12 @@ export function DcpTestPanel({
                           {comp?.totalBlows ?? '—'}
                         </td>
                         <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                          <input
+                          <NumInput
                             data-dcp-cell={`${idx}-1`}
                             className={numInputCls}
-                            type="number"
-                            step="any"
-                            min="0"
                             disabled={!canEdit}
                             value={row.scaleReadingMm}
-                            onChange={(e) => updateRow(idx, { scaleReadingMm: Number(e.target.value) || 0 })}
+                            onChangeNumber={(n) => updateRow(idx, { scaleReadingMm: n })}
                             onPaste={(e) => handleCellPaste(e, idx)}
                             onKeyDown={(e) => handleGridKeyDown(e, idx, 1)}
                           />
@@ -898,26 +884,26 @@ export function DcpTestPanel({
               <div className="flex items-center gap-4">
                 <label className="flex items-center gap-1.5 font-medium text-slate-700">
                   Interval (m):
-                  <input
+                  <NumInput
                     className="input h-7 w-20 text-right font-mono text-xs"
-                    type="number"
-                    step="0.1"
-                    min="0.1"
                     disabled={!canEdit}
                     value={bearingIntervalM}
-                    onChange={(e) => setBearingIntervalM(Math.max(0.1, Number(e.target.value) || 0.3))}
+                    onChangeNumber={setBearingIntervalM}
+                    onBlur={() => {
+                      if (!Number.isFinite(bearingIntervalM) || bearingIntervalM < 0.1) setBearingIntervalM(0.3)
+                    }}
                   />
                 </label>
                 <label className="flex items-center gap-1.5 font-medium text-slate-700">
                   Factor of Safety (FS):
-                  <input
+                  <NumInput
                     className="input h-7 w-20 text-right font-mono text-xs"
-                    type="number"
-                    step="0.5"
-                    min="1"
                     disabled={!canEdit}
                     value={bearingFactorOfSafety}
-                    onChange={(e) => setBearingFactorOfSafety(Math.max(1, Number(e.target.value) || 3))}
+                    onChangeNumber={setBearingFactorOfSafety}
+                    onBlur={() => {
+                      if (!Number.isFinite(bearingFactorOfSafety) || bearingFactorOfSafety < 1) setBearingFactorOfSafety(3)
+                    }}
                   />
                 </label>
               </div>
@@ -967,14 +953,11 @@ export function DcpTestPanel({
                                   <RotateCcw className="h-3 w-3" />
                                 </button>
                               )}
-                              <input
+                              <NumInput
                                 className="h-7 w-20 bg-transparent text-right font-mono text-xs outline-none"
-                                type="number"
-                                step="any"
-                                min="0.1"
                                 disabled={!canEdit}
                                 value={b.penetrationIndexMmPerBlow}
-                                onChange={(e) => setOverrideDn(b.depthM, e.target.value)}
+                                onChangeText={(v) => setOverrideDn(b.depthM, v)}
                               />
                             </div>
                           </td>

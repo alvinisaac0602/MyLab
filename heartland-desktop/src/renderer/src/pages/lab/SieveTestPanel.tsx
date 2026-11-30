@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MoistureTrialInput, SieveRawInput, SieveResult, SieveRowInput } from '@shared/lab'
-import { StatusBadge } from '../../components/ui'
+import { NumInput, StatusBadge } from '../../components/ui'
 
 const DEFAULT_PRE_SOAK_TRIALS: MoistureTrialInput[] = [
   { containerId: 'Tin 1', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
@@ -387,15 +387,12 @@ export function SieveTestPanel({
                       colSpan={preSoakMoistureTrials.length}
                       className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}
                     >
-                      <input
+                      <NumInput
                         className="h-7 w-full bg-transparent px-2 text-center font-mono text-xs font-semibold text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600 disabled:text-slate-600"
-                        type="number"
-                        step="any"
-                        min="0"
                         disabled={!canEdit}
                         placeholder="e.g. 2214.61"
                         value={wetSoilBeforeSoakingMassG}
-                        onChange={(e) => setWetSoilBeforeSoakingMassG(e.target.value)}
+                        onChangeText={(v) => setWetSoilBeforeSoakingMassG(v)}
                       />
                     </td>
                   </tr>
@@ -443,16 +440,11 @@ export function SieveTestPanel({
                         key={idx}
                         className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}
                       >
-                        <input
+                        <NumInput
                           className={`${cellInputCls} text-center`}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           value={trial.wetSoilPlusContainerG}
-                          onChange={(e) =>
-                            updatePreSoakTrial(idx, { wetSoilPlusContainerG: Number(e.target.value) })
-                          }
+                          onChangeNumber={(n) => updatePreSoakTrial(idx, { wetSoilPlusContainerG: n })}
                         />
                       </td>
                     ))}
@@ -469,16 +461,11 @@ export function SieveTestPanel({
                         key={idx}
                         className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}
                       >
-                        <input
+                        <NumInput
                           className={`${cellInputCls} text-center`}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           value={trial.drySoilPlusContainerG}
-                          onChange={(e) =>
-                            updatePreSoakTrial(idx, { drySoilPlusContainerG: Number(e.target.value) })
-                          }
+                          onChangeNumber={(n) => updatePreSoakTrial(idx, { drySoilPlusContainerG: n })}
                         />
                       </td>
                     ))}
@@ -495,14 +482,11 @@ export function SieveTestPanel({
                         key={idx}
                         className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}
                       >
-                        <input
+                        <NumInput
                           className={`${cellInputCls} text-center`}
-                          type="number"
-                          step="any"
-                          min="0"
                           disabled={!canEdit}
                           value={trial.containerMassG}
-                          onChange={(e) => updatePreSoakTrial(idx, { containerMassG: Number(e.target.value) })}
+                          onChangeNumber={(n) => updatePreSoakTrial(idx, { containerMassG: n })}
                         />
                       </td>
                     ))}
@@ -582,17 +566,14 @@ export function SieveTestPanel({
                       {preSoakLive.initialDryMassRaw.toFixed(2)}
                     </div>
                   ) : (
-                    <input
+                    <NumInput
                       className={cellInputCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-grid-col="mass"
                       data-grid-row={0}
                       onKeyDown={(e) => handleCellKey(e, 'mass', 0)}
                       value={totalDryMassG}
-                      onChange={(e) => setTotalDryMassG(Number(e.target.value))}
+                      onChangeNumber={(n) => setTotalDryMassG(n)}
                     />
                   )}
                 </td>
@@ -608,18 +589,15 @@ export function SieveTestPanel({
                     Dry wt. after washing (g)
                   </td>
                   <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/50' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={cellInputCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       placeholder="e.g. 1607.70"
                       data-grid-col="mass"
                       data-grid-row={1}
                       onKeyDown={(e) => handleCellKey(e, 'mass', 1)}
                       value={dryMassAfterWashingG}
-                      onChange={(e) => setDryMassAfterWashingG(e.target.value)}
+                      onChangeText={(v) => setDryMassAfterWashingG(v)}
                     />
                   </td>
                   <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-slate-600">
@@ -662,31 +640,25 @@ export function SieveTestPanel({
                     {idx + 1}
                   </td>
                   <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={`${cellInputCls} font-semibold`}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-grid-col="size"
                       data-grid-row={idx}
                       onKeyDown={(e) => handleCellKey(e, 'size', idx)}
                       value={sieves[idx].sieveSizeMm}
-                      onChange={(e) => updateRow(idx, { sieveSizeMm: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateRow(idx, { sieveSizeMm: n })}
                     />
                   </td>
                   <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       className={cellInputCls}
-                      type="number"
-                      step="any"
-                      min="0"
                       disabled={!canEdit}
                       data-grid-col="retained"
                       data-grid-row={idx}
                       onKeyDown={(e) => handleCellKey(e, 'retained', idx)}
                       value={sieves[idx].massRetainedG}
-                      onChange={(e) => updateRow(idx, { massRetainedG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateRow(idx, { massRetainedG: n })}
                     />
                   </td>
                   <td className="border border-slate-300 bg-white px-2.5 py-1 text-right font-mono text-slate-800">
@@ -723,17 +695,14 @@ export function SieveTestPanel({
                   Pan
                 </td>
                 <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                  <input
+                  <NumInput
                     className={cellInputCls}
-                    type="number"
-                    step="any"
-                    min="0"
                     disabled={!canEdit}
                     data-grid-col="retained"
                     data-grid-row={live.rows.length}
                     onKeyDown={(e) => handleCellKey(e, 'retained', live.rows.length)}
                     value={panMassG}
-                    onChange={(e) => setPanMassG(Number(e.target.value))}
+                    onChangeNumber={(n) => setPanMassG(n)}
                   />
                 </td>
                 <td className="border border-slate-300 bg-white px-2.5 py-1 text-right font-mono text-slate-800">

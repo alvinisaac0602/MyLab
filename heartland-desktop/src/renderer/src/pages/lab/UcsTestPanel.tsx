@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { UcsRawInput, UcsReadingInput, UcsResult } from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
-import { EmptyState, Field } from '../../components/ui'
+import { NumInput, EmptyState, Field } from '../../components/ui'
 
 export const DEFAULT_UCS_INPUT: UcsRawInput = {
   specimenId: '',
@@ -76,10 +76,10 @@ export function UcsTestPanel({
             <input className="input" disabled={!canEdit} value={specimenId} onChange={(e) => setSpecimenId(e.target.value)} />
           </Field>
           <Field label="Diameter (mm)">
-            <input className="input" type="number" step="any" min="0" disabled={!canEdit} value={diameterMm} onChange={(e) => setDiameterMm(Number(e.target.value))} />
+            <NumInput className="input" disabled={!canEdit} value={diameterMm} onChangeNumber={(n) => setDiameterMm(n)} />
           </Field>
           <Field label="Height (mm)">
-            <input className="input" type="number" step="any" min="0" disabled={!canEdit} value={heightMm} onChange={(e) => setHeightMm(Number(e.target.value))} />
+            <NumInput className="input" disabled={!canEdit} value={heightMm} onChangeNumber={(n) => setHeightMm(n)} />
           </Field>
           <Field label="Load unit">
             <select className="input" disabled={!canEdit} value={loadUnit} onChange={(e) => setLoadUnit(e.target.value as 'kN' | 'N')}>
@@ -88,10 +88,10 @@ export function UcsTestPanel({
             </select>
           </Field>
           <Field label="Bulk density (Mg/m³)">
-            <input className="input" type="number" step="any" min="0" disabled={!canEdit} value={bulkDensityMgM3} onChange={(e) => setBulkDensityMgM3(e.target.value)} />
+            <NumInput className="input" disabled={!canEdit} value={bulkDensityMgM3} onChangeText={(v) => setBulkDensityMgM3(v)} />
           </Field>
           <Field label="Moisture (%)">
-            <input className="input" type="number" step="any" min="0" disabled={!canEdit} value={moistureContentPct} onChange={(e) => setMoistureContentPct(e.target.value)} />
+            <NumInput className="input" disabled={!canEdit} value={moistureContentPct} onChangeText={(v) => setMoistureContentPct(v)} />
           </Field>
         </div>
 
@@ -107,10 +107,10 @@ export function UcsTestPanel({
             {readings.map((r, idx) => (
               <tr key={idx}>
                 <td className="px-3 py-1.5">
-                  <input className="input w-40" type="number" step="any" min="0" disabled={!canEdit} value={r.deformationMm} onChange={(e) => updateRow(idx, { deformationMm: Number(e.target.value) })} />
+                  <NumInput className="input w-40" disabled={!canEdit} value={r.deformationMm} onChangeNumber={(n) => updateRow(idx, { deformationMm: n })} />
                 </td>
                 <td className="px-3 py-1.5">
-                  <input className="input w-40" type="number" step="any" min="0" disabled={!canEdit} value={r.load} onChange={(e) => updateRow(idx, { load: Number(e.target.value) })} />
+                  <NumInput className="input w-40" disabled={!canEdit} value={r.load} onChangeNumber={(n) => updateRow(idx, { load: n })} />
                 </td>
                 <td className="px-3 py-1.5 text-right">
                   {canEdit && readings.length > 2 && (

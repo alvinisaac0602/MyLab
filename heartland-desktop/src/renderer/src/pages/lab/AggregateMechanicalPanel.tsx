@@ -9,8 +9,8 @@ import type {
   LaAbrasionResult,
   LaGradingCode
 } from '@shared/lab'
-import { numOrNull, toStr } from '../../hooks'
-import { Field, StatusBadge } from '../../components/ui'
+import { toStr } from '../../hooks'
+import { NumInput, Field, StatusBadge } from '../../components/ui'
 export { DEFAULT_ELONGATION_INPUT, DEFAULT_FLAKINESS_INPUT, ShapeIndexPanel } from './AggregateShapePanel'
 
 export const DEFAULT_ACV_INPUT: AggregateAcvRawInput = {
@@ -224,23 +224,17 @@ export function AcvAivPanel({
               <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Test sieve (mm) / Load (kN)</td>
               <td className="border border-slate-300 p-0">
                 <div className="flex items-center">
-                  <input
+                  <NumInput
                     className={`${numCls} w-24 border-r border-slate-300`}
-                    type="number"
-                    step="any"
-                    min="0"
                     disabled={!canEdit}
                     value={commonSieve}
-                    onChange={(e) => setTrials((p) => p.map((x) => ({ ...x, testSieveMm: Number(e.target.value) })))}
+                    onChangeNumber={(n) => setTrials((p) => p.map((x) => ({ ...x, testSieveMm: n })))}
                   />
-                  <input
+                  <NumInput
                     className={`${numCls} w-24`}
-                    type="number"
-                    step="any"
-                    min="0"
                     disabled={!canEdit}
                     value={commonLoad}
-                    onChange={(e) => setTrials((p) => p.map((x) => ({ ...x, appliedLoadKn: Number(e.target.value) })))}
+                    onChangeNumber={(n) => setTrials((p) => p.map((x) => ({ ...x, appliedLoadKn: n })))}
                   />
                 </div>
               </td>
@@ -281,18 +275,15 @@ export function AcvAivPanel({
                 <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold">(A) WT BEFORE CRUSHING (gm)</td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="acv"
                       data-col={i}
                       data-row={0}
                       className={txtCls}
-                      type="number"
-                      step="0.1"
-                      min="0"
                       disabled={!canEdit}
                       value={t.initialMassG}
                       onKeyDown={(e) => handleAcvCellKey(e, i, 0)}
-                      onChange={(e) => updateTrial(i, { initialMassG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateTrial(i, { initialMassG: n })}
                     />
                   </td>
                 ))}
@@ -301,18 +292,15 @@ export function AcvAivPanel({
                 <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold">(B) WT AFTER CRUSHING (gm)</td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="acv"
                       data-col={i}
                       data-row={1}
                       className={txtCls}
-                      type="number"
-                      step="0.1"
-                      min="0"
                       disabled={!canEdit}
                       value={toStr(t.massAfterCrushingG)}
                       onKeyDown={(e) => handleAcvCellKey(e, i, 1)}
-                      onChange={(e) => updateTrial(i, { massAfterCrushingG: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updateTrial(i, { massAfterCrushingG: n })}
                     />
                   </td>
                 ))}
@@ -321,18 +309,15 @@ export function AcvAivPanel({
                 <td className="border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold">(C) WT RETAINED AFTER CRUSHING (gm)</td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="acv"
                       data-col={i}
                       data-row={2}
                       className={txtCls}
-                      type="number"
-                      step="0.1"
-                      min="0"
                       disabled={!canEdit}
                       value={toStr(t.retainedMassG)}
                       onKeyDown={(e) => handleAcvCellKey(e, i, 2)}
-                      onChange={(e) => updateTrial(i, { retainedMassG: numOrNull(e.target.value) })}
+                      onChangeNullable={(n) => updateTrial(i, { retainedMassG: n })}
                     />
                   </td>
                 ))}
@@ -343,18 +328,15 @@ export function AcvAivPanel({
                 </td>
                 {trials.map((t, i) => (
                   <td key={i} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
+                    <NumInput
                       data-sheet="acv"
                       data-col={i}
                       data-row={3}
                       className={txtCls}
-                      type="number"
-                      step="0.1"
-                      min="0"
                       disabled={!canEdit}
                       value={t.passingMassG}
                       onKeyDown={(e) => handleAcvCellKey(e, i, 3)}
-                      onChange={(e) => updateTrial(i, { passingMassG: Number(e.target.value) })}
+                      onChangeNumber={(n) => updateTrial(i, { passingMassG: n })}
                     />
                   </td>
                 ))}
@@ -462,16 +444,16 @@ export function AcvAivPanel({
                   <input className={txtCls} disabled={!canEdit} value={t.aggregateFraction} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, aggregateFraction: e.target.value } : x)))} />
                 </td>
                 <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={t.testSieveMm} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, testSieveMm: Number(e.target.value) } : x)))} />
+                  <NumInput className={numCls} disabled={!canEdit} value={t.testSieveMm} onChangeNumber={(n) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, testSieveMm: n } : x)))} />
                 </td>
                 <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" min="1" disabled={!canEdit} value={t.blows ?? 15} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, blows: Number(e.target.value) } : x)))} />
+                  <NumInput className={numCls} disabled={!canEdit} value={t.blows ?? 15} onChangeNumber={(n) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, blows: n } : x)))} />
                 </td>
                 <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={t.initialMassG} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, initialMassG: Number(e.target.value) } : x)))} />
+                  <NumInput className={numCls} disabled={!canEdit} value={t.initialMassG} onChangeNumber={(n) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, initialMassG: n } : x)))} />
                 </td>
                 <td className="border border-slate-300 bg-sky-50/40 p-0">
-                  <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={t.passingMassG} onChange={(e) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, passingMassG: Number(e.target.value) } : x)))} />
+                  <NumInput className={numCls} disabled={!canEdit} value={t.passingMassG} onChangeNumber={(n) => setTrials((p) => p.map((x, idx) => (idx === i ? { ...x, passingMassG: n } : x)))} />
                 </td>
                 <td className="border border-slate-300 px-2 text-right font-mono font-semibold">{pct != null ? `${pct.toFixed(1)}%` : '—'}</td>
                 {canEdit && (
@@ -577,33 +559,33 @@ export function LaAbrasionPanel({
             </td>
             <td className="w-48 border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Revolutions</td>
             <td className="border border-slate-300 bg-sky-50/40 p-0">
-              <input className={numCls} type="number" min="1" disabled={!canEdit} value={revolutions} onChange={(e) => setRevolutions(Number(e.target.value))} />
+              <NumInput className={numCls} disabled={!canEdit} value={revolutions} onChangeNumber={(n) => setRevolutions(n)} />
             </td>
           </tr>
           <tr>
             <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Number of steel balls</td>
             <td className="border border-slate-300 bg-sky-50/40 p-0">
-              <input className={numCls} type="number" min="0" disabled={!canEdit} value={steelBallCount} onChange={(e) => setSteelBallCount(Number(e.target.value))} />
+              <NumInput className={numCls} disabled={!canEdit} value={steelBallCount} onChangeNumber={(n) => setSteelBallCount(n)} />
             </td>
             <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Abrasive charge mass (g)</td>
             <td className="border border-slate-300 bg-sky-50/40 p-0">
-              <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} placeholder="optional" value={abrasiveChargeMassG} onChange={(e) => setAbrasiveChargeMassG(e.target.value)} />
+              <NumInput className={numCls} disabled={!canEdit} placeholder="optional" value={abrasiveChargeMassG} onChangeText={(v) => setAbrasiveChargeMassG(v)} />
             </td>
           </tr>
           <tr>
             <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Initial sample mass (g)</td>
             <td className="border border-slate-300 bg-sky-50/40 p-0">
-              <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={initialMassG} onChange={(e) => setInitialMassG(Number(e.target.value))} />
+              <NumInput className={numCls} disabled={!canEdit} value={initialMassG} onChangeNumber={(n) => setInitialMassG(n)} />
             </td>
             <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Final mass retained (g)</td>
             <td className="border border-slate-300 bg-sky-50/40 p-0">
-              <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={finalRetainedMassG} onChange={(e) => setFinalRetainedMassG(Number(e.target.value))} />
+              <NumInput className={numCls} disabled={!canEdit} value={finalRetainedMassG} onChangeNumber={(n) => setFinalRetainedMassG(n)} />
             </td>
           </tr>
           <tr>
             <td className="border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">Separation sieve (mm)</td>
             <td className="border border-slate-300 bg-sky-50/40 p-0">
-              <input className={numCls} type="number" step="any" min="0" disabled={!canEdit} value={testSieveMm} onChange={(e) => setTestSieveMm(Number(e.target.value))} />
+              <NumInput className={numCls} disabled={!canEdit} value={testSieveMm} onChangeNumber={(n) => setTestSieveMm(n)} />
             </td>
             <td className="border border-slate-400 bg-slate-100 px-2.5 py-1.5 font-bold">Los Angeles Abrasion Loss (%)</td>
             <td className="border border-slate-400 bg-white px-2.5 py-1.5 text-right font-mono text-sm font-bold">
