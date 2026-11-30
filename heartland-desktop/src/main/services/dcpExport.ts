@@ -86,12 +86,84 @@ function resolveDcpInputAndResult(row: DcpTestDbRow): { input: DcpRawInput; resu
   const input = JSON.parse(row.raw_json) as DcpRawInput
   if (row.results_json) {
     const parsed = JSON.parse(row.results_json) as DcpResult
-    if (parsed.excelRows && parsed.bearingCapacity) {
+    const pointsMatch =
+      !input.points ||
+      input.points.length === 0 ||
+      (Array.isArray(parsed.points) && parsed.points.length === input.points.length)
+    if (parsed.excelRows && parsed.bearingCapacity && pointsMatch) {
       return { input, result: parsed }
     }
   }
   const { result } = computeDcpWorkbook(input)
   return { input, result }
+}
+
+interface ExpandedDcpPointEntry {
+  dbRow: DcpTestDbRow
+  pointId: string
+  input: DcpRawInput
+  result: DcpResult
+}
+
+function expandDcpPoints(
+  dbRow: DcpTestDbRow,
+  input: DcpRawInput,
+  result: DcpResult
+): ExpandedDcpPointEntry[] {
+  if (result.points && result.points.length > 0) {
+    return result.points.map((ptRes, idx) => {
+      const ptIn = input.points?.[idx]
+      const testPoint = ptRes.testPoint?.trim() || ptIn?.testPoint?.trim() || dbRow.location_name || dbRow.test_reference
+      const pointInput: DcpRawInput = {
+        initialDepthMm: (ptRes.testStartDepthM ?? 0) * 1000,
+        soilProfileNotes: ptRes.soilProfileNotes ?? ptIn?.soilProfileNotes ?? input.soilProfileNotes ?? '',
+        includeEmpiricalCbrEstimate: result.includeEmpiricalCbrEstimate,
+        readings: input.readings ?? [],
+        entryMode: 'HEARTLAND_EXCEL',
+        testPoint,
+        weather: ptRes.weather ?? ptIn?.weather ?? input.weather,
+        technicianName: ptRes.technicianName ?? ptIn?.technicianName ?? input.technicianName,
+        analystName: input.analystName,
+        qualityManagerName: input.qualityManagerName,
+        zeroReadingMm: ptRes.zeroReadingMm,
+        testStartDepthM: ptRes.testStartDepthM,
+        rodExtensionOffsetMm: ptRes.rodExtensionOffsetMm,
+        cbrCorrelation: ptRes.cbrCorrelation,
+        bearingIntervalM: ptRes.bearingSummary.intervalM,
+        bearingFactorOfSafety: ptRes.bearingSummary.factorOfSafety,
+        excelRows: ptIn?.excelRows ?? [],
+        bearingOverrides: ptIn?.bearingOverrides
+      }
+      const pointResult: DcpResult = {
+        totalBlows: ptRes.totalBlows,
+        initialDepthMm: ptRes.initialDepthMm,
+        finalDepthMm: ptRes.finalDepthMm,
+        totalPenetrationMm: ptRes.totalPenetrationMm,
+        averageDpiMmPerBlow: ptRes.averageDpiMmPerBlow,
+        includeEmpiricalCbrEstimate: result.includeEmpiricalCbrEstimate,
+        correlationNote: result.correlationNote,
+        intervals: ptRes.intervals,
+        penetrationCurve: ptRes.penetrationCurve,
+        dpiCurve: ptRes.dpiCurve,
+        cbrCorrelation: ptRes.cbrCorrelation,
+        zeroReadingMm: ptRes.zeroReadingMm,
+        testStartDepthM: ptRes.testStartDepthM,
+        rodExtensionOffsetMm: ptRes.rodExtensionOffsetMm,
+        excelRows: ptRes.excelRows,
+        cbrStepCurve: ptRes.cbrStepCurve,
+        bearingCapacity: ptRes.bearingCapacity,
+        bearingSummary: ptRes.bearingSummary
+      }
+      return {
+        dbRow,
+        pointId: ptRes.pointId || `pt_${idx + 1}`,
+        input: pointInput,
+        result: pointResult
+      }
+    })
+  }
+
+  return [{ dbRow, pointId: 'pt_1', input, result }]
 }
 
 export function getDcpProjectSummary(db: Db, actor: SessionUser, projectId: number): DcpProjectSummaryItem[] {
@@ -100,29 +172,32 @@ export function getDcpProjectSummary(db: Db, actor: SessionUser, projectId: numb
   for (const row of rows) {
     const resolved = resolveDcpInputAndResult(row)
     if (!resolved) continue
-    const { input, result } = resolved
-    const testPoint = input.testPoint?.trim() || row.location_name || row.test_reference
-    items.push({
-      id: row.id,
-      testReference: row.test_reference,
-      testPoint,
-      locationName: row.location_name,
-      testDate: row.test_date,
-      status: row.status,
-      soilDescription: input.soilProfileNotes || '',
-      zeroReadingMm: result.zeroReadingMm ?? input.zeroReadingMm ?? input.initialDepthMm ?? 0,
-      testStartDepthM: result.testStartDepthM ?? input.testStartDepthM ?? 0,
-      totalBlows: result.totalBlows,
-      finalDepthMm: result.finalDepthMm,
-      averageDpiMmPerBlow: result.averageDpiMmPerBlow,
-      bearingCapacity: result.bearingCapacity ?? [],
-      bearingSummary: result.bearingSummary ?? {
-        intervalM: input.bearingIntervalM ?? 0.3,
-        factorOfSafety: input.bearingFactorOfSafety ?? 3,
-        minAllowableKpa: null,
-        maxAllowableKpa: null
-      }
-    })
+    const expanded = expandDcpPoints(row, resolved.input, resolved.result)
+    for (const { pointId, input, result } of expanded) {
+      const testPoint = input.testPoint?.trim() || row.location_name || row.test_reference
+      items.push({
+        id: row.id,
+        pointId,
+        testReference: row.test_reference,
+        testPoint,
+        locationName: row.location_name,
+        testDate: row.test_date,
+        status: row.status,
+        soilDescription: input.soilProfileNotes || '',
+        zeroReadingMm: result.zeroReadingMm ?? input.zeroReadingMm ?? input.initialDepthMm ?? 0,
+        testStartDepthM: result.testStartDepthM ?? input.testStartDepthM ?? 0,
+        totalBlows: result.totalBlows,
+        finalDepthMm: result.finalDepthMm,
+        averageDpiMmPerBlow: result.averageDpiMmPerBlow,
+        bearingCapacity: result.bearingCapacity ?? [],
+        bearingSummary: result.bearingSummary ?? {
+          intervalM: input.bearingIntervalM ?? 0.3,
+          factorOfSafety: input.bearingFactorOfSafety ?? 3,
+          minAllowableKpa: null,
+          maxAllowableKpa: null
+        }
+      })
+    }
   }
   return items
 }
@@ -827,22 +902,24 @@ export function generateDcpXlsxBuffer(
   for (const row of dbRows) {
     const resolved = resolveDcpInputAndResult(row)
     if (!resolved) continue
-    const { input, result } = resolved
-    const baseLabel = (input.testPoint?.trim() || row.location_name || row.test_reference).slice(0, 26)
-    const dcpTabName = allocateUniqueTabName(baseLabel, usedNames)
-    const bcTabName = allocateUniqueTabName(`BC_${baseLabel}`, usedNames)
+    const expanded = expandDcpPoints(row, resolved.input, resolved.result)
+    for (const { input, result } of expanded) {
+      const baseLabel = (input.testPoint?.trim() || row.location_name || row.test_reference).slice(0, 26)
+      const dcpTabName = allocateUniqueTabName(baseLabel, usedNames)
+      const bcTabName = allocateUniqueTabName(`BC_${baseLabel}`, usedNames)
 
-    const built = buildDcpPointSheets(row, input, result, dcpTabName, bcTabName)
-    sheets.push(built.dcpSheet, built.bcSheet)
-    totalDataRows += Math.max(0, (result.excelRows?.length ?? 1) - 1)
-    plotEntries.push({
-      dbRow: row,
-      input,
-      result,
-      bcTabName,
-      bcFirstRow: built.bcFirstRow,
-      bcRowCount: built.bcRowCount
-    })
+      const built = buildDcpPointSheets(row, input, result, dcpTabName, bcTabName)
+      sheets.push(built.dcpSheet, built.bcSheet)
+      totalDataRows += Math.max(0, (result.excelRows?.length ?? 1) - 1)
+      plotEntries.push({
+        dbRow: row,
+        input,
+        result,
+        bcTabName,
+        bcFirstRow: built.bcFirstRow,
+        bcRowCount: built.bcRowCount
+      })
+    }
   }
 
   if (sheets.length === 0) {

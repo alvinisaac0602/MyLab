@@ -116,6 +116,22 @@ export interface DcpBearingOverrideInput {
   penetrationIndexMmPerBlow: number
 }
 
+export interface DcpPointInput {
+  pointId?: string
+  testPoint: string
+  soilProfileNotes: string
+  weather?: string
+  technicianName?: string
+  zeroReadingMm: number
+  testStartDepthM: number
+  rodExtensionOffsetMm: number
+  cbrCorrelation?: DcpCbrCorrelation
+  bearingIntervalM?: number
+  bearingFactorOfSafety?: number
+  excelRows: DcpExcelRowInput[]
+  bearingOverrides?: DcpBearingOverrideInput[]
+}
+
 export interface DcpRawInput {
   initialDepthMm: number
   soilProfileNotes: string
@@ -135,6 +151,7 @@ export interface DcpRawInput {
   bearingFactorOfSafety?: number
   excelRows?: DcpExcelRowInput[]
   bearingOverrides?: DcpBearingOverrideInput[]
+  points?: DcpPointInput[]
 }
 
 export interface FdtMoistureContainerInput {
@@ -315,6 +332,30 @@ export interface DcpBearingSummary {
   maxAllowableKpa: number | null
 }
 
+export interface DcpPointResult {
+  pointId: string
+  testPoint: string
+  soilProfileNotes: string
+  weather: string
+  technicianName: string
+  totalBlows: number
+  initialDepthMm: number
+  finalDepthMm: number
+  totalPenetrationMm: number
+  averageDpiMmPerBlow: number | null
+  cbrCorrelation: DcpCbrCorrelation
+  zeroReadingMm: number
+  testStartDepthM: number
+  rodExtensionOffsetMm: number
+  intervals: DcpIntervalResult[]
+  penetrationCurve: { cumulativeBlows: number; depthMm: number }[]
+  dpiCurve: { depthMidMm: number; dpiMmPerBlow: number }[]
+  excelRows: DcpExcelRowResult[]
+  cbrStepCurve: { depthMm: number; cbrPct: number }[]
+  bearingCapacity: DcpBearingCapacityRow[]
+  bearingSummary: DcpBearingSummary
+}
+
 export interface DcpResult {
   totalBlows: number
   initialDepthMm: number
@@ -334,10 +375,12 @@ export interface DcpResult {
   cbrStepCurve?: { depthMm: number; cbrPct: number }[]
   bearingCapacity?: DcpBearingCapacityRow[]
   bearingSummary?: DcpBearingSummary
+  points?: DcpPointResult[]
 }
 
 export interface DcpProjectSummaryItem {
   id: number
+  pointId?: string
   testReference: string
   testPoint: string
   locationName: string

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import {
   ClipboardPaste,
+  Copy,
   FileSpreadsheet,
   Layers,
   Plus,
@@ -13,6 +14,7 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -20,14 +22,15 @@ import {
 } from 'recharts'
 import {
   DCP_DOC_META,
-  type DcpBearingOverrideInput,
   type DcpCbrCorrelation,
   type DcpExcelRowInput,
+  type DcpPointInput,
+  type DcpPointResult,
   type DcpProjectSummaryItem,
   type DcpRawInput,
   type DcpResult
 } from '@shared/field'
-import { computeDcpWorkbook, excelRowsToReadings, hydrateDcpExcelRows } from '@shared/dcpMath'
+import { computeDcpWorkbook, excelRowsToReadings, hydrateDcpPoints } from '@shared/dcpMath'
 import { call } from '../../api'
 import { useAsync } from '../../hooks'
 import { NumInput, Alert, EmptyState, useToast } from '../../components/ui'
@@ -48,6 +51,114 @@ export const DEFAULT_DCP_INPUT: DcpRawInput = {
 }
 
 const SERIES_COLORS = ['#1d4ed8', '#0f766e', '#b45309', '#7c3aed', '#be123c', '#0369a1']
+
+interface AllowableBearingSeries {
+  key: string
+  name: string
+  color: string
+  rows: { depthM: number; allowableBearingKpa: number }[]
+}
+
+function AllowableBearingDepthChart({
+  title,
+  heightClass = 'h-72',
+  series
+}: {
+  title: string
+  heightClass?: string
+  series: AllowableBearingSeries[]
+}) {
+  const { chartData, minNegDepth } = useMemo(() => {
+    const depthSet = new Set<number>()
+    for (const s of series) {
+      for (const r of s.rows) {
+        if (Number.isFinite(r.depthM) && Number.isFinite(r.allowableBearingKpa)) {
+          depthSet.add(Number(r.depthM.toFixed(2)))
+        }
+      }
+    }
+    const depths = Array.from(depthSet).sort((a, b) => a - b)
+    const maxDepth = depths.length > 0 ? Math.max(...depths) : 0.3
+    const bound = -Number(Math.max(0.3, Math.ceil(maxDepth / 0.3) * 0.3).toFixed(2))
+    const rows = depths.map((d) => {
+      const entry: Record<string, number> = { negDepthM: -d }
+      for (const s of series) {
+        const match = s.rows.find((r) => Math.abs(r.depthM - d) < 1e-4)
+        if (match) entry[s.key] = match.allowableBearingKpa
+      }
+      return entry
+    })
+    return { chartData: rows, minNegDepth: bound }
+  }, [series])
+
+  if (chartData.length === 0) return null
+  const showLegend = series.length > 1
+
+  return (
+    <div className={`${heightClass} rounded border border-slate-300 bg-white p-3`}>
+      <div className="mb-1 text-xs font-semibold text-slate-700">{title}</div>
+      <ResponsiveContainer>
+        <LineChart
+          layout="vertical"
+          data={chartData}
+          margin={{ top: 38, right: 24, bottom: showLegend ? 28 : 14, left: 16 }}
+        >
+          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+          <XAxis
+            type="number"
+            orientation="top"
+            domain={[0, 'auto']}
+            tick={{ fontSize: 11 }}
+            label={{
+              value: 'Allowable Bearing Capacity (kPa)',
+              position: 'top',
+              offset: 16,
+              fontSize: 11
+            }}
+          />
+          <YAxis
+            dataKey="negDepthM"
+            type="number"
+            reversed
+            domain={[minNegDepth, 0]}
+            tickFormatter={(v: number) => (Math.abs(v) < 1e-6 ? '0.0' : Number(v).toFixed(1))}
+            tick={{ fontSize: 11 }}
+            label={{
+              value: 'Depth (m)',
+              angle: -90,
+              position: 'insideLeft',
+              offset: 2,
+              fontSize: 11
+            }}
+          />
+          <ReferenceLine y={0} stroke="#475569" strokeWidth={1.2} />
+          <ReferenceLine x={0} stroke="#475569" strokeWidth={1.2} />
+          <Tooltip
+            labelFormatter={(v) => `Depth: ${Number(v).toFixed(2)} m`}
+            formatter={(val, name) => [
+              val != null && val !== '' ? `${Number(val).toFixed(1)} kPa` : '—',
+              String(name ?? '')
+            ]}
+          />
+          {showLegend && <Legend verticalAlign="bottom" wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />}
+          {series.map((s) => (
+            <Line
+              key={s.key}
+              type="linear"
+              dataKey={s.key}
+              name={s.name}
+              stroke={s.color}
+              strokeWidth={2}
+              connectNulls
+              dot={{ r: 3 }}
+              activeDot={{ r: 5 }}
+            />
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
 
 type DcpSheetTab = 'DCP_SHEET' | 'BEARING_CAPACITY' | 'PLOT_SUMMARY'
 
@@ -83,86 +194,166 @@ export function DcpTestPanel({
   const toast = useToast()
   const gridRef = useRef<HTMLTableElement>(null)
   const init = initialInput ?? DEFAULT_DCP_INPUT
-  const hydrated = useMemo(() => hydrateDcpExcelRows(init), [init])
+  const hydratedPoints = useMemo(
+    () =>
+      hydrateDcpPoints(
+        init,
+        locationName || testReference || 'POINT 1',
+        init.technicianName || defaultTechName || ''
+      ),
+    [init, locationName, testReference, defaultTechName]
+  )
 
   const [activeTab, setActiveTab] = useState<DcpSheetTab>('DCP_SHEET')
-  const [testPoint, setTestPoint] = useState(init.testPoint ?? locationName ?? testReference ?? '')
-  const [soilProfileNotes, setSoilProfileNotes] = useState(init.soilProfileNotes ?? '')
-  const [weather, setWeather] = useState(init.weather ?? 'SUNNY')
-  const [technicianName, setTechnicianName] = useState(init.technicianName || defaultTechName || '')
+  const [points, setPoints] = useState<DcpPointInput[]>(hydratedPoints)
+  const [activePointIdx, setActivePointIdx] = useState<number>(0)
   const [analystName, setAnalystName] = useState(init.analystName ?? '')
   const [qualityManagerName, setQualityManagerName] = useState(init.qualityManagerName ?? '')
-
-  const [zeroReadingMm, setZeroReadingMm] = useState<number>(hydrated.zeroReadingMm)
-  const [testStartDepthM, setTestStartDepthM] = useState<number>(hydrated.testStartDepthM)
-  const [rodExtensionOffsetMm, setRodExtensionOffsetMm] = useState<number>(hydrated.rodExtensionOffsetMm)
-  const [cbrCorrelation, setCbrCorrelation] = useState<DcpCbrCorrelation>(
-    init.cbrCorrelation ?? 'HEARTLAND_TRL'
-  )
-  const [bearingIntervalM, setBearingIntervalM] = useState<number>(init.bearingIntervalM ?? 0.3)
-  const [bearingFactorOfSafety, setBearingFactorOfSafety] = useState<number>(
-    init.bearingFactorOfSafety ?? 3
-  )
-  const [excelRows, setExcelRows] = useState<DcpExcelRowInput[]>(hydrated.excelRows)
-  const [bearingOverrides, setBearingOverrides] = useState<DcpBearingOverrideInput[]>(
-    init.bearingOverrides ?? []
-  )
 
   const [showPasteBox, setShowPasteBox] = useState(false)
   const [pasteText, setPasteText] = useState('')
   const [exportBusy, setExportBusy] = useState<'point' | 'project' | null>(null)
 
+  const safePointIdx = Math.min(activePointIdx, Math.max(0, points.length - 1))
+  const activePoint = points[safePointIdx] ?? hydratedPoints[0]
+
+  const updateActivePoint = (patch: Partial<DcpPointInput> | ((prev: DcpPointInput) => DcpPointInput)) => {
+    setPoints((prev) =>
+      prev.map((pt, i) => {
+        if (i !== safePointIdx) return pt
+        return typeof patch === 'function' ? patch(pt) : { ...pt, ...patch }
+      })
+    )
+  }
+
+  const primaryPoint = points[0] ?? activePoint
   const draftInput: DcpRawInput = useMemo(
     () => ({
-      initialDepthMm: testStartDepthM * 1000,
-      soilProfileNotes,
+      initialDepthMm: (primaryPoint?.testStartDepthM ?? 0) * 1000,
+      soilProfileNotes: primaryPoint?.soilProfileNotes ?? '',
       includeEmpiricalCbrEstimate: true,
       entryMode: 'HEARTLAND_EXCEL',
-      testPoint,
-      weather,
-      technicianName,
+      testPoint: primaryPoint?.testPoint ?? '',
+      weather: primaryPoint?.weather ?? 'SUNNY',
+      technicianName: primaryPoint?.technicianName ?? '',
       analystName,
       qualityManagerName,
-      zeroReadingMm,
-      testStartDepthM,
-      rodExtensionOffsetMm,
-      cbrCorrelation,
-      bearingIntervalM,
-      bearingFactorOfSafety,
-      excelRows,
-      bearingOverrides,
-      readings: excelRowsToReadings(zeroReadingMm, testStartDepthM, rodExtensionOffsetMm, excelRows)
+      zeroReadingMm: primaryPoint?.zeroReadingMm ?? 0,
+      testStartDepthM: primaryPoint?.testStartDepthM ?? 0,
+      rodExtensionOffsetMm: primaryPoint?.rodExtensionOffsetMm ?? 0,
+      cbrCorrelation: primaryPoint?.cbrCorrelation ?? 'HEARTLAND_TRL',
+      bearingIntervalM: primaryPoint?.bearingIntervalM ?? 0.3,
+      bearingFactorOfSafety: primaryPoint?.bearingFactorOfSafety ?? 3,
+      excelRows: primaryPoint?.excelRows ?? [{ blows: 0, scaleReadingMm: 0 }],
+      bearingOverrides: primaryPoint?.bearingOverrides ?? [],
+      points,
+      readings: excelRowsToReadings(
+        primaryPoint?.zeroReadingMm ?? 0,
+        primaryPoint?.testStartDepthM ?? 0,
+        primaryPoint?.rodExtensionOffsetMm ?? 0,
+        primaryPoint?.excelRows ?? []
+      )
     }),
-    [
-      testPoint,
-      soilProfileNotes,
-      weather,
-      technicianName,
-      analystName,
-      qualityManagerName,
-      zeroReadingMm,
-      testStartDepthM,
-      rodExtensionOffsetMm,
-      cbrCorrelation,
-      bearingIntervalM,
-      bearingFactorOfSafety,
-      excelRows,
-      bearingOverrides
-    ]
+    [points, primaryPoint, analystName, qualityManagerName]
   )
 
-  // Live instant Excel calculation on every keystroke; prefers saved run if identical or live preview
+  // Live instant Excel calculation on every keystroke; prefers saved run when read-only
   const liveCalc = useMemo(() => computeDcpWorkbook(draftInput), [draftInput])
   const liveRes = liveCalc.result
   const displayRes = result?.excelRows && !canEdit ? result : liveRes
+
+  const activePointRes: DcpPointResult = useMemo(() => {
+    const fromPts = displayRes.points?.[safePointIdx]
+    if (fromPts) return fromPts
+    return {
+      pointId: activePoint.pointId || `pt_${safePointIdx + 1}`,
+      testPoint: activePoint.testPoint || `POINT ${safePointIdx + 1}`,
+      soilProfileNotes: activePoint.soilProfileNotes ?? '',
+      weather: activePoint.weather ?? '',
+      technicianName: activePoint.technicianName ?? '',
+      totalBlows: displayRes.totalBlows,
+      initialDepthMm: displayRes.initialDepthMm,
+      finalDepthMm: displayRes.finalDepthMm,
+      totalPenetrationMm: displayRes.totalPenetrationMm,
+      averageDpiMmPerBlow: displayRes.averageDpiMmPerBlow,
+      cbrCorrelation: activePoint.cbrCorrelation ?? displayRes.cbrCorrelation ?? 'HEARTLAND_TRL',
+      zeroReadingMm: activePoint.zeroReadingMm ?? 0,
+      testStartDepthM: activePoint.testStartDepthM ?? 0,
+      rodExtensionOffsetMm: activePoint.rodExtensionOffsetMm ?? 0,
+      intervals: displayRes.intervals ?? [],
+      penetrationCurve: displayRes.penetrationCurve ?? [],
+      dpiCurve: displayRes.dpiCurve ?? [],
+      excelRows: displayRes.excelRows ?? [],
+      cbrStepCurve: displayRes.cbrStepCurve ?? [],
+      bearingCapacity: displayRes.bearingCapacity ?? [],
+      bearingSummary: displayRes.bearingSummary ?? {
+        intervalM: activePoint.bearingIntervalM ?? 0.3,
+        factorOfSafety: activePoint.bearingFactorOfSafety ?? 3,
+        minAllowableKpa: null,
+        maxAllowableKpa: null
+      }
+    }
+  }, [displayRes, safePointIdx, activePoint])
 
   const projectSummaryReq = useAsync(
     () =>
       activeTab === 'PLOT_SUMMARY' && projectId
         ? call<DcpProjectSummaryItem[]>('field:dcpProjectSummary', { projectId })
         : Promise.resolve([] as DcpProjectSummaryItem[]),
-    [activeTab, projectId, result?.totalBlows]
+    [activeTab, projectId, result?.totalBlows, result?.points?.length]
   )
+
+  const handleAddPoint = () => {
+    const newIdx = points.length
+    const newPt: DcpPointInput = {
+      pointId: `pt_${Date.now()}_${newIdx + 1}`,
+      testPoint: `POINT ${newIdx + 1}`,
+      soilProfileNotes: '',
+      weather: activePoint.weather ?? 'SUNNY',
+      technicianName: activePoint.technicianName ?? defaultTechName ?? '',
+      zeroReadingMm: 0,
+      testStartDepthM: 0,
+      rodExtensionOffsetMm: activePoint.rodExtensionOffsetMm ?? 0,
+      cbrCorrelation: activePoint.cbrCorrelation ?? 'HEARTLAND_TRL',
+      bearingIntervalM: activePoint.bearingIntervalM ?? 0.3,
+      bearingFactorOfSafety: activePoint.bearingFactorOfSafety ?? 3,
+      excelRows: [{ blows: 0, scaleReadingMm: 0, rodExtended: false }],
+      bearingOverrides: []
+    }
+    setPoints((prev) => [...prev, newPt])
+    setActivePointIdx(newIdx)
+  }
+
+  const handleDuplicatePoint = (idx: number) => {
+    const src = points[idx]
+    if (!src) return
+    const copyPt: DcpPointInput = {
+      ...src,
+      pointId: `pt_${Date.now()}_${points.length + 1}`,
+      testPoint: `${src.testPoint || `POINT ${idx + 1}`} (Copy)`,
+      excelRows: src.excelRows.map((r) => ({ ...r })),
+      bearingOverrides: src.bearingOverrides ? src.bearingOverrides.map((o) => ({ ...o })) : []
+    }
+    setPoints((prev) => [...prev.slice(0, idx + 1), copyPt, ...prev.slice(idx + 1)])
+    setActivePointIdx(idx + 1)
+  }
+
+  const handleRemovePoint = (idx: number) => {
+    if (points.length <= 1) return
+    setPoints((prev) => prev.filter((_, i) => i !== idx))
+    setActivePointIdx((cur) => {
+      if (cur > idx) return cur - 1
+      if (cur === idx) return Math.max(0, idx - 1)
+      return cur
+    })
+  }
+
+  const excelRows = activePoint.excelRows
+  const setExcelRows = (updater: DcpExcelRowInput[] | ((prev: DcpExcelRowInput[]) => DcpExcelRowInput[])) =>
+    updateActivePoint((pt) => ({
+      ...pt,
+      excelRows: typeof updater === 'function' ? updater(pt.excelRows) : updater
+    }))
 
   const updateRow = (idx: number, patch: Partial<DcpExcelRowInput>) =>
     setExcelRows((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
@@ -173,7 +364,7 @@ export function DcpTestPanel({
       ...prev,
       {
         blows: last?.blows ?? 1,
-        scaleReadingMm: last?.scaleReadingMm ?? zeroReadingMm,
+        scaleReadingMm: last?.scaleReadingMm ?? activePoint.zeroReadingMm,
         rodExtended: false
       }
     ])
@@ -274,77 +465,80 @@ export function DcpTestPanel({
 
   const setOverrideDn = (depthM: number, valStr: string) => {
     const trimmed = valStr.trim()
-    setBearingOverrides((prev) => {
-      const filtered = prev.filter((o) => Math.abs(o.depthM - depthM) > 1e-4)
-      if (!trimmed) return filtered
+    updateActivePoint((pt) => {
+      const prevOverrides = pt.bearingOverrides ?? []
+      const filtered = prevOverrides.filter((o) => Math.abs(o.depthM - depthM) > 1e-4)
+      if (!trimmed) return { ...pt, bearingOverrides: filtered }
       const num = Number(trimmed)
-      if (!Number.isFinite(num) || num <= 0) return prev
-      return [...filtered, { depthM, penetrationIndexMmPerBlow: num }]
+      if (!Number.isFinite(num) || num <= 0) return pt
+      return { ...pt, bearingOverrides: [...filtered, { depthM, penetrationIndexMmPerBlow: num }] }
     })
   }
 
-  // Merge live preview for current test with saved project points in Plot Summary
+  // Merge all live/saved points of current test with other DCP tests in project for Plot Summary
   const plotItems = useMemo(() => {
     const saved = projectSummaryReq.data ?? []
-    const currentItem: DcpProjectSummaryItem = {
-      id: testId ?? 0,
-      testReference: testReference ?? 'CURRENT',
-      testPoint: testPoint || locationName || 'Current Point',
-      locationName: locationName ?? '',
-      testDate: testDate ?? null,
-      status: 'DRAFT',
-      soilDescription: soilProfileNotes,
-      zeroReadingMm,
-      testStartDepthM,
-      totalBlows: displayRes.totalBlows,
-      finalDepthMm: displayRes.finalDepthMm,
-      averageDpiMmPerBlow: displayRes.averageDpiMmPerBlow,
-      bearingCapacity: displayRes.bearingCapacity ?? [],
-      bearingSummary: displayRes.bearingSummary ?? {
-        intervalM: bearingIntervalM,
-        factorOfSafety: bearingFactorOfSafety,
-        minAllowableKpa: null,
-        maxAllowableKpa: null
+    const currentPoints: DcpProjectSummaryItem[] = points.map((pt, idx) => {
+      const ptRes = (displayRes.points?.[idx] ?? (idx === 0 ? activePointRes : undefined))
+      return {
+        id: testId ?? 0,
+        pointId: pt.pointId || `pt_${idx + 1}`,
+        testReference: testReference ?? 'CURRENT',
+        testPoint: pt.testPoint?.trim() || `POINT ${idx + 1}`,
+        locationName: locationName ?? '',
+        testDate: testDate ?? null,
+        status: 'DRAFT',
+        soilDescription: pt.soilProfileNotes ?? '',
+        zeroReadingMm: pt.zeroReadingMm ?? 0,
+        testStartDepthM: pt.testStartDepthM ?? 0,
+        totalBlows: ptRes?.totalBlows ?? 0,
+        finalDepthMm: ptRes?.finalDepthMm ?? 0,
+        averageDpiMmPerBlow: ptRes?.averageDpiMmPerBlow ?? null,
+        bearingCapacity: ptRes?.bearingCapacity ?? [],
+        bearingSummary: ptRes?.bearingSummary ?? {
+          intervalM: pt.bearingIntervalM ?? 0.3,
+          factorOfSafety: pt.bearingFactorOfSafety ?? 3,
+          minAllowableKpa: null,
+          maxAllowableKpa: null
+        }
       }
-    }
-    if (!testId) return [currentItem]
-    const exists = saved.some((s) => s.id === testId)
-    return exists ? saved.map((s) => (s.id === testId ? { ...s, ...currentItem, status: s.status } : s)) : [currentItem, ...saved]
+    })
+    if (!testId) return currentPoints
+    const others = saved.filter((s) => s.id !== testId)
+    return [...currentPoints, ...others]
   }, [
     projectSummaryReq.data,
+    points,
+    displayRes.points,
+    activePointRes,
     testId,
     testReference,
-    testPoint,
     locationName,
-    testDate,
-    soilProfileNotes,
-    zeroReadingMm,
-    testStartDepthM,
-    displayRes,
-    bearingIntervalM,
-    bearingFactorOfSafety
+    testDate
   ])
 
-  const multiPointChartData = useMemo(() => {
-    const depthSet = new Set<number>()
-    for (const item of plotItems) {
-      for (const b of item.bearingCapacity) depthSet.add(b.depthM)
-    }
-    const depths = Array.from(depthSet).sort((a, b) => a - b)
-    return depths.map((d) => {
-      const row: Record<string, number> = { depthM: d }
-      plotItems.forEach((item, idx) => {
-        const match = item.bearingCapacity.find((b) => Math.abs(b.depthM - d) < 1e-4)
-        if (match) row[`pt_${idx}`] = match.allowableBearingKpa
-      })
-      return row
-    })
-  }, [plotItems])
+  const pointSeriesForSummary: AllowableBearingSeries[] = useMemo(
+    () =>
+      plotItems
+        .filter((item) => item.bearingCapacity.length > 0)
+        .map((item, idx) => ({
+          key: `pt_${idx}_${item.id}_${item.pointId ?? item.testPoint}`,
+          name: item.testPoint,
+          color: SERIES_COLORS[idx % SERIES_COLORS.length],
+          rows: item.bearingCapacity
+        })),
+    [plotItems]
+  )
 
-  const excelComputedRows = displayRes.excelRows ?? []
+  const excelComputedRows = activePointRes.excelRows ?? []
   const cbrValues = excelComputedRows
     .map((r) => r.cbrPct)
     .filter((v): v is number => v !== null && Number.isFinite(v))
+
+  const hasPointError = (idx: number) =>
+    points.length === 1
+      ? liveCalc.validation.some((v) => v.severity === 'error')
+      : liveCalc.validation.some((v) => v.severity === 'error' && v.field.startsWith(`points[${idx}].`))
 
   const numInputCls =
     'h-7 w-full bg-transparent px-2 text-right font-mono text-xs outline-none focus:bg-white focus:ring-1 focus:ring-brand-500'
@@ -437,10 +631,87 @@ export function DcpTestPanel({
           </div>
         </div>
 
+        {/* Test Points Selector Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100/80 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Test Points ({points.length}):
+            </span>
+            {points.map((pt, idx) => {
+              const isSelected = idx === safePointIdx
+              const ptRes = displayRes.points?.[idx]
+              const ptErr = hasPointError(idx)
+              const label = pt.testPoint?.trim() || `POINT ${idx + 1}`
+              return (
+                <div
+                  key={pt.pointId || idx}
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-xs transition ${
+                    isSelected
+                      ? 'border-brand-600 bg-brand-600 text-white shadow-sm'
+                      : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActivePointIdx(idx)}
+                    className="flex items-center gap-1.5 font-medium"
+                  >
+                    {ptErr && (
+                      <span
+                        className="inline-block h-2 w-2 rounded-full bg-red-500 ring-1 ring-white"
+                        title="Validation error on this point"
+                      />
+                    )}
+                    <span>{label}</span>
+                    {ptRes && (
+                      <span
+                        className={`font-mono text-[10px] ${isSelected ? 'text-brand-100' : 'text-slate-400'}`}
+                      >
+                        ({ptRes.totalBlows}b / {(ptRes.finalDepthMm / 1000).toFixed(2)}m)
+                      </span>
+                    )}
+                  </button>
+                  {canEdit && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleDuplicatePoint(idx)}
+                        title="Duplicate test point"
+                        className={`ml-0.5 rounded p-0.5 ${
+                          isSelected ? 'text-brand-100 hover:bg-brand-700 hover:text-white' : 'text-slate-400 hover:bg-slate-200 hover:text-slate-700'
+                        }`}
+                      >
+                        <Copy className="h-3 w-3" />
+                      </button>
+                      {points.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePoint(idx)}
+                          title="Remove test point"
+                          className={`rounded p-0.5 ${
+                            isSelected ? 'text-brand-100 hover:bg-red-600 hover:text-white' : 'text-slate-400 hover:bg-red-50 hover:text-red-600'
+                          }`}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {canEdit && (
+            <button type="button" className="btn-secondary btn-sm" onClick={handleAddPoint}>
+              <Plus className="h-3.5 w-3.5" /> Add Point
+            </button>
+          )}
+        </div>
+
         {/* Excel-style Workbook Sheet Tabs */}
         <div className="flex items-center gap-1 border-b border-slate-300 bg-slate-200/70 px-3 pt-1.5">
           {[
-            { id: 'DCP_SHEET' as const, label: `1. ${testPoint || 'DCP Test Sheet'} (${DCP_DOC_META.docNo})` },
+            { id: 'DCP_SHEET' as const, label: `1. ${activePoint.testPoint || 'DCP Test Sheet'} (${DCP_DOC_META.docNo})` },
             { id: 'BEARING_CAPACITY' as const, label: '2. Bearing Capacities' },
             { id: 'PLOT_SUMMARY' as const, label: `3. Plot Summary (${DCP_DOC_META.plotDocNo})` }
           ].map((tab) => {
@@ -514,8 +785,8 @@ export function DcpTestPanel({
                     <input
                       className={textInputCls}
                       disabled={!canEdit}
-                      value={technicianName}
-                      onChange={(e) => setTechnicianName(e.target.value)}
+                      value={activePoint.technicianName ?? ''}
+                      onChange={(e) => updateActivePoint({ technicianName: e.target.value })}
                     />
                   </td>
                   <td className="w-40 border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">
@@ -525,8 +796,8 @@ export function DcpTestPanel({
                     <NumInput
                       className={numInputCls}
                       disabled={!canEdit}
-                      value={zeroReadingMm}
-                      onChangeNumber={(n) => setZeroReadingMm(n)}
+                      value={activePoint.zeroReadingMm}
+                      onChangeNumber={(n) => updateActivePoint({ zeroReadingMm: n })}
                     />
                   </td>
                 </tr>
@@ -537,8 +808,8 @@ export function DcpTestPanel({
                       className={textInputCls}
                       disabled={!canEdit}
                       placeholder="e.g. FOUNDATION_RHS_SURFACE"
-                      value={testPoint}
-                      onChange={(e) => setTestPoint(e.target.value)}
+                      value={activePoint.testPoint}
+                      onChange={(e) => updateActivePoint({ testPoint: e.target.value })}
                     />
                   </td>
                   <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Weather</td>
@@ -546,8 +817,8 @@ export function DcpTestPanel({
                     <input
                       className={textInputCls}
                       disabled={!canEdit}
-                      value={weather}
-                      onChange={(e) => setWeather(e.target.value)}
+                      value={activePoint.weather ?? ''}
+                      onChange={(e) => updateActivePoint({ weather: e.target.value })}
                     />
                   </td>
                   <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">
@@ -557,8 +828,8 @@ export function DcpTestPanel({
                     <NumInput
                       className={numInputCls}
                       disabled={!canEdit}
-                      value={testStartDepthM}
-                      onChangeNumber={(n) => setTestStartDepthM(n)}
+                      value={activePoint.testStartDepthM}
+                      onChangeNumber={(n) => updateActivePoint({ testStartDepthM: n })}
                     />
                   </td>
                 </tr>
@@ -569,8 +840,8 @@ export function DcpTestPanel({
                       className={textInputCls}
                       disabled={!canEdit}
                       placeholder="e.g. Reddish Brown Gravely SILT"
-                      value={soilProfileNotes}
-                      onChange={(e) => setSoilProfileNotes(e.target.value)}
+                      value={activePoint.soilProfileNotes}
+                      onChange={(e) => updateActivePoint({ soilProfileNotes: e.target.value })}
                     />
                   </td>
                   <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">CBR Correlation</td>
@@ -578,8 +849,8 @@ export function DcpTestPanel({
                     <select
                       className={textInputCls}
                       disabled={!canEdit}
-                      value={cbrCorrelation}
-                      onChange={(e) => setCbrCorrelation(e.target.value as DcpCbrCorrelation)}
+                      value={activePoint.cbrCorrelation ?? 'HEARTLAND_TRL'}
+                      onChange={(e) => updateActivePoint({ cbrCorrelation: e.target.value as DcpCbrCorrelation })}
                     >
                       <option value="HEARTLAND_TRL">Heartland / TRL (2.48 - 1.057 log DN)</option>
                       <option value="ASTM_USACE">ASTM D6951 (2.465 - 1.12 log DN)</option>
@@ -592,8 +863,8 @@ export function DcpTestPanel({
                     <NumInput
                       className={numInputCls}
                       disabled={!canEdit}
-                      value={rodExtensionOffsetMm}
-                      onChangeNumber={(n) => setRodExtensionOffsetMm(n)}
+                      value={activePoint.rodExtensionOffsetMm}
+                      onChangeNumber={(n) => updateActivePoint({ rodExtensionOffsetMm: n })}
                     />
                   </td>
                 </tr>
@@ -604,18 +875,18 @@ export function DcpTestPanel({
             <div className="grid grid-cols-5 gap-2 text-xs">
               <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
                 <div className="text-slate-500">Total Blows</div>
-                <div className="font-mono text-sm font-bold text-slate-900">{displayRes.totalBlows}</div>
+                <div className="font-mono text-sm font-bold text-slate-900">{activePointRes.totalBlows}</div>
               </div>
               <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
                 <div className="text-slate-500">Final Depth Corrected</div>
                 <div className="font-mono text-sm font-bold text-slate-900">
-                  {displayRes.finalDepthMm} mm ({(displayRes.finalDepthMm / 1000).toFixed(2)} m)
+                  {activePointRes.finalDepthMm} mm ({(activePointRes.finalDepthMm / 1000).toFixed(2)} m)
                 </div>
               </div>
               <div className="rounded border border-slate-200 bg-brand-50 px-3 py-2">
                 <div className="text-brand-700">Average DPI</div>
                 <div className="font-mono text-sm font-bold text-brand-900">
-                  {displayRes.averageDpiMmPerBlow != null ? `${displayRes.averageDpiMmPerBlow} mm/blow` : '—'}
+                  {activePointRes.averageDpiMmPerBlow != null ? `${activePointRes.averageDpiMmPerBlow} mm/blow` : '—'}
                 </div>
               </div>
               <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
@@ -629,8 +900,8 @@ export function DcpTestPanel({
               <div className="rounded border border-slate-200 bg-emerald-50 px-3 py-2">
                 <div className="text-emerald-700">Allowable BC Range</div>
                 <div className="font-mono text-sm font-bold text-emerald-900">
-                  {displayRes.bearingSummary?.minAllowableKpa != null
-                    ? `${displayRes.bearingSummary.minAllowableKpa.toFixed(1)} – ${displayRes.bearingSummary.maxAllowableKpa?.toFixed(1)} kPa`
+                  {activePointRes.bearingSummary?.minAllowableKpa != null
+                    ? `${activePointRes.bearingSummary.minAllowableKpa.toFixed(1)} – ${activePointRes.bearingSummary.maxAllowableKpa?.toFixed(1)} kPa`
                     : '—'}
                 </div>
               </div>
@@ -795,13 +1066,13 @@ export function DcpTestPanel({
             </div>
 
             {/* Dual Workbook Charts (CBR vs Depth, Blows vs Penetration Depth) */}
-            {displayRes.penetrationCurve.length >= 2 && (
+            {activePointRes.penetrationCurve.length >= 2 && (
               <div className="grid grid-cols-2 gap-4">
                 <div className="h-72 rounded border border-slate-300 bg-white p-3">
                   <div className="mb-1 text-xs font-semibold text-slate-700">CBR (%) vs Depth (mm)</div>
                   <ResponsiveContainer>
                     <LineChart
-                      data={displayRes.cbrStepCurve ?? []}
+                      data={activePointRes.cbrStepCurve ?? []}
                       margin={{ top: 10, right: 20, bottom: 22, left: 8 }}
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -837,7 +1108,7 @@ export function DcpTestPanel({
                   </div>
                   <ResponsiveContainer>
                     <LineChart
-                      data={displayRes.penetrationCurve}
+                      data={activePointRes.penetrationCurve}
                       margin={{ top: 10, right: 20, bottom: 22, left: 8 }}
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -878,7 +1149,7 @@ export function DcpTestPanel({
               <div>
                 <div className="font-bold text-slate-900">{DCP_DOC_META.bcTitle}</div>
                 <div className="text-slate-500">
-                  Document No.: {DCP_DOC_META.bcDocNo} · Test Point: {testPoint || '—'}
+                  Document No.: {DCP_DOC_META.bcDocNo} · Test Point: {activePoint.testPoint || '—'}
                 </div>
               </div>
               <div className="flex items-center gap-4">
@@ -887,10 +1158,11 @@ export function DcpTestPanel({
                   <NumInput
                     className="input h-7 w-20 text-right font-mono text-xs"
                     disabled={!canEdit}
-                    value={bearingIntervalM}
-                    onChangeNumber={setBearingIntervalM}
+                    value={activePoint.bearingIntervalM ?? 0.3}
+                    onChangeNumber={(n) => updateActivePoint({ bearingIntervalM: n })}
                     onBlur={() => {
-                      if (!Number.isFinite(bearingIntervalM) || bearingIntervalM < 0.1) setBearingIntervalM(0.3)
+                      const val = activePoint.bearingIntervalM ?? 0.3
+                      if (!Number.isFinite(val) || val < 0.1) updateActivePoint({ bearingIntervalM: 0.3 })
                     }}
                   />
                 </label>
@@ -899,20 +1171,21 @@ export function DcpTestPanel({
                   <NumInput
                     className="input h-7 w-20 text-right font-mono text-xs"
                     disabled={!canEdit}
-                    value={bearingFactorOfSafety}
-                    onChangeNumber={setBearingFactorOfSafety}
+                    value={activePoint.bearingFactorOfSafety ?? 3}
+                    onChangeNumber={(n) => updateActivePoint({ bearingFactorOfSafety: n })}
                     onBlur={() => {
-                      if (!Number.isFinite(bearingFactorOfSafety) || bearingFactorOfSafety < 1) setBearingFactorOfSafety(3)
+                      const val = activePoint.bearingFactorOfSafety ?? 3
+                      if (!Number.isFinite(val) || val < 1) updateActivePoint({ bearingFactorOfSafety: 3 })
                     }}
                   />
                 </label>
               </div>
             </div>
 
-            {!displayRes.bearingCapacity || displayRes.bearingCapacity.length === 0 ? (
+            {!activePointRes.bearingCapacity || activePointRes.bearingCapacity.length === 0 ? (
               <EmptyState
                 title="No bearing capacity intervals yet"
-                hint={`Reach at least ${bearingIntervalM} m penetration depth on Tab 1 to sample bearing capacities.`}
+                hint={`Reach at least ${activePoint.bearingIntervalM ?? 0.3} m penetration depth on Tab 1 to sample bearing capacities.`}
               />
             ) : (
               <>
@@ -933,10 +1206,10 @@ export function DcpTestPanel({
                       </tr>
                     </thead>
                     <tbody>
-                      {displayRes.bearingCapacity.map((b, i) => (
+                      {activePointRes.bearingCapacity.map((b, i) => (
                         <tr key={b.depthM} className="hover:bg-slate-50">
                           <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-medium text-slate-800">
-                            {i === 0 ? testPoint || locationName || '—' : ''}
+                            {i === 0 ? activePoint.testPoint || locationName || '—' : ''}
                           </td>
                           <td className="border border-slate-300 px-2 py-1 text-right font-mono font-semibold">
                             {b.depthM.toFixed(1)}
@@ -982,49 +1255,26 @@ export function DcpTestPanel({
                   </table>
                 </div>
 
-                {/* Allowable Bearing Capacity vs Depth Chart */}
-                <div className="h-72 rounded border border-slate-300 bg-white p-3">
-                  <div className="mb-1 text-xs font-semibold text-slate-700">
-                    Allowable Bearing Capacity (kPa) vs Depth (m)
-                  </div>
-                  <ResponsiveContainer>
-                    <LineChart
-                      data={displayRes.bearingCapacity}
-                      margin={{ top: 10, right: 20, bottom: 22, left: 10 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis
-                        dataKey="allowableBearingKpa"
-                        type="number"
-                        tick={{ fontSize: 11 }}
-                        label={{ value: 'Allowable Bearing Capacity (kPa)', position: 'insideBottom', offset: -12, fontSize: 11 }}
-                      />
-                      <YAxis
-                        dataKey="depthM"
-                        type="number"
-                        reversed
-                        tick={{ fontSize: 11 }}
-                        label={{ value: 'Depth (m)', angle: -90, position: 'insideLeft', fontSize: 11 }}
-                      />
-                      <Tooltip />
-                      <Line
-                        type="monotone"
-                        dataKey="allowableBearingKpa"
-                        name="Allowable BC (kPa)"
-                        stroke="#1d4ed8"
-                        strokeWidth={2}
-                        dot={{ r: 3 }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
+                {/* Allowable Bearing Capacity vs Depth Chart (Quadrant IV: +X at top, -Y going down) */}
+                <AllowableBearingDepthChart
+                  title={`Allowable Bearing Capacity (kPa) vs Depth (m) — ${activePoint.testPoint || 'Current Point'}`}
+                  heightClass="h-72"
+                  series={[
+                    {
+                      key: 'allowable',
+                      name: activePoint.testPoint || 'Allowable BC (kPa)',
+                      color: SERIES_COLORS[safePointIdx % SERIES_COLORS.length],
+                      rows: activePointRes.bearingCapacity
+                    }
+                  ]}
+                />
 
                 {/* Verbatim Scheme-Design Engineering Notes */}
                 <div className="space-y-1 rounded border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-600">
                   <p>
                     • For cohesive soils, qu = 13.1 × Design N-value is used for unconfined compressive strength qu,
                     undrained cohesion Cu = qu / 2, Ultimate bearing capacity = 5.14 × Cu, and Allowable bearing capacity
-                    is evaluated using Factor of Safety FS = {bearingFactorOfSafety}.
+                    is evaluated using Factor of Safety FS = {activePoint.bearingFactorOfSafety ?? 3}.
                   </p>
                   <p>
                     • Estimates of Allowable Bearing capacity with settlement limited to approximately 25 mm for
@@ -1064,44 +1314,12 @@ export function DcpTestPanel({
               )}
             </div>
 
-            {multiPointChartData.length > 0 && (
-              <div className="h-80 rounded border border-slate-300 bg-white p-3">
-                <div className="mb-1 text-xs font-semibold text-slate-700">
-                  Allowable Bearing Capacity vs Depth — All Project DCP Points
-                </div>
-                <ResponsiveContainer>
-                  <LineChart
-                    data={multiPointChartData}
-                    margin={{ top: 10, right: 20, bottom: 22, left: 10 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis
-                      dataKey="depthM"
-                      type="number"
-                      tick={{ fontSize: 11 }}
-                      label={{ value: 'Depth (m)', position: 'insideBottom', offset: -12, fontSize: 11 }}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 11 }}
-                      label={{ value: 'Allowable BC (kPa)', angle: -90, position: 'insideLeft', fontSize: 11 }}
-                    />
-                    <Tooltip />
-                    <Legend wrapperStyle={{ fontSize: 11 }} />
-                    {plotItems.map((item, idx) => (
-                      <Line
-                        key={`${item.id}-${item.testPoint}`}
-                        type="monotone"
-                        dataKey={`pt_${idx}`}
-                        name={item.testPoint}
-                        stroke={SERIES_COLORS[idx % SERIES_COLORS.length]}
-                        strokeWidth={2}
-                        connectNulls
-                        dot={{ r: 3 }}
-                      />
-                    ))}
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
+            {pointSeriesForSummary.length > 0 && (
+              <AllowableBearingDepthChart
+                title="Allowable Bearing Capacity (kPa) vs Depth (m) — All DCP Points"
+                heightClass="h-80"
+                series={pointSeriesForSummary}
+              />
             )}
 
             <div className="overflow-auto rounded border border-slate-400">
@@ -1120,9 +1338,9 @@ export function DcpTestPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {plotItems.flatMap((item) =>
+                  {plotItems.flatMap((item, itemIdx) =>
                     item.bearingCapacity.map((b, idx) => (
-                      <tr key={`${item.id}-${item.testPoint}-${b.depthM}`} className="hover:bg-slate-50">
+                      <tr key={`${item.id}-${item.pointId ?? itemIdx}-${b.depthM}`} className="hover:bg-slate-50">
                         <td className="border border-slate-300 bg-slate-50 px-2 py-1 font-semibold text-slate-800">
                           {idx === 0 ? `${item.testPoint} (${item.testReference})` : ''}
                         </td>

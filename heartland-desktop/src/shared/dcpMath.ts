@@ -6,6 +6,8 @@ import type {
   DcpExcelRowInput,
   DcpExcelRowResult,
   DcpIntervalResult,
+  DcpPointInput,
+  DcpPointResult,
   DcpRawInput,
   DcpReadingInput,
   DcpResult
@@ -93,6 +95,56 @@ export function hydrateDcpExcelRows(input: DcpRawInput): {
     })
   }
   return { zeroReadingMm, testStartDepthM, rodExtensionOffsetMm, excelRows: rows }
+}
+
+/** Normalize raw DCP input (legacy, single-point Excel, or multi-point) into an array of DCP points. */
+export function hydrateDcpPoints(
+  input: DcpRawInput,
+  fallbackTestPoint = 'POINT 1',
+  fallbackTechnician = ''
+): DcpPointInput[] {
+  if (input.points && input.points.length > 0) {
+    return input.points.map((pt, idx) => ({
+      pointId: pt.pointId?.trim() || `pt_${idx + 1}`,
+      testPoint: pt.testPoint?.trim() || (idx === 0 ? fallbackTestPoint : `POINT ${idx + 1}`),
+      soilProfileNotes: pt.soilProfileNotes ?? '',
+      weather: pt.weather ?? input.weather ?? 'SUNNY',
+      technicianName: pt.technicianName ?? input.technicianName ?? fallbackTechnician,
+      zeroReadingMm: pt.zeroReadingMm ?? 0,
+      testStartDepthM: pt.testStartDepthM ?? 0,
+      rodExtensionOffsetMm: pt.rodExtensionOffsetMm ?? 0,
+      cbrCorrelation: pt.cbrCorrelation ?? input.cbrCorrelation ?? 'HEARTLAND_TRL',
+      bearingIntervalM: pt.bearingIntervalM ?? input.bearingIntervalM ?? 0.3,
+      bearingFactorOfSafety: pt.bearingFactorOfSafety ?? input.bearingFactorOfSafety ?? 3,
+      excelRows:
+        pt.excelRows && pt.excelRows.length > 0
+          ? pt.excelRows.map((r) => ({ ...r, rodExtended: !!r.rodExtended }))
+          : [{ blows: 0, scaleReadingMm: 0, rodExtended: false }],
+      bearingOverrides: pt.bearingOverrides ? [...pt.bearingOverrides] : []
+    }))
+  }
+
+  const hydrated = hydrateDcpExcelRows(input)
+  return [
+    {
+      pointId: 'pt_1',
+      testPoint: input.testPoint?.trim() || fallbackTestPoint,
+      soilProfileNotes: input.soilProfileNotes ?? '',
+      weather: input.weather ?? 'SUNNY',
+      technicianName: input.technicianName ?? fallbackTechnician,
+      zeroReadingMm: hydrated.zeroReadingMm,
+      testStartDepthM: hydrated.testStartDepthM,
+      rodExtensionOffsetMm: hydrated.rodExtensionOffsetMm,
+      cbrCorrelation: input.cbrCorrelation ?? 'HEARTLAND_TRL',
+      bearingIntervalM: input.bearingIntervalM ?? 0.3,
+      bearingFactorOfSafety: input.bearingFactorOfSafety ?? 3,
+      excelRows:
+        hydrated.excelRows.length > 0
+          ? hydrated.excelRows
+          : [{ blows: 0, scaleReadingMm: 0, rodExtended: false }],
+      bearingOverrides: input.bearingOverrides ? [...input.bearingOverrides] : []
+    }
+  ]
 }
 
 /** Convert Heartland Excel rows to legacy cumulative reading pairs for backwards compatibility. */
@@ -199,13 +251,199 @@ export function buildBearingCapacityProfile(
   }
 }
 
+function computeSingleExcelPoint(params: {
+  pointId: string
+  testPoint: string
+  soilProfileNotes: string
+  weather: string
+  technicianName: string
+  zeroReadingMm: number
+  testStartDepthM: number
+  rodExtensionOffsetMm: number
+  correlation: DcpCbrCorrelation
+  intervalM: number
+  factorOfSafety: number
+  rawRows: DcpExcelRowInput[]
+  bearingOverrides?: DcpBearingOverrideInput[]
+}): { pointResult: DcpPointResult; validation: DcpWorkbookValidationItem[] } {
+  const {
+    pointId,
+    testPoint,
+    soilProfileNotes,
+    weather,
+    technicianName,
+    zeroReadingMm,
+    testStartDepthM,
+    rodExtensionOffsetMm,
+    correlation,
+    intervalM,
+    factorOfSafety,
+    rawRows,
+    bearingOverrides
+  } = params
+
+  const validation: DcpWorkbookValidationItem[] = []
+  const intervals: DcpIntervalResult[] = []
+  const excelRowsResult: DcpExcelRowResult[] = []
+  const cbrStepCurve: { depthMm: number; cbrPct: number }[] = []
+
+  if (rawRows.length === 0) {
+    validation.push({
+      severity: 'error',
+      field: 'excelRows',
+      message: 'At least one DCP blow reading row is required.'
+    })
+  }
+
+  const startOffsetMm = testStartDepthM * 1000
+  const row0ReadingMm = roundDcp(zeroReadingMm + startOffsetMm, 1)
+  const row0DepthMm = roundDcp(startOffsetMm, 1)
+
+  excelRowsResult.push({
+    rowIndex: 0,
+    blows: 0,
+    totalBlows: 0,
+    scaleReadingMm: roundDcp(zeroReadingMm, 1),
+    rodExtended: false,
+    readingMm: row0ReadingMm,
+    depthCorrectedMm: row0DepthMm,
+    incrementalRateMmPerBlow: null,
+    cumulativeRateMmPerBlow: null,
+    cbrPct: null
+  })
+
+  let totalBlows = 0
+  let prevReadingMm = row0ReadingMm
+  let prevDepthMm = row0DepthMm
+  let activeShiftMm = startOffsetMm
+
+  rawRows.forEach((row, idx) => {
+    if (!Number.isFinite(row.blows) || row.blows <= 0) {
+      validation.push({
+        severity: 'error',
+        field: `excelRows[${idx}].blows`,
+        message: `Row ${idx + 1}: No. of blows (${row.blows}) must be greater than 0`
+      })
+    }
+    if (row.rodExtended) {
+      activeShiftMm = prevReadingMm - rodExtensionOffsetMm
+    }
+    const readingMm = roundDcp(row.scaleReadingMm + activeShiftMm, 1)
+    if (readingMm < prevReadingMm) {
+      validation.push({
+        severity: 'error',
+        field: `excelRows[${idx}].scaleReadingMm`,
+        message: `Row ${idx + 1}: Corrected reading (${readingMm} mm) cannot be less than previous (${prevReadingMm} mm). If an extension rod was added here, tick "Rod Ext?" on this row.`
+      })
+    }
+    totalBlows += Math.max(0, row.blows)
+    const depthCorrectedMm = roundDcp(readingMm - zeroReadingMm, 1)
+    const deltaPen = roundDcp(readingMm - prevReadingMm, 1)
+    const incrRate = row.blows > 0 ? roundDcp(deltaPen / row.blows, 2) : null
+    const cumPenFromStart = roundDcp(depthCorrectedMm - startOffsetMm, 1)
+    const cumRate = totalBlows > 0 ? roundDcp(cumPenFromStart / totalBlows, 2) : null
+    const cbrPct = deriveCbrPct(incrRate, correlation)
+
+    excelRowsResult.push({
+      rowIndex: idx + 1,
+      blows: row.blows,
+      totalBlows,
+      scaleReadingMm: roundDcp(row.scaleReadingMm, 1),
+      rodExtended: !!row.rodExtended,
+      readingMm,
+      depthCorrectedMm,
+      incrementalRateMmPerBlow: incrRate,
+      cumulativeRateMmPerBlow: cumRate,
+      cbrPct
+    })
+
+    if (cbrPct !== null) {
+      cbrStepCurve.push({ depthMm: prevDepthMm, cbrPct })
+      cbrStepCurve.push({ depthMm: depthCorrectedMm, cbrPct })
+    }
+
+    prevReadingMm = readingMm
+    prevDepthMm = depthCorrectedMm
+  })
+
+  const hasErrors = validation.some((v) => v.severity === 'error')
+  if (!hasErrors) {
+    for (let i = 1; i < excelRowsResult.length; i++) {
+      const prev = excelRowsResult[i - 1]
+      const cur = excelRowsResult[i]
+      intervals.push({
+        fromDepthMm: prev.depthCorrectedMm,
+        toDepthMm: cur.depthCorrectedMm,
+        depthMidMm: roundDcp((prev.depthCorrectedMm + cur.depthCorrectedMm) / 2, 1),
+        deltaBlows: cur.blows,
+        deltaPenetrationMm: roundDcp(cur.depthCorrectedMm - prev.depthCorrectedMm, 1),
+        dpiMmPerBlow: cur.incrementalRateMmPerBlow ?? 0,
+        empiricalCbrEstimatePct: cur.cbrPct
+      })
+    }
+  }
+
+  const lastRow = excelRowsResult[excelRowsResult.length - 1]
+  const totalPenetrationMm = roundDcp(lastRow.depthCorrectedMm - row0DepthMm, 1)
+  const averageDpiMmPerBlow =
+    !hasErrors && lastRow.totalBlows > 0 ? roundDcp(totalPenetrationMm / lastRow.totalBlows, 2) : null
+
+  const penetrationCurve = !hasErrors
+    ? excelRowsResult.map((r) => ({ cumulativeBlows: r.totalBlows, depthMm: r.depthCorrectedMm }))
+    : []
+  const dpiCurve = intervals.map((iv) => ({
+    depthMidMm: iv.depthMidMm,
+    dpiMmPerBlow: iv.dpiMmPerBlow
+  }))
+
+  const bearing = !hasErrors
+    ? buildBearingCapacityProfile(
+        excelRowsResult,
+        testStartDepthM,
+        intervalM,
+        factorOfSafety,
+        bearingOverrides
+      )
+    : { rows: [], summary: { intervalM, factorOfSafety, minAllowableKpa: null, maxAllowableKpa: null } }
+
+  return {
+    validation,
+    pointResult: {
+      pointId,
+      testPoint,
+      soilProfileNotes,
+      weather,
+      technicianName,
+      totalBlows: lastRow.totalBlows,
+      initialDepthMm: row0DepthMm,
+      finalDepthMm: lastRow.depthCorrectedMm,
+      totalPenetrationMm,
+      averageDpiMmPerBlow,
+      cbrCorrelation: correlation,
+      zeroReadingMm,
+      testStartDepthM,
+      rodExtensionOffsetMm,
+      intervals,
+      penetrationCurve,
+      dpiCurve,
+      excelRows: excelRowsResult,
+      cbrStepCurve: !hasErrors ? cbrStepCurve : [],
+      bearingCapacity: bearing.rows,
+      bearingSummary: bearing.summary
+    }
+  }
+}
+
 export function computeDcpWorkbook(input: DcpRawInput): {
   result: DcpResult
   validation: DcpWorkbookValidationItem[]
 } {
   const validation: DcpWorkbookValidationItem[] = []
+  const hasMultiPoints = Array.isArray(input.points) && input.points.length > 0
   const isExcelMode =
-    input.entryMode === 'HEARTLAND_EXCEL' || (input.excelRows !== undefined && input.excelRows.length > 0)
+    hasMultiPoints ||
+    input.entryMode === 'HEARTLAND_EXCEL' ||
+    (input.excelRows !== undefined && input.excelRows.length > 0)
 
   const correlation: DcpCbrCorrelation =
     input.cbrCorrelation ?? (isExcelMode ? 'HEARTLAND_TRL' : 'ASTM_USACE')
@@ -217,130 +455,99 @@ export function computeDcpWorkbook(input: DcpRawInput): {
   const excelRowsResult: DcpExcelRowResult[] = []
   const cbrStepCurve: { depthMm: number; cbrPct: number }[] = []
 
-  let zeroReadingMm = input.zeroReadingMm ?? input.initialDepthMm ?? 0
-  let testStartDepthM = input.testStartDepthM ?? 0
+  const zeroReadingMm = input.zeroReadingMm ?? input.initialDepthMm ?? 0
+  const testStartDepthM = input.testStartDepthM ?? 0
   const rodExtensionOffsetMm = input.rodExtensionOffsetMm ?? 25
 
-  if (isExcelMode) {
-    const rawRows = input.excelRows ?? []
-    if (rawRows.length === 0) {
-      validation.push({
-        severity: 'error',
-        field: 'excelRows',
-        message: 'At least one DCP blow reading row is required.'
+  if (hasMultiPoints) {
+    const pointResults: DcpPointResult[] = []
+    const pts = input.points!
+    const multiCount = pts.length > 1
+
+    pts.forEach((pt, pIdx) => {
+      const pointId = pt.pointId?.trim() || `pt_${pIdx + 1}`
+      const pointLabel = pt.testPoint?.trim() || `POINT ${pIdx + 1}`
+      const ptCorr = pt.cbrCorrelation ?? correlation
+      const ptInterval = pt.bearingIntervalM ?? intervalM
+      const ptFs = pt.bearingFactorOfSafety ?? factorOfSafety
+      const { pointResult, validation: ptVal } = computeSingleExcelPoint({
+        pointId,
+        testPoint: pointLabel,
+        soilProfileNotes: pt.soilProfileNotes ?? '',
+        weather: pt.weather ?? input.weather ?? '',
+        technicianName: pt.technicianName ?? input.technicianName ?? '',
+        zeroReadingMm: pt.zeroReadingMm ?? 0,
+        testStartDepthM: pt.testStartDepthM ?? 0,
+        rodExtensionOffsetMm: pt.rodExtensionOffsetMm ?? 25,
+        correlation: ptCorr,
+        intervalM: ptInterval,
+        factorOfSafety: ptFs,
+        rawRows: pt.excelRows ?? [],
+        bearingOverrides: pt.bearingOverrides
       })
-    }
-
-    const startOffsetMm = testStartDepthM * 1000
-    const row0ReadingMm = roundDcp(zeroReadingMm + startOffsetMm, 1)
-    const row0DepthMm = roundDcp(startOffsetMm, 1)
-
-    excelRowsResult.push({
-      rowIndex: 0,
-      blows: 0,
-      totalBlows: 0,
-      scaleReadingMm: roundDcp(zeroReadingMm, 1),
-      rodExtended: false,
-      readingMm: row0ReadingMm,
-      depthCorrectedMm: row0DepthMm,
-      incrementalRateMmPerBlow: null,
-      cumulativeRateMmPerBlow: null,
-      cbrPct: null
-    })
-
-    let totalBlows = 0
-    let prevReadingMm = row0ReadingMm
-    let prevDepthMm = row0DepthMm
-    let activeShiftMm = startOffsetMm
-
-    rawRows.forEach((row, idx) => {
-      if (!Number.isFinite(row.blows) || row.blows <= 0) {
-        validation.push({
-          severity: 'error',
-          field: `excelRows[${idx}].blows`,
-          message: `Row ${idx + 1}: No. of blows (${row.blows}) must be greater than 0`
-        })
-      }
-      if (row.rodExtended) {
-        activeShiftMm = prevReadingMm - rodExtensionOffsetMm
-      }
-      const readingMm = roundDcp(row.scaleReadingMm + activeShiftMm, 1)
-      if (readingMm < prevReadingMm) {
-        validation.push({
-          severity: 'error',
-          field: `excelRows[${idx}].scaleReadingMm`,
-          message: `Row ${idx + 1}: Corrected reading (${readingMm} mm) cannot be less than previous (${prevReadingMm} mm)`
-        })
-      }
-      totalBlows += Math.max(0, row.blows)
-      const depthCorrectedMm = roundDcp(readingMm - zeroReadingMm, 1)
-      const deltaPen = roundDcp(readingMm - prevReadingMm, 1)
-      const incrRate = row.blows > 0 ? roundDcp(deltaPen / row.blows, 2) : null
-      const cumPenFromStart = roundDcp(depthCorrectedMm - startOffsetMm, 1)
-      const cumRate = totalBlows > 0 ? roundDcp(cumPenFromStart / totalBlows, 2) : null
-      const cbrPct = deriveCbrPct(incrRate, correlation)
-
-      excelRowsResult.push({
-        rowIndex: idx + 1,
-        blows: row.blows,
-        totalBlows,
-        scaleReadingMm: roundDcp(row.scaleReadingMm, 1),
-        rodExtended: !!row.rodExtended,
-        readingMm,
-        depthCorrectedMm,
-        incrementalRateMmPerBlow: incrRate,
-        cumulativeRateMmPerBlow: cumRate,
-        cbrPct
-      })
-
-      if (cbrPct !== null) {
-        cbrStepCurve.push({ depthMm: prevDepthMm, cbrPct })
-        cbrStepCurve.push({ depthMm: depthCorrectedMm, cbrPct })
-      }
-
-      prevReadingMm = readingMm
-      prevDepthMm = depthCorrectedMm
-    })
-
-    const hasErrors = validation.some((v) => v.severity === 'error')
-    if (!hasErrors) {
-      for (let i = 1; i < excelRowsResult.length; i++) {
-        const prev = excelRowsResult[i - 1]
-        const cur = excelRowsResult[i]
-        intervals.push({
-          fromDepthMm: prev.depthCorrectedMm,
-          toDepthMm: cur.depthCorrectedMm,
-          depthMidMm: roundDcp((prev.depthCorrectedMm + cur.depthCorrectedMm) / 2, 1),
-          deltaBlows: cur.blows,
-          deltaPenetrationMm: roundDcp(cur.depthCorrectedMm - prev.depthCorrectedMm, 1),
-          dpiMmPerBlow: cur.incrementalRateMmPerBlow ?? 0,
-          empiricalCbrEstimatePct: cur.cbrPct
-        })
-      }
-    }
-
-    const lastRow = excelRowsResult[excelRowsResult.length - 1]
-    const totalPenetrationMm = roundDcp(lastRow.depthCorrectedMm - row0DepthMm, 1)
-    const averageDpiMmPerBlow =
-      !hasErrors && lastRow.totalBlows > 0 ? roundDcp(totalPenetrationMm / lastRow.totalBlows, 2) : null
-
-    const penetrationCurve = !hasErrors
-      ? excelRowsResult.map((r) => ({ cumulativeBlows: r.totalBlows, depthMm: r.depthCorrectedMm }))
-      : []
-    const dpiCurve = intervals.map((iv) => ({
-      depthMidMm: iv.depthMidMm,
-      dpiMmPerBlow: iv.dpiMmPerBlow
-    }))
-
-    const bearing = !hasErrors
-      ? buildBearingCapacityProfile(
-          excelRowsResult,
-          testStartDepthM,
-          intervalM,
-          factorOfSafety,
-          input.bearingOverrides
+      pointResults.push(pointResult)
+      for (const v of ptVal) {
+        validation.push(
+          multiCount
+            ? {
+                severity: v.severity,
+                field: `points[${pIdx}].${v.field}`,
+                message: `[${pointLabel}] ${v.message}`
+              }
+            : v
         )
-      : { rows: [], summary: { intervalM, factorOfSafety, minAllowableKpa: null, maxAllowableKpa: null } }
+      }
+    })
+
+    const primary = pointResults[0]
+    const primaryCorrelation = primary.cbrCorrelation
+    const correlationNote =
+      primaryCorrelation === 'HEARTLAND_TRL'
+        ? 'CBR estimated using Heartland / TRL ORN 8 workbook equation log10(CBR) = 2.48 - 1.057 * log10(DN). Bearing capacities per Terzaghi & Peck (1967) scheme-design correlation.'
+        : 'Empirical CBR estimated using ASTM D6951 / USACE correlation log10(CBR) = 2.465 - 1.12 * log10(DN), capped at 100%. Correlation only; does not replace laboratory CBR testing.'
+
+    return {
+      validation,
+      result: {
+        totalBlows: primary.totalBlows,
+        initialDepthMm: primary.initialDepthMm,
+        finalDepthMm: primary.finalDepthMm,
+        totalPenetrationMm: primary.totalPenetrationMm,
+        averageDpiMmPerBlow: primary.averageDpiMmPerBlow,
+        includeEmpiricalCbrEstimate: true,
+        correlationNote,
+        intervals: primary.intervals,
+        penetrationCurve: primary.penetrationCurve,
+        dpiCurve: primary.dpiCurve,
+        cbrCorrelation: primary.cbrCorrelation,
+        zeroReadingMm: primary.zeroReadingMm,
+        testStartDepthM: primary.testStartDepthM,
+        rodExtensionOffsetMm: primary.rodExtensionOffsetMm,
+        excelRows: primary.excelRows,
+        cbrStepCurve: primary.cbrStepCurve,
+        bearingCapacity: primary.bearingCapacity,
+        bearingSummary: primary.bearingSummary,
+        points: pointResults
+      }
+    }
+  }
+
+  if (isExcelMode) {
+    const { pointResult, validation: ptVal } = computeSingleExcelPoint({
+      pointId: 'pt_1',
+      testPoint: input.testPoint?.trim() || 'POINT 1',
+      soilProfileNotes: input.soilProfileNotes ?? '',
+      weather: input.weather ?? '',
+      technicianName: input.technicianName ?? '',
+      zeroReadingMm,
+      testStartDepthM,
+      rodExtensionOffsetMm,
+      correlation,
+      intervalM,
+      factorOfSafety,
+      rawRows: input.excelRows ?? [],
+      bearingOverrides: input.bearingOverrides
+    })
 
     const correlationNote =
       correlation === 'HEARTLAND_TRL'
@@ -348,26 +555,27 @@ export function computeDcpWorkbook(input: DcpRawInput): {
         : 'Empirical CBR estimated using ASTM D6951 / USACE correlation log10(CBR) = 2.465 - 1.12 * log10(DN), capped at 100%. Correlation only; does not replace laboratory CBR testing.'
 
     return {
-      validation,
+      validation: ptVal,
       result: {
-        totalBlows: lastRow.totalBlows,
-        initialDepthMm: row0DepthMm,
-        finalDepthMm: lastRow.depthCorrectedMm,
-        totalPenetrationMm,
-        averageDpiMmPerBlow,
+        totalBlows: pointResult.totalBlows,
+        initialDepthMm: pointResult.initialDepthMm,
+        finalDepthMm: pointResult.finalDepthMm,
+        totalPenetrationMm: pointResult.totalPenetrationMm,
+        averageDpiMmPerBlow: pointResult.averageDpiMmPerBlow,
         includeEmpiricalCbrEstimate: true,
         correlationNote,
-        intervals,
-        penetrationCurve,
-        dpiCurve,
+        intervals: pointResult.intervals,
+        penetrationCurve: pointResult.penetrationCurve,
+        dpiCurve: pointResult.dpiCurve,
         cbrCorrelation: correlation,
         zeroReadingMm,
         testStartDepthM,
         rodExtensionOffsetMm,
-        excelRows: excelRowsResult,
-        cbrStepCurve: !hasErrors ? cbrStepCurve : [],
-        bearingCapacity: bearing.rows,
-        bearingSummary: bearing.summary
+        excelRows: pointResult.excelRows,
+        cbrStepCurve: pointResult.cbrStepCurve,
+        bearingCapacity: pointResult.bearingCapacity,
+        bearingSummary: pointResult.bearingSummary,
+        points: [pointResult]
       }
     }
   }

@@ -54,6 +54,33 @@ export const sptInputSchema = z.object({
   excelRows: z.array(sptExcelRowInputSchema).max(500).optional()
 })
 
+const dcpExcelRowSchema = z.object({
+  blows: z.number().int().min(1, 'Blows per reading must be >= 1').max(500),
+  scaleReadingMm: nonNeg.max(5000),
+  rodExtended: z.boolean().optional().default(false)
+})
+
+const dcpBearingOverrideSchema = z.object({
+  depthM: pos.max(100),
+  penetrationIndexMmPerBlow: pos.max(2000)
+})
+
+export const dcpPointInputSchema = z.object({
+  pointId: z.string().trim().max(60).optional(),
+  testPoint: z.string().trim().max(120).optional().default(''),
+  soilProfileNotes: z.string().trim().max(500).optional().default(''),
+  weather: z.string().trim().max(60).optional().default(''),
+  technicianName: z.string().trim().max(120).optional().default(''),
+  zeroReadingMm: nonNeg.max(5000).default(0),
+  testStartDepthM: nonNeg.max(100).default(0),
+  rodExtensionOffsetMm: nonNeg.max(500).default(0),
+  cbrCorrelation: z.enum(['HEARTLAND_TRL', 'ASTM_USACE']).optional(),
+  bearingIntervalM: pos.max(10).optional(),
+  bearingFactorOfSafety: pos.max(20).optional(),
+  excelRows: z.array(dcpExcelRowSchema).min(1, 'At least one DCP reading row is required').max(500),
+  bearingOverrides: z.array(dcpBearingOverrideSchema).max(200).optional()
+})
+
 export const dcpInputSchema = z
   .object({
     initialDepthMm: nonNeg.max(5000).default(0),
@@ -80,28 +107,15 @@ export const dcpInputSchema = z
     cbrCorrelation: z.enum(['HEARTLAND_TRL', 'ASTM_USACE']).optional(),
     bearingIntervalM: pos.max(10).optional(),
     bearingFactorOfSafety: pos.max(20).optional(),
-    excelRows: z
-      .array(
-        z.object({
-          blows: z.number().int().min(1, 'Blows per reading must be >= 1').max(500),
-          scaleReadingMm: nonNeg.max(5000),
-          rodExtended: z.boolean().optional().default(false)
-        })
-      )
-      .max(500)
-      .optional(),
-    bearingOverrides: z
-      .array(
-        z.object({
-          depthM: pos.max(100),
-          penetrationIndexMmPerBlow: pos.max(2000)
-        })
-      )
-      .max(200)
-      .optional()
+    excelRows: z.array(dcpExcelRowSchema).max(500).optional(),
+    bearingOverrides: z.array(dcpBearingOverrideSchema).max(200).optional(),
+    points: z.array(dcpPointInputSchema).min(1).max(30).optional()
   })
   .refine(
-    (d) => (d.excelRows && d.excelRows.length >= 1) || d.readings.length >= 2,
+    (d) =>
+      (d.points && d.points.length >= 1) ||
+      (d.excelRows && d.excelRows.length >= 1) ||
+      d.readings.length >= 2,
     { message: 'At least two DCP readings (or one Excel reading row) are required' }
   )
 

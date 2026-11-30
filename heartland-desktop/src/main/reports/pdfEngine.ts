@@ -1285,56 +1285,143 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
     case 'DCP': {
       const r = res as unknown as DcpResult
       const dIn = raw as DcpRawInput | undefined
-      drawKeyValueGrid(doc, [
-        ['Depth span', `${r.initialDepthMm} – ${r.finalDepthMm} mm`],
-        ['Total blows / Penetration', `${r.totalBlows} blows / ${r.totalPenetrationMm} mm`],
-        ['Average DPI', r.averageDpiMmPerBlow != null ? `${r.averageDpiMmPerBlow} mm/blow` : '—'],
-        ['Profile notes', dIn?.soilProfileNotes || '—']
-      ])
-      drawTable(
-        doc,
-        r.includeEmpiricalCbrEstimate
-          ? ['Depth (mm)', 'Δ Blows', 'Δ Pen (mm)', 'DPI (mm/blow)', 'Emp. CBR (%)']
-          : ['Depth (mm)', 'Δ Blows', 'Δ Pen (mm)', 'DPI (mm/blow)'],
-        r.intervals.map((iv) =>
+      const dcpPoints =
+        r.points && r.points.length > 0
+          ? r.points
+          : [
+              {
+                pointId: 'pt_1',
+                testPoint: dIn?.testPoint || 'POINT 1',
+                soilProfileNotes: dIn?.soilProfileNotes || '',
+                weather: dIn?.weather || '',
+                technicianName: dIn?.technicianName || '',
+                totalBlows: r.totalBlows,
+                initialDepthMm: r.initialDepthMm,
+                finalDepthMm: r.finalDepthMm,
+                totalPenetrationMm: r.totalPenetrationMm,
+                averageDpiMmPerBlow: r.averageDpiMmPerBlow,
+                cbrCorrelation: r.cbrCorrelation ?? 'HEARTLAND_TRL',
+                zeroReadingMm: r.zeroReadingMm ?? 0,
+                testStartDepthM: r.testStartDepthM ?? 0,
+                rodExtensionOffsetMm: r.rodExtensionOffsetMm ?? 25,
+                intervals: r.intervals,
+                penetrationCurve: r.penetrationCurve,
+                dpiCurve: r.dpiCurve,
+                excelRows: r.excelRows ?? [],
+                cbrStepCurve: r.cbrStepCurve ?? [],
+                bearingCapacity: r.bearingCapacity ?? [],
+                bearingSummary: r.bearingSummary ?? { intervalM: 0.3, factorOfSafety: 3, minAllowableKpa: null, maxAllowableKpa: null }
+              }
+            ]
+      const multiPts = dcpPoints.length > 1
+      const chartPalette = ['#1d4ed8', '#0f766e', '#b45309', '#7c3aed', '#be123c', '#0369a1']
+
+      dcpPoints.forEach((pt, idx) => {
+        if (multiPts) {
+          ensureSpace(doc, 80)
+          doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0f172a').text(`Test Point ${idx + 1}: ${pt.testPoint}`, 42)
+          doc.moveDown(0.25)
+        }
+        drawKeyValueGrid(doc, [
+          ['Test point / Depth span', `${pt.testPoint} | ${pt.initialDepthMm} – ${pt.finalDepthMm} mm`],
+          ['Total blows / Penetration', `${pt.totalBlows} blows / ${pt.totalPenetrationMm} mm`],
+          ['Average DPI', pt.averageDpiMmPerBlow != null ? `${pt.averageDpiMmPerBlow} mm/blow` : '—'],
+          ['Profile notes', pt.soilProfileNotes || dIn?.soilProfileNotes || '—']
+        ])
+        drawTable(
+          doc,
           r.includeEmpiricalCbrEstimate
-            ? [`${iv.fromDepthMm}–${iv.toDepthMm}`, String(iv.deltaBlows), String(iv.deltaPenetrationMm), iv.dpiMmPerBlow.toFixed(2), iv.empiricalCbrEstimatePct != null ? String(iv.empiricalCbrEstimatePct) : '—']
-            : [`${iv.fromDepthMm}–${iv.toDepthMm}`, String(iv.deltaBlows), String(iv.deltaPenetrationMm), iv.dpiMmPerBlow.toFixed(2)]
+            ? ['Depth (mm)', 'Δ Blows', 'Δ Pen (mm)', 'DPI (mm/blow)', 'Emp. CBR (%)']
+            : ['Depth (mm)', 'Δ Blows', 'Δ Pen (mm)', 'DPI (mm/blow)'],
+          pt.intervals.map((iv) =>
+            r.includeEmpiricalCbrEstimate
+              ? [`${iv.fromDepthMm}–${iv.toDepthMm}`, String(iv.deltaBlows), String(iv.deltaPenetrationMm), iv.dpiMmPerBlow.toFixed(2), iv.empiricalCbrEstimatePct != null ? String(iv.empiricalCbrEstimatePct) : '—']
+              : [`${iv.fromDepthMm}–${iv.toDepthMm}`, String(iv.deltaBlows), String(iv.deltaPenetrationMm), iv.dpiMmPerBlow.toFixed(2)]
+          )
         )
-      )
-      if (r.penetrationCurve.length >= 2) {
-        ensureSpace(doc, 180)
+        if (pt.bearingCapacity.length > 0) {
+          ensureSpace(doc, 80)
+          doc.font('Helvetica-Bold').fontSize(9).fillColor('#1e293b').text(
+            `Evaluation of Bearing Capacities${multiPts ? ` — ${pt.testPoint}` : ''} (HLE/TF/S/1-1)`,
+            42
+          )
+          doc.moveDown(0.3)
+          drawTable(
+            doc,
+            ['Depth (m)', 'DN (mm/blow)', 'Approx. N', 'qu (kPa)', 'Cu (kPa)', 'Ult. BC (kPa)', 'Allow. BC (kPa)'],
+            pt.bearingCapacity.map((b) => [
+              b.depthM.toFixed(2),
+              b.penetrationIndexMmPerBlow.toFixed(2),
+              b.approxNValue.toFixed(2),
+              b.ucsQuKpa.toFixed(1),
+              b.undrainedCohesionCuKpa.toFixed(1),
+              b.ultimateBearingKpa.toFixed(1),
+              b.allowableBearingKpa.toFixed(1)
+            ])
+          )
+        }
+      })
+
+      const bcSeries = dcpPoints
+        .filter((pt) => pt.bearingCapacity.length >= 2)
+        .map((pt, idx) => ({
+          name: pt.testPoint,
+          color: chartPalette[idx % chartPalette.length],
+          drawLine: true,
+          points: [...pt.bearingCapacity]
+            .sort((a, b) => a.depthM - b.depthM)
+            .map((b) => ({ x: b.allowableBearingKpa, y: -b.depthM }))
+        }))
+
+      if (bcSeries.length > 0) {
+        const allBcPts = bcSeries.flatMap((s) => s.points)
+        const maxAllow = Math.max(10, ...allBcPts.map((p) => p.x))
+        const maxDepthAbs = Math.max(0.3, ...allBcPts.map((p) => Math.abs(p.y)))
+        const niceMaxX = Math.ceil(maxAllow * 1.1)
+        const niceMaxDepth = Math.ceil(maxDepthAbs / 0.3) * 0.3
+        ensureSpace(doc, 210)
         drawLineChart(doc, {
           x: 42,
           y: doc.y,
           width: doc.page.width - 84,
-          height: 165,
+          height: 195,
+          title: 'Allowable Bearing Capacity (kPa) vs Depth (m)',
+          xLabel: 'Allowable Bearing Capacity (kPa)',
+          yLabel: 'Depth (m)',
+          xAxisPosition: 'top',
+          xDomain: [0, niceMaxX],
+          yDomain: [-niceMaxDepth, 0],
+          reverseY: false,
+          showLegend: bcSeries.length > 1,
+          series: bcSeries
+        })
+        doc.y += 205
+      }
+
+      const penSeries = dcpPoints
+        .filter((pt) => pt.penetrationCurve.length >= 2)
+        .map((pt, idx) => ({
+          name: pt.testPoint,
+          color: chartPalette[idx % chartPalette.length],
+          points: pt.penetrationCurve.map((c) => ({ x: c.cumulativeBlows, y: c.depthMm }))
+        }))
+      if (penSeries.length > 0) {
+        ensureSpace(doc, 185)
+        drawLineChart(doc, {
+          x: 42,
+          y: doc.y,
+          width: doc.page.width - 84,
+          height: 170,
           title: 'DCP Penetration Depth vs Cumulative Blows',
           xLabel: 'Cumulative Blows',
           yLabel: 'Depth (mm)',
           reverseY: true,
-          series: [{ name: 'Depth', color: '#245cb8', points: r.penetrationCurve.map((c) => ({ x: c.cumulativeBlows, y: c.depthMm })) }]
+          showLegend: penSeries.length > 1,
+          series: penSeries
         })
-        doc.y += 174
+        doc.y += 180
       }
-      if (r.bearingCapacity && r.bearingCapacity.length > 0) {
-        ensureSpace(doc, 90)
-        doc.font('Helvetica-Bold').fontSize(9).fillColor('#1e293b').text('Evaluation of Bearing Capacities Using DCP Data (HLE/TF/S/1-1)', 42)
-        doc.moveDown(0.3)
-        drawTable(
-          doc,
-          ['Depth (m)', 'DN (mm/blow)', 'Approx. N', 'qu (kPa)', 'Cu (kPa)', 'Ult. BC (kPa)', 'Allow. BC (kPa)'],
-          r.bearingCapacity.map((b) => [
-            b.depthM.toFixed(2),
-            b.penetrationIndexMmPerBlow.toFixed(2),
-            b.approxNValue.toFixed(2),
-            b.ucsQuKpa.toFixed(1),
-            b.undrainedCohesionCuKpa.toFixed(1),
-            b.ultimateBearingKpa.toFixed(1),
-            b.allowableBearingKpa.toFixed(1)
-          ])
-        )
-      }
+
       doc.font('Helvetica').fontSize(8).fillColor('#475569').text(r.correlationNote, 42)
       break
     }

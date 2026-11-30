@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { computeDcpWorkbook, computeDcpBearingRow, hydrateDcpExcelRows, excelRowsToReadings } from '../src/shared/dcpMath'
+import { computeDcpWorkbook, computeDcpBearingRow, hydrateDcpExcelRows, hydrateDcpPoints, excelRowsToReadings } from '../src/shared/dcpMath'
 import type { DcpRawInput } from '../src/shared/field'
+import { dcpInputSchema } from '../src/shared/schemas-field'
 import { makeCtx, seedDirector, seedUser } from './helpers'
 import { createClient } from '../src/main/services/clients'
 import { createProject } from '../src/main/services/projects'
 import { createLocation } from '../src/main/services/sitedata'
 import { createFieldTest, saveFieldMeasurements, calculateFieldTest, listFieldStandards } from '../src/main/services/fieldTests'
 import { generateDcpXlsxBuffer, getDcpProjectSummary } from '../src/main/services/dcpExport'
+import { generateReport, getReportPreviewBase64 } from '../src/main/services/reports'
 
 describe('DCP Excel-Format Engineering Math', () => {
   it('computes exact Nakayomba FDN_RHS_SURFACE rows including rod extension and CBR %', () => {
@@ -233,6 +235,163 @@ describe('DCP Excel Export & Multi-Point Summary', () => {
       const projXlsx = generateDcpXlsxBuffer(t.ctx.db, tech, { projectId: proj.id })
       expect(projXlsx.sheetCount).toBe(3)
       expect(projXlsx.buffer.length).toBeGreaterThan(2000)
+    } finally {
+      t.cleanup()
+    }
+  })
+
+  it('supports multiple DCP test points within a single DCP investigation (math, schema, XLSX, summary, PDF)', async () => {
+    const multiInput: DcpRawInput = {
+      initialDepthMm: 0,
+      soilProfileNotes: 'Silty Clay',
+      includeEmpiricalCbrEstimate: true,
+      entryMode: 'HEARTLAND_EXCEL',
+      readings: [],
+      points: [
+        {
+          pointId: 'pt_a',
+          testPoint: 'FDN_RHS_SURFACE',
+          soilProfileNotes: 'Reddish Brown Silt',
+          weather: 'SUNNY',
+          technicianName: 'Tech A',
+          zeroReadingMm: 75,
+          testStartDepthM: 0,
+          rodExtensionOffsetMm: 25,
+          cbrCorrelation: 'HEARTLAND_TRL',
+          bearingIntervalM: 0.3,
+          bearingFactorOfSafety: 3,
+          excelRows: [
+            { blows: 2, scaleReadingMm: 220 },
+            { blows: 4, scaleReadingMm: 420 },
+            { blows: 5, scaleReadingMm: 710 }
+          ]
+        },
+        {
+          pointId: 'pt_b',
+          testPoint: 'FDN_LHS_BTTM',
+          soilProfileNotes: 'Firm Sandy Clay',
+          weather: 'CLOUDY',
+          technicianName: 'Tech A',
+          zeroReadingMm: 100,
+          testStartDepthM: 2,
+          rodExtensionOffsetMm: 25,
+          cbrCorrelation: 'HEARTLAND_TRL',
+          bearingIntervalM: 0.3,
+          bearingFactorOfSafety: 3,
+          excelRows: [
+            { blows: 3, scaleReadingMm: 250 },
+            { blows: 4, scaleReadingMm: 460 },
+            { blows: 6, scaleReadingMm: 740 }
+          ]
+        },
+        {
+          pointId: 'pt_c',
+          testPoint: 'ANC_RHS_SURFACE',
+          soilProfileNotes: 'Lateritic Gravel',
+          weather: 'SUNNY',
+          technicianName: 'Tech A',
+          zeroReadingMm: 50,
+          testStartDepthM: 0,
+          rodExtensionOffsetMm: 25,
+          cbrCorrelation: 'HEARTLAND_TRL',
+          bearingIntervalM: 0.3,
+          bearingFactorOfSafety: 3,
+          excelRows: [
+            { blows: 2, scaleReadingMm: 190 },
+            { blows: 4, scaleReadingMm: 380 },
+            { blows: 4, scaleReadingMm: 120, rodExtended: true },
+            { blows: 5, scaleReadingMm: 340 }
+          ]
+        }
+      ]
+    }
+
+    // Schema & hydration checks
+    const parsedSchema = dcpInputSchema.parse(multiInput)
+    expect(parsedSchema.points).toHaveLength(3)
+    const hydrated = hydrateDcpPoints(multiInput)
+    expect(hydrated).toHaveLength(3)
+
+    // Math calculation for all 3 points
+    const calc = computeDcpWorkbook(multiInput)
+    expect(calc.validation.filter((v) => v.severity === 'error')).toHaveLength(0)
+    expect(calc.result.points).toHaveLength(3)
+    expect(calc.result.points![0].totalBlows).toBe(11)
+    expect(calc.result.points![1].initialDepthMm).toBe(2000)
+    expect(calc.result.points![2].totalBlows).toBe(15)
+    expect(calc.result.points![2].bearingCapacity.length).toBeGreaterThanOrEqual(2)
+
+    // Validation prefixes point label when multi-point error occurs
+    const errCalc = computeDcpWorkbook({
+      ...multiInput,
+      points: [
+        multiInput.points![0],
+        {
+          ...multiInput.points![1],
+          excelRows: [
+            { blows: 3, scaleReadingMm: 400 },
+            { blows: 2, scaleReadingMm: 120 }
+          ]
+        }
+      ]
+    })
+    const ptErrs = errCalc.validation.filter((v) => v.severity === 'error')
+    expect(ptErrs.length).toBe(1)
+    expect(ptErrs[0].field).toContain('points[1].')
+    expect(ptErrs[0].message).toContain('[FDN_LHS_BTTM]')
+    expect(ptErrs[0].message).toContain('Rod Ext?')
+
+    // DB persistence, XLSX export, summary & PDF report generation
+    const t = makeCtx()
+    try {
+      const dir = await seedDirector(t.ctx)
+      const tech = await seedUser(t.ctx, dir, 'tech_multi_dcp', 'TECHNICIAN')
+      const eng = await seedUser(t.ctx, dir, 'eng_multi_dcp', 'ENGINEER')
+      const client = createClient(t.ctx.db, dir, { name: 'UNRA' })
+      const proj = createProject(t.ctx.db, dir, {
+        reference: 'PRJ-DCP-MULTI',
+        name: 'Multi-Point DCP Bridge',
+        clientId: client.id,
+        location: 'Mbale',
+        projectType: 'Geotechnical Investigation',
+        assignments: [
+          { userId: tech.id, role: 'TECHNICIAN' },
+          { userId: eng.id, role: 'ENGINEER' }
+        ]
+      })
+      const loc = createLocation(t.ctx.db, tech, {
+        projectId: proj.id,
+        name: 'Bridge Abutments'
+      })
+      const dcpStd = listFieldStandards(t.ctx.db, { testTypeCode: 'DCP' })[0].id
+      const ft = createFieldTest(t.ctx.db, tech, {
+        projectId: proj.id,
+        locationId: loc.id,
+        testTypeCode: 'DCP',
+        standardEditionId: dcpStd,
+        testReference: 'FT-DCP-MULTI-01'
+      })
+
+      saveFieldMeasurements(t.ctx.db, tech, { id: ft.id, rawInput: multiInput })
+      calculateFieldTest(t.ctx.db, tech, { id: ft.id })
+
+      const summary = getDcpProjectSummary(t.ctx.db, tech, proj.id)
+      expect(summary).toHaveLength(3)
+      expect(summary.map((s) => s.testPoint)).toEqual(['FDN_RHS_SURFACE', 'FDN_LHS_BTTM', 'ANC_RHS_SURFACE'])
+
+      // 3 DCP sheets + 3 BC sheets + 1 consolidated Plot sheet = 7 sheets
+      const xlsx = generateDcpXlsxBuffer(t.ctx.db, tech, { id: ft.id })
+      expect(xlsx.sheetCount).toBe(7)
+      expect(xlsx.buffer.subarray(0, 4).toString('ascii')).toBe('PK\x03\x04')
+
+      // PDF report with multi-point Quadrant-IV Allowable BC chart renders cleanly
+      const report = await generateReport(t.ctx, eng, {
+        projectId: proj.id,
+        reportKind: 'INDIVIDUAL_FIELD',
+        targetId: ft.id
+      })
+      const preview = getReportPreviewBase64(t.ctx, eng, report.revisions[0].id)
+      expect(Buffer.from(preview.base64, 'base64').subarray(0, 5).toString('ascii')).toBe('%PDF-')
     } finally {
       t.cleanup()
     }
