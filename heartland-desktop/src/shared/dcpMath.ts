@@ -296,8 +296,10 @@ function computeSingleExcelPoint(params: {
   }
 
   const startOffsetMm = testStartDepthM * 1000
-  const row0ReadingMm = roundDcp(zeroReadingMm + startOffsetMm, 1)
-  const row0DepthMm = roundDcp(startOffsetMm, 1)
+  // The reference workbook keeps the zero row at the entered DCP zero reading.
+  // Starting depth is applied to measured rows, not to this baseline.
+  const row0ReadingMm = roundDcp(zeroReadingMm, 1)
+  const row0DepthMm = roundDcp(zeroReadingMm, 1)
 
   excelRowsResult.push({
     rowIndex: 0,
@@ -339,8 +341,11 @@ function computeSingleExcelPoint(params: {
     totalBlows += Math.max(0, row.blows)
     const depthCorrectedMm = roundDcp(readingMm - zeroReadingMm, 1)
     const deltaPen = roundDcp(readingMm - prevReadingMm, 1)
-    const incrRate = row.blows > 0 ? roundDcp(deltaPen / row.blows, 2) : null
-    const cumPenFromStart = roundDcp(depthCorrectedMm - startOffsetMm, 1)
+    // Excel calculates the first interval rate from the zero reading to the
+    // first corrected penetration; subsequent intervals use the reading delta.
+    const ratePenetration = idx === 0 ? depthCorrectedMm : deltaPen
+    const incrRate = row.blows > 0 ? roundDcp(ratePenetration / row.blows, 2) : null
+    const cumPenFromStart = depthCorrectedMm
     const cumRate = totalBlows > 0 ? roundDcp(cumPenFromStart / totalBlows, 2) : null
     const cbrPct = deriveCbrPct(incrRate, correlation)
 
@@ -384,7 +389,7 @@ function computeSingleExcelPoint(params: {
   }
 
   const lastRow = excelRowsResult[excelRowsResult.length - 1]
-  const totalPenetrationMm = roundDcp(lastRow.depthCorrectedMm - row0DepthMm, 1)
+  const totalPenetrationMm = roundDcp(lastRow.depthCorrectedMm, 1)
   const averageDpiMmPerBlow =
     !hasErrors && lastRow.totalBlows > 0 ? roundDcp(totalPenetrationMm / lastRow.totalBlows, 2) : null
 

@@ -384,15 +384,15 @@ function buildDcpPointSheets(
     blows: 0,
     totalBlows: 0,
     scaleReadingMm: zeroReadingMm,
-    readingMm: zeroReadingMm + testStartDepthM * 1000,
-    depthCorrectedMm: testStartDepthM * 1000
+    readingMm: zeroReadingMm,
+    depthCorrectedMm: zeroReadingMm
   }
   dcpRows.push([
     { value: 0, style: 6 },
     { value: row0.totalBlows, formula: 'A10', style: 6 },
     { value: row0.scaleReadingMm, formula: 'J7', style: 6 },
-    { value: row0.readingMm, formula: 'J7+J8*1000', style: 6 },
-    { value: row0.depthCorrectedMm, formula: 'D10-C10', style: 6 },
+    { value: row0.readingMm, formula: 'J7', style: 6 },
+    { value: row0.depthCorrectedMm, formula: 'D10', style: 6 },
     { value: '', style: 5 },
     { value: '', style: 5 },
     { value: '', style: 5 },
@@ -423,6 +423,7 @@ function buildDcpPointSheets(
         correlation === 'HEARTLAND_TRL'
           ? `10^(2.48-1.057*LOG10(F${sheetRow}))`
           : `MIN(100,10^(2.465-1.12*LOG10(F${sheetRow})))`
+      const rateFormula = i === 0 ? `E${sheetRow}/A${sheetRow}` : `(E${sheetRow}-E${sheetRow - 1})/A${sheetRow}`
 
       leftCells = [
         { value: dr.blows, style: 6 },
@@ -432,12 +433,12 @@ function buildDcpPointSheets(
         { value: dr.depthCorrectedMm, formula: `D${sheetRow}-$C$10`, style: 6 },
         {
           value: dr.incrementalRateMmPerBlow ?? '',
-          formula: `(D${sheetRow}-D${sheetRow - 1})/A${sheetRow}`,
+          formula: rateFormula,
           style: 6
         },
         {
           value: dr.cumulativeRateMmPerBlow ?? '',
-          formula: `(E${sheetRow}-$E$10)/B${sheetRow}`,
+          formula: `E${sheetRow}/B${sheetRow}`,
           style: 6
         },
         { value: dr.cbrPct ?? '', formula: cbrFormula, style: 6 },

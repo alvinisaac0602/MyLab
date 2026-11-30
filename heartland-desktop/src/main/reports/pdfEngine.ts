@@ -31,6 +31,7 @@ import type {
 } from '@shared/lab'
 import type {
   DcpRawInput,
+  DcpPointResult,
   DcpResult,
   FdtRawInput,
   FdtResult,
@@ -1362,16 +1363,41 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
         }
       })
 
-      const bcSeries = dcpPoints
-        .filter((pt) => pt.bearingCapacity.length >= 2)
-        .map((pt, idx) => ({
-          name: pt.testPoint,
-          color: chartPalette[idx % chartPalette.length],
-          drawLine: true,
-          points: [...pt.bearingCapacity]
-            .sort((a, b) => a.depthM - b.depthM)
-            .map((b) => ({ x: b.allowableBearingKpa, y: -b.depthM }))
-        }))
+      const bearingPoints = dcpPoints
+        .filter((pt) => pt.bearingCapacity.length > 0)
+        .slice()
+        .sort((a, b) => a.testStartDepthM - b.testStartDepthM)
+      const bearingGroups: DcpPointResult[][] = []
+      for (const pt of bearingPoints) {
+        const group = bearingGroups[bearingGroups.length - 1]
+        const previous = group?.[group.length - 1]
+        if (
+          group &&
+          previous &&
+          pt.testStartDepthM > previous.testStartDepthM + 0.01 &&
+          Math.abs(previous.finalDepthMm / 1000 - pt.testStartDepthM) <= 0.1
+        ) {
+          group.push(pt)
+        } else {
+          bearingGroups.push([pt])
+        }
+      }
+      const bcSeries = bearingGroups
+        .map((group, idx) => {
+          const rowsByDepth = new Map<number, (typeof group)[number]['bearingCapacity'][number]>()
+          for (const pt of group) {
+            for (const row of pt.bearingCapacity) rowsByDepth.set(Number(row.depthM.toFixed(2)), row)
+          }
+          return {
+            name: group.map((pt) => pt.testPoint).join(' → '),
+            color: chartPalette[idx % chartPalette.length],
+            drawLine: true,
+            points: Array.from(rowsByDepth.entries())
+              .sort(([a], [b]) => a - b)
+              .map(([depthM, row]) => ({ x: row.allowableBearingKpa, y: -depthM }))
+          }
+        })
+        .filter((series) => series.points.length >= 2)
 
       if (bcSeries.length > 0) {
         const allBcPts = bcSeries.flatMap((s) => s.points)

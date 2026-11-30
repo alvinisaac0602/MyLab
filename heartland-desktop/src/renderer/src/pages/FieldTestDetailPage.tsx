@@ -70,6 +70,7 @@ export function FieldTestDetailPage() {
     test.resultsHistory.find((r) => r.isCurrent) ??
     test.resultsHistory[0] ??
     null
+  const currentRun = test.resultsHistory.find((r) => r.isCurrent) ?? null
 
   const isStale =
     !!latestMeas &&
@@ -104,6 +105,27 @@ export function FieldTestDetailPage() {
     } else {
       const res = await call<{ fileName: string; base64: string }>('field:previewFdtCertificatePdf', { id: test.id })
       setCertDirectPreview(res)
+    }
+  }
+
+  const exportDcpReportPdf = async () => {
+    setBusy(true)
+    try {
+      const report = await call<ReportRecord>('reports:generate', {
+        projectId: test.projectId,
+        reportKind: 'INDIVIDUAL_FIELD',
+        targetId: test.id
+      })
+      const revision = report.revisions[0]
+      if (revision) {
+        const saved = await call<{ saved: boolean; path?: string }>('reports:saveAs', { revisionId: revision.id })
+        setCertReportPreview({ report, revision })
+        if (saved.saved) toast('success', `Saved DCP results PDF to ${saved.path ?? 'selected location'}`)
+      }
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -275,6 +297,24 @@ export function FieldTestDetailPage() {
           result={(activeRun?.results as DcpResult | undefined) ?? null}
           canEdit={canEdit}
           busy={busy}
+          canGenerateReport={
+            can('reports.generate') &&
+            !!currentRun &&
+            !isStale &&
+            !currentRun.validation.some((v) => v.severity === 'error')
+          }
+          reportDisabledReason={
+            !can('reports.generate')
+              ? 'Your account does not have permission to generate reports.'
+              : isStale
+                ? 'Save and recalculate the latest measurements before exporting.'
+                : !currentRun
+                  ? 'Run the DCP calculation before exporting.'
+                : currentRun?.validation.some((v) => v.severity === 'error')
+                  ? 'Fix the calculation errors before exporting the report.'
+                  : undefined
+          }
+          onExportPdf={exportDcpReportPdf}
           onSave={handleSave}
         />
       )}

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } fr
 import {
   ClipboardPaste,
   Copy,
+  Download,
   FileSpreadsheet,
   Layers,
   Plus,
@@ -174,6 +175,9 @@ export interface DcpTestPanelProps {
   result: DcpResult | null
   canEdit: boolean
   busy: boolean
+  canGenerateReport: boolean
+  reportDisabledReason?: string
+  onExportPdf: () => Promise<void>
   onSave: (input: DcpRawInput) => Promise<void>
 }
 
@@ -189,6 +193,9 @@ export function DcpTestPanel({
   result,
   canEdit,
   busy,
+  canGenerateReport,
+  reportDisabledReason,
+  onExportPdf,
   onSave
 }: DcpTestPanelProps) {
   const toast = useToast()
@@ -518,15 +525,49 @@ export function DcpTestPanel({
   ])
 
   const pointSeriesForSummary: AllowableBearingSeries[] = useMemo(
-    () =>
-      plotItems
+    () => {
+      const items = plotItems
         .filter((item) => item.bearingCapacity.length > 0)
-        .map((item, idx) => ({
-          key: `pt_${idx}_${item.id}_${item.pointId ?? item.testPoint}`,
-          name: item.testPoint,
+        .sort(
+          (a, b) =>
+            a.id - b.id ||
+            a.testReference.localeCompare(b.testReference) ||
+            a.locationName.localeCompare(b.locationName) ||
+            a.testStartDepthM - b.testStartDepthM
+        )
+      const groups: DcpProjectSummaryItem[][] = []
+
+      for (const item of items) {
+        const group = groups[groups.length - 1]
+        const previous = group?.[group.length - 1]
+        const continuesPrevious =
+          previous != null &&
+          previous.id === item.id &&
+          previous.testReference === item.testReference &&
+          previous.locationName === item.locationName &&
+          item.testStartDepthM > previous.testStartDepthM + 0.01 &&
+          Math.abs(previous.finalDepthMm / 1000 - item.testStartDepthM) <= 0.1
+
+        if (continuesPrevious && group) group.push(item)
+        else groups.push([item])
+      }
+
+      return groups.map((group, idx) => {
+        const rowsByDepth = new Map<number, (typeof group)[number]['bearingCapacity'][number]>()
+        for (const item of group) {
+          for (const row of item.bearingCapacity) rowsByDepth.set(Number(row.depthM.toFixed(2)), row)
+        }
+        const labels = group.map((item) => item.testPoint)
+        return {
+          key: `pt_${idx}_${group.map((item) => `${item.id}_${item.pointId ?? item.testPoint}`).join('_')}`,
+          name: labels.join(' → '),
           color: SERIES_COLORS[idx % SERIES_COLORS.length],
-          rows: item.bearingCapacity
-        })),
+          rows: Array.from(rowsByDepth.entries())
+            .sort(([a], [b]) => a - b)
+            .map(([depthM, row]) => ({ ...row, depthM }))
+        }
+      })
+    },
     [plotItems]
   )
 
@@ -603,6 +644,17 @@ export function DcpTestPanel({
                   >
                     <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
                     {exportBusy === 'point' ? 'Exporting…' : 'Export Excel (.xlsx)'}
+                  </button>
+                )}
+                {testId && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    disabled={exportBusy !== null || busy || !canGenerateReport}
+                    title={!canGenerateReport ? reportDisabledReason : 'Save the tested DCP point results as a PDF'}
+                    onClick={() => void onExportPdf()}
+                  >
+                    <Download className="h-3.5 w-3.5 text-brand-700" /> Save DCP Report PDF
                   </button>
                 )}
                 {projectId && (
