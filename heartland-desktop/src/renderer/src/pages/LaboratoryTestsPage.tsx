@@ -84,7 +84,8 @@ export function LaboratoryTestsPage() {
         <div className="flex flex-wrap gap-1.5">
           {([
             ['', 'All Categories'],
-            ['SOIL_CONCRETE', LAB_SUBCATEGORY_LABELS.SOIL_CONCRETE],
+            ['SOIL', LAB_SUBCATEGORY_LABELS.SOIL],
+            ['CONCRETE', LAB_SUBCATEGORY_LABELS.CONCRETE],
             ['FINE_AGGREGATE', LAB_SUBCATEGORY_LABELS.FINE_AGGREGATE],
             ['COARSE_AGGREGATE', LAB_SUBCATEGORY_LABELS.COARSE_AGGREGATE]
           ] as Array<['' | LabTestSubCategory, string]>).map(([cat, label]) => (
@@ -189,6 +190,11 @@ export function LaboratoryTestsPage() {
                   {t === 'CA_TFV' && (
                     <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
                       HEL/TF/2-F
+                    </span>
+                  )}
+                  {t === 'CUBE_CRUSHING' && (
+                    <span className="rounded bg-brand-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-brand-800">
+                      BS EN 12390-3
                     </span>
                   )}
                 </button>

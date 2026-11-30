@@ -61,7 +61,11 @@ export interface IndividualLabReportPayload {
   settings: AppSettings
   project: ProjectDetail
   clientName: string
+  clientAddress?: string
+  clientContact?: string
   sampleReference: string
+  sampleReceivedAt?: string | null
+  sampleSampledBy?: string | null
   test: LabTestDetail
   signOff: ReportSignOff
 }
@@ -70,6 +74,8 @@ export interface IndividualFieldReportPayload {
   settings: AppSettings
   project: ProjectDetail
   clientName: string
+  clientAddress?: string
+  clientContact?: string
   test: FieldTestDetail
   signOff: ReportSignOff
 }
@@ -535,13 +541,25 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
     case 'CUBE_CRUSHING': {
       const r = res as unknown as CubeCrushingResult
       const cIn = raw as CubeCrushingRawInput | undefined
+      const passSummary =
+        r.evaluatedCount && r.evaluatedCount > 0
+          ? `${r.passedCount ?? 0}/${r.evaluatedCount} PASSED`
+          : r.meetsTarget === true
+            ? 'PASS'
+            : r.meetsTarget === false
+              ? 'FAIL'
+              : '—'
       drawKeyValueGrid(doc, [
-        ['Certificate / Grade', `${r.certificateNo || '—'} / ${r.concreteGrade}`],
+        ['Certificate / Grade', `${r.certificateNo || '—'} / ${r.concreteGrade || '—'}`],
         ['Sample reception / Sampler', `${r.sampleReceptionDate || '—'} / ${r.sampler || '—'}`],
         ['Quantity received / Age', `${r.quantityReceived || `${r.specimens.length} CUBES`} / ${r.ageDays != null ? `${r.ageDays} days` : '—'}`],
         [
           'Average density / strength',
           `${r.averageDensityKgM3 != null ? `${r.averageDensityKgM3} kg/m³` : '—'} / ${r.averageStrengthMpa != null ? `${r.averageStrengthMpa.toFixed(1)} MPa` : '—'}`
+        ],
+        [
+          'Required strength / Outcome',
+          `${r.targetStrengthMpa != null ? `${r.targetStrengthMpa.toFixed(1)} MPa` : '—'} / ${passSummary}`
         ]
       ])
       drawTable(
@@ -552,24 +570,32 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
           'Date Made',
           'Date Tested',
           'Age (Days)',
-          'Size WxDxH (mm)',
+          'Size WxDxH',
           'Mass (g)',
-          'Density (kg/m³)',
-          'Crushing Load (kN)',
-          'Cube Strength (MPa)'
+          'Density',
+          'Load (kN)',
+          'Strength (MPa)',
+          'Req. (MPa)',
+          'Result'
         ],
-        r.specimens.map((s) => [
-          s.cubeId,
-          s.testItem || '—',
-          s.dateMade || cIn?.castingDate || '—',
-          s.dateTested || cIn?.testingDate || '—',
-          s.ageDays != null ? String(s.ageDays) : r.ageDays != null ? String(r.ageDays) : '—',
-          s.sizeLabel || '150x150x150',
-          s.massG != null ? String(s.massG) : '—',
-          s.densityKgM3 != null ? String(s.densityKgM3) : '—',
-          s.failureLoadKn.toFixed(2),
-          s.compressiveStrengthMpa.toFixed(1)
-        ])
+        r.specimens.map((s) => {
+          const effReq = s.requiredStrengthMpa ?? r.targetStrengthMpa ?? null
+          const status = s.status ?? (effReq != null ? (s.compressiveStrengthMpa >= effReq ? 'PASS' : 'FAIL') : null)
+          return [
+            s.cubeId,
+            s.testItem || '—',
+            s.dateMade || cIn?.castingDate || '—',
+            s.dateTested || cIn?.testingDate || '—',
+            s.ageDays != null ? String(s.ageDays) : r.ageDays != null ? String(r.ageDays) : '—',
+            s.sizeLabel || '150x150x150',
+            s.massG != null ? String(s.massG) : '—',
+            s.densityKgM3 != null ? String(s.densityKgM3) : '—',
+            s.failureLoadKn.toFixed(2),
+            s.compressiveStrengthMpa.toFixed(1),
+            effReq != null ? effReq.toFixed(1) : '—',
+            status ?? '—'
+          ]
+        })
       )
       break
     }
@@ -1331,12 +1357,13 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
         ])
         drawTable(
           doc,
-          ['Point', 'Sand Hole (g)', 'Vol (cm³)', 'Wet Soil (g)', 'Wet Dens.', 'Avg MC (%)', 'Dry Dens.', 'MDD', 'RC (%)'],
+          ['Point', 'Tray', 'Sand F', 'Sand Hole (g)', 'Vol (cm³)', 'Wet Dens.', 'Avg MC (%)', 'Dry Dens.', 'MDD', 'RC (%)'],
           r.points.map((pt) => [
             pt.pointId,
+            pt.trayNumber || '—',
+            pt.sandBulkDensityMgM3 ? pt.sandBulkDensityMgM3.toFixed(4) : '—',
             pt.sandInHoleMassG != null ? pt.sandInHoleMassG.toFixed(1) : '—',
             pt.holeVolumeCm3 != null ? pt.holeVolumeCm3.toFixed(1) : '—',
-            pt.wetExcavatedSoilMassG.toFixed(0),
             pt.wetDensityMgM3 != null ? pt.wetDensityMgM3.toFixed(3) : '—',
             pt.averageMoisturePct != null ? pt.averageMoisturePct.toFixed(2) : '—',
             pt.dryDensityMgM3 != null ? pt.dryDensityMgM3.toFixed(3) : '—',
@@ -1387,7 +1414,546 @@ function renderFieldBody(doc: Doc, test: FieldTestDetail): void {
   }
 }
 
+const CERT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+function formatCertificateDate(rawDate?: string | null): string {
+  if (!rawDate) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDate.trim())
+  if (!m) return rawDate.trim()
+  const yy = m[1].slice(-2)
+  const monIdx = Number(m[2]) - 1
+  const dd = m[3]
+  const mon = CERT_MONTHS[monIdx] ?? m[2]
+  return `${dd}-${mon}-${yy}`
+}
+
+function drawHeartlandLogo(doc: Doc, x: number, y: number): void {
+  // Vector recreation of the Heartland Engineers crest (hard hat / shield + wordmark)
+  doc.save()
+  const cx = x + 22
+  const cy = y + 23
+  // Dark slate outer base
+  doc.circle(cx, cy, 19).fill('#1e293b')
+  // Red hard hat / shield dome (upper half clipped from circle)
+  doc.save()
+  doc.rect(cx - 20, cy - 20, 40, 21).clip()
+  doc.circle(cx, cy, 18.5).fill('#c02428')
+  doc.restore()
+  // Hard-hat rib highlight bars on top
+  doc.rect(cx - 5, cy - 17, 2.2, 11).fill('#f8fafc')
+  doc.rect(cx + 2.8, cy - 17, 2.2, 11).fill('#f8fafc')
+  // Subtle visor rim
+  doc.rect(cx - 19, cy - 1, 38, 2.6).fill('#0f172a')
+  // Wordmark overlay
+  doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#ffffff').text('HEARTLAND', x + 1, y + 24, { lineBreak: false })
+  doc.font('Helvetica-Bold').fontSize(6.5).fillColor('#b91c1c').text('Engineers', x + 29, y + 32, { lineBreak: false })
+  doc.restore()
+}
+
+function drawCertificateLetterhead(doc: Doc, settings: AppSettings, left: number, right: number, contentW: number): void {
+  drawHeartlandLogo(doc, left + 12, 26)
+
+  const labHeading =
+    settings.laboratoryName && settings.laboratoryName !== 'Heartland Laboratory'
+      ? settings.laboratoryName.toUpperCase()
+      : 'HEARTLAND ENGINEERING SERVICES LABORATORY'
+
+  doc.font('Helvetica-Bold').fontSize(12.5).fillColor('#5b328a').text(labHeading, left + 82, 31, {
+    width: contentW - 82,
+    lineBreak: false
+  })
+  doc.font('Helvetica-Oblique').fontSize(8).fillColor('#1e293b').text('All technical solutions in the engineering disciplines', left + 82, 46, {
+    lineBreak: false
+  })
+  doc.moveTo(left + 82, 57).lineTo(left + 402, 57).strokeColor('#475569').lineWidth(0.5).stroke()
+
+  doc.font('Helvetica').fontSize(6.8).fillColor('#1e293b')
+  const addrLine = settings.laboratoryAddress?.trim() || 'P.O. Box 104109 Kampala - Uganda'
+  doc.text(addrLine, left + 82, 60, { lineBreak: false })
+  doc.text('Located in Mbalwa, Namugongo Adjacent to Spartan Security, 60m off Kigundu Road.', left + 82, 69, { lineBreak: false })
+  doc
+    .text('Tel: +256(0)772380024/0770770694. Email: ', left + 82, 78, { continued: true })
+    .fillColor('#1e3a8a')
+    .text('info@heartlandengineeringltd.com', { continued: true, underline: true })
+    .fillColor('#1e293b')
+    .text('. Website: ', { continued: true, underline: false })
+    .fillColor('#1e3a8a')
+    .text('www.heartlandengineeringltd.com', { underline: true })
+
+  doc.moveTo(left, 92).lineTo(right, 92).strokeColor('#0f172a').lineWidth(1.1).stroke()
+}
+
+function drawCertificateSignOffAndFooter(
+  doc: Doc,
+  left: number,
+  right: number,
+  contentW: number,
+  startY: number,
+  names: { preparedBy: string; reviewedBy: string; approvedBy: string }
+): void {
+  let curY = startY
+  if (curY + 135 > doc.page.height - 36) {
+    doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+    curY = 48
+  }
+
+  const sigY = curY + 28
+  const sigCols: { title: string; name: string; cx: number }[] = [
+    { title: 'Prepared By:', name: (names.preparedBy || '—').toUpperCase(), cx: left + 52 },
+    { title: 'Reviewed By:', name: (names.reviewedBy || '—').toUpperCase(), cx: left + contentW / 2 },
+    { title: 'Approved By:', name: (names.approvedBy || '—').toUpperCase(), cx: right - 52 }
+  ]
+
+  for (const sc of sigCols) {
+    const blockW = 140
+    const bx = sc.cx - blockW / 2
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a').text(sc.title, bx, sigY, { width: blockW, align: 'center' })
+    doc.moveTo(sc.cx - 34, sigY + 28).lineTo(sc.cx + 34, sigY + 28).strokeColor('#334155').lineWidth(0.6).stroke()
+    doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text(sc.name, bx, sigY + 34, { width: blockW, align: 'center' })
+  }
+
+  const notesY = sigY + 58
+  const notesX = left + 106
+  const notesW = contentW - 106
+  doc.font('Helvetica-Bold').fontSize(6.8).fillColor('#0f172a').text('NOTES:', notesX, notesY)
+  doc.font('Helvetica').fontSize(6.8).fillColor('#0f172a').text(
+    '1 DISCLAIMER - The results provided herein apply only to the samples that were tested at Heartland Engineering Service Ltd located in Mbalwa Namugongo.',
+    notesX,
+    notesY + 9,
+    { width: notesW }
+  )
+  doc.text(
+    '2 This test report shall not be reproduced except in full, and with written approval of Heartland Engineering Services Ltd located in Mbalwa, Namugongo.',
+    notesX,
+    notesY + 18,
+    { width: notesW }
+  )
+
+  const endY = Math.min(doc.page.height - 40, notesY + 36)
+  doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a').text('**END OF TEST REPORT**', left, endY, {
+    width: contentW,
+    align: 'center'
+  })
+  doc.text('UNBS/LRS/0046', left, endY, { width: contentW, align: 'right' })
+}
+
+export function renderConcreteCubeCertificatePdf(p: IndividualLabReportPayload): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true })
+    const chunks: Buffer[] = []
+    doc.on('data', (c: Buffer) => chunks.push(c))
+    doc.on('end', () => resolve(Buffer.concat(chunks)))
+    doc.on('error', reject)
+
+    const left = 60
+    const right = 782
+    const contentW = right - left // 722 pt
+
+    const cur = p.test.resultsHistory.find((r) => r.isCurrent) ?? p.test.resultsHistory[0]
+    const raw = p.test.measurements[0]?.rawInput as CubeCrushingRawInput | undefined
+    const res = (cur?.results ?? {}) as Partial<CubeCrushingResult>
+    const specimens = res.specimens ?? []
+
+    drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+
+    // Right-aligned underlined certificate number
+    const certNo = raw?.certificateNo?.trim() || res.certificateNo?.trim() || p.signOff.reportReference
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8)
+      .fillColor('#0f172a')
+      .text(`CERTIFICATE No: ${certNo}`, left, 100, { width: contentW, align: 'right', underline: true })
+
+    const reqDefault = raw?.targetStrengthMpa ?? res.targetStrengthMpa ?? null
+    const hasRequiredStrength =
+      reqDefault != null || specimens.some((s) => s.requiredStrengthMpa != null || s.status != null)
+
+    // Metadata block
+    const metaRows: [string, string][] = [
+      ['PROJECT:', (p.project.name || '—').toUpperCase()],
+      ["CLIENT'S NAME:", (p.clientName || '—').toUpperCase()],
+      ["CLIENT'S ADDRESS:", (p.clientAddress?.trim() || p.project.location || '—').toUpperCase()],
+      ["CLIENT'S CONTACT:", (p.clientContact?.trim() || '—').toUpperCase()],
+      [
+        'DATE OF SAMPLE RECEPTION:',
+        formatCertificateDate(raw?.sampleReceptionDate?.trim() || res.sampleReceptionDate?.trim() || p.sampleReceivedAt || p.test.testDate)
+      ],
+      ['DATE OF REPORT ISSUE:', formatCertificateDate(raw?.reportIssueDate?.trim() || p.signOff.reportDate)],
+      [
+        'QUANTITY OF RECEIVED SAMPLE:',
+        (raw?.quantityReceived?.trim() || res.quantityReceived?.trim() || `${specimens.length} CUBES`).toUpperCase()
+      ],
+      ['SAMPLER:', (raw?.sampler?.trim() || res.sampler?.trim() || p.sampleSampledBy || 'CLIENT').toUpperCase()],
+      ['TEST METHOD:', `${p.test.standardCode}:${p.test.editionYear}`],
+      ...(reqDefault != null ? ([['REQUIRED STRENGTH:', `${reqDefault.toFixed(1)} MPa`]] as [string, string][]) : [])
+    ]
+
+    let metaY = 120
+    const labelW = 148
+    const valW = contentW - labelW
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a')
+    for (const [k, v] of metaRows) {
+      const h = Math.max(12.5, doc.heightOfString(v, { width: valW }) + 2.5)
+      doc.text(k, left, metaY, { width: labelW })
+      doc.text(v, left + labelW, metaY, { width: valW })
+      metaY += h
+    }
+
+    // Centered bold underlined TEST REPORT title
+    let curY = metaY + 10
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text('TEST REPORT', left, curY, {
+      width: contentW,
+      align: 'center',
+      underline: true
+    })
+    curY += 16
+
+    // Table columns summing exactly to contentW (722 pt)
+    const cols: { label: string; width: number }[] = hasRequiredStrength
+      ? [
+          { label: 'CUBE LABEL', width: 72 },
+          { label: 'TEST ITEM', width: 116 },
+          { label: 'DATE MADE', width: 48 },
+          { label: 'DATE TESTED', width: 48 },
+          { label: 'AGE\n(Days)', width: 38 },
+          { label: 'CUBE SIZE WXDXH\n(mmxmmxmm)', width: 70 },
+          { label: 'MASS\n(g)', width: 48 },
+          { label: 'DENSITY\n(kg/m3)', width: 48 },
+          { label: 'CRUSHING LOAD\n(kN)', width: 60 },
+          { label: 'CUBE STRENGTH\n(MPa)', width: 58 },
+          { label: 'REQ. STRENGTH\n(MPa)', width: 58 },
+          { label: 'REMARKS', width: 58 }
+        ]
+      : [
+          { label: 'CUBE LABEL', width: 84 },
+          { label: 'TEST ITEM', width: 138 },
+          { label: 'DATE MADE', width: 54 },
+          { label: 'DATE TESTED', width: 56 },
+          { label: 'AGE OF CUBE\n(Days)', width: 56 },
+          { label: 'CUBE SIZE WXDXH\n(mmxmmxmm)', width: 82 },
+          { label: 'MASS OF CUBE\n(g)', width: 62 },
+          { label: 'DENSITY\n(kg/m3)', width: 58 },
+          { label: 'CRUSHING LOAD\n(kN)', width: 66 },
+          { label: 'CUBE STRENGTH\n(MPa)', width: 66 }
+        ]
+
+    const drawCertTableHeader = (topY: number): number => {
+      const headerH = 28
+      doc.rect(left, topY, contentW, headerH).strokeColor('#0f172a').lineWidth(0.8).stroke()
+      let cx = left
+      for (let i = 0; i < cols.length; i++) {
+        const col = cols[i]
+        if (i > 0) {
+          doc.moveTo(cx, topY).lineTo(cx, topY + headerH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+        }
+        doc.font('Helvetica-Bold').fontSize(hasRequiredStrength ? 6.4 : 6.8).fillColor('#0f172a')
+        const textH = doc.heightOfString(col.label, { width: col.width - 6, align: 'center' })
+        const ty = topY + Math.max(3, (headerH - textH) / 2)
+        doc.text(col.label, cx + 3, ty, { width: col.width - 6, align: 'center' })
+        cx += col.width
+      }
+      return topY + headerH
+    }
+
+    let tableTopY = curY
+    curY = drawCertTableHeader(curY)
+
+    for (const sp of specimens) {
+      const itemLabel = (sp.testItem?.trim() || '—').toUpperCase()
+      doc.font('Helvetica-Bold').fontSize(7.2)
+      const itemH = doc.heightOfString(itemLabel, { width: cols[1].width - 8, align: 'center' })
+      const rowH = Math.max(32, itemH + 12)
+
+      if (curY + rowH > doc.page.height - 56) {
+        doc.rect(left, tableTopY, contentW, curY - tableTopY).strokeColor('#0f172a').lineWidth(1.1).stroke()
+        doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+        curY = 44
+        tableTopY = curY
+        curY = drawCertTableHeader(curY)
+      }
+
+      const effReq = sp.requiredStrengthMpa ?? reqDefault ?? null
+      const statusLabel = sp.status ?? (effReq != null ? (sp.compressiveStrengthMpa >= effReq ? 'PASS' : 'FAIL') : null)
+      const baseCells = [
+        sp.cubeId,
+        itemLabel,
+        formatCertificateDate(sp.dateMade || raw?.castingDate),
+        formatCertificateDate(sp.dateTested || raw?.testingDate),
+        sp.ageDays != null ? String(sp.ageDays) : res.ageDays != null ? String(res.ageDays) : '—',
+        sp.sizeLabel || '150x150x150',
+        sp.massG != null ? String(Math.round(sp.massG)) : '—',
+        sp.densityKgM3 != null ? String(Math.round(sp.densityKgM3)) : '—',
+        sp.failureLoadKn.toFixed(2),
+        sp.compressiveStrengthMpa.toFixed(1)
+      ]
+      const cells = hasRequiredStrength
+        ? [...baseCells, effReq != null ? effReq.toFixed(1) : '—', statusLabel ?? '—']
+        : baseCells
+
+      doc.rect(left, curY, contentW, rowH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+      let cx = left
+      for (let i = 0; i < cols.length; i++) {
+        const col = cols[i]
+        if (i > 0) {
+          doc.moveTo(cx, curY).lineTo(cx, curY + rowH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+        }
+        const val = cells[i]
+        const color =
+          hasRequiredStrength && i === cols.length - 1
+            ? val === 'PASS'
+              ? '#15803d'
+              : val === 'FAIL'
+                ? '#b91c1c'
+                : '#0f172a'
+            : '#0f172a'
+        doc.font('Helvetica-Bold').fontSize(7.2).fillColor(color)
+        const th = doc.heightOfString(val, { width: col.width - 8, align: 'center' })
+        const ty = curY + Math.max(4, (rowH - th) / 2)
+        doc.text(val, cx + 4, ty, { width: col.width - 8, align: 'center' })
+        cx += col.width
+      }
+      curY += rowH
+    }
+
+    // Bold outer table outline
+    doc.rect(left, tableTopY, contentW, curY - tableTopY).strokeColor('#0f172a').lineWidth(1.1).stroke()
+
+    drawCertificateSignOffAndFooter(doc, left, right, contentW, curY + 6, {
+      preparedBy: raw?.preparedBy?.trim() || p.signOff.preparedBy,
+      reviewedBy: raw?.reviewedBy?.trim() || p.signOff.checkedBy,
+      approvedBy: raw?.approvedBy?.trim() || p.signOff.approvedBy
+    })
+
+    doc.end()
+  })
+}
+
+export function renderFdtCertificatePdf(p: IndividualFieldReportPayload): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true })
+    const chunks: Buffer[] = []
+    doc.on('data', (c: Buffer) => chunks.push(c))
+    doc.on('end', () => resolve(Buffer.concat(chunks)))
+    doc.on('error', reject)
+
+    const left = 60
+    const right = 782
+    const contentW = right - left // 722 pt
+
+    const cur = p.test.resultsHistory.find((r) => r.isCurrent) ?? p.test.resultsHistory[0]
+    const raw = p.test.measurements[0]?.rawInput as FdtRawInput | undefined
+    const res = (cur?.results ?? {}) as Partial<FdtResult>
+
+    drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+
+    const certNo = raw?.certificateNo?.trim() || res.labRefNo?.trim() || p.signOff.reportReference
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8)
+      .fillColor('#0f172a')
+      .text(`CERTIFICATE No: ${certNo}`, left, 100, { width: contentW, align: 'right', underline: true })
+
+    const metaRows: [string, string][] = [
+      ['PROJECT:', (p.project.name || '—').toUpperCase()],
+      ["CLIENT'S NAME:", (p.clientName || '—').toUpperCase()],
+      ["CLIENT'S ADDRESS:", (p.clientAddress?.trim() || p.project.location || '—').toUpperCase()],
+      ["CLIENT'S CONTACT:", (p.clientContact?.trim() || '—').toUpperCase()],
+      [
+        'SITE LOCATION / POSITION:',
+        [p.test.locationName, res.testPosition || raw?.testPosition].filter(Boolean).join(' — ').toUpperCase() || '—'
+      ],
+      [
+        'STRUCTURE (LAYER) / MATERIAL:',
+        [res.structureLayer || raw?.structureLayer, res.materialDescription || raw?.materialDescription]
+          .filter(Boolean)
+          .join(' / ')
+          .toUpperCase() || '—'
+      ],
+      ['DATE TESTED:', formatCertificateDate(p.test.testDate || p.signOff.reportDate)],
+      ['DATE OF REPORT ISSUE:', formatCertificateDate(raw?.reportIssueDate?.trim() || p.signOff.reportDate)],
+      ['TEST METHOD:', `${p.test.standardCode}:${p.test.editionYear} (SAND REPLACEMENT METHOD)`]
+    ]
+
+    let metaY = 118
+    const labelW = 156
+    const valW = contentW - labelW
+    doc.font('Helvetica-Bold').fontSize(7.4).fillColor('#0f172a')
+    for (const [k, v] of metaRows) {
+      const h = Math.max(12, doc.heightOfString(v, { width: valW }) + 2)
+      doc.text(k, left, metaY, { width: labelW })
+      doc.text(v, left + labelW, metaY, { width: valW })
+      metaY += h
+    }
+
+    let curY = metaY + 8
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text('FIELD DENSITY TEST (FDT) CERTIFICATE', left, curY, {
+      width: contentW,
+      align: 'center',
+      underline: true
+    })
+    curY += 15
+
+    // 12-column bordered table summing exactly to 722 pt
+    const cols: { label: string; width: number }[] = [
+      { label: 'TEST POINT', width: 84 },
+      { label: 'TRAY', width: 48 },
+      { label: 'DEPTH\n(mm)', width: 44 },
+      { label: 'SAND IN HOLE\nE (g)', width: 58 },
+      { label: 'SAND DENSITY\nF (Mg/m3)', width: 58 },
+      { label: 'HOLE VOL\nG (cm3)', width: 58 },
+      { label: 'WET SOIL\nM (g)', width: 56 },
+      { label: 'WET DENS.\n(Mg/m3)', width: 60 },
+      { label: 'AVG MC\n(%)', width: 52 },
+      { label: 'DRY DENS.\n(Mg/m3)', width: 62 },
+      { label: 'MDD\n(Mg/m3)', width: 58 },
+      { label: 'REL. COMP.\n(%)', width: 84 }
+    ]
+
+    const drawFdtTableHeader = (topY: number): number => {
+      const headerH = 26
+      doc.rect(left, topY, contentW, headerH).strokeColor('#0f172a').lineWidth(0.8).stroke()
+      let cx = left
+      for (let i = 0; i < cols.length; i++) {
+        const col = cols[i]
+        if (i > 0) doc.moveTo(cx, topY).lineTo(cx, topY + headerH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+        doc.font('Helvetica-Bold').fontSize(6.4).fillColor('#0f172a')
+        const textH = doc.heightOfString(col.label, { width: col.width - 4, align: 'center' })
+        doc.text(col.label, cx + 2, topY + Math.max(3, (headerH - textH) / 2), { width: col.width - 4, align: 'center' })
+        cx += col.width
+      }
+      return topY + headerH
+    }
+
+    const ptRows: string[][] =
+      res.points && res.points.length > 0
+        ? res.points.map((pt) => [
+            pt.pointId,
+            pt.trayNumber?.trim() || '—',
+            pt.testDepthMm != null ? pt.testDepthMm.toFixed(1) : '—',
+            pt.sandInHoleMassG != null ? pt.sandInHoleMassG.toFixed(1) : '—',
+            pt.sandBulkDensityMgM3 ? pt.sandBulkDensityMgM3.toFixed(4) : '—',
+            pt.holeVolumeCm3 != null ? pt.holeVolumeCm3.toFixed(1) : '—',
+            pt.wetExcavatedSoilMassG.toFixed(1),
+            pt.wetDensityMgM3 != null ? pt.wetDensityMgM3.toFixed(3) : '—',
+            pt.averageMoisturePct != null ? pt.averageMoisturePct.toFixed(2) : '—',
+            pt.dryDensityMgM3 != null ? pt.dryDensityMgM3.toFixed(3) : '—',
+            pt.mddMgM3 != null ? pt.mddMgM3.toFixed(4) : '—',
+            pt.compactionPct != null ? `${pt.compactionPct.toFixed(2)}%` : '—'
+          ])
+        : [
+            [
+              p.test.testReference,
+              '—',
+              '—',
+              res.sandInHoleMassG != null ? res.sandInHoleMassG.toFixed(1) : '—',
+              raw?.sandBulkDensityMgM3 ? raw.sandBulkDensityMgM3.toFixed(4) : '—',
+              res.holeVolumeCm3 != null ? res.holeVolumeCm3.toFixed(1) : '—',
+              raw?.wetExcavatedSoilMassG != null ? raw.wetExcavatedSoilMassG.toFixed(1) : '—',
+              res.wetDensityMgM3 != null ? res.wetDensityMgM3.toFixed(3) : '—',
+              res.moistureContentPct != null ? res.moistureContentPct.toFixed(2) : '—',
+              res.dryDensityMgM3 != null ? res.dryDensityMgM3.toFixed(3) : '—',
+              res.mddMgM3 != null ? res.mddMgM3.toFixed(4) : '—',
+              res.compactionPct != null ? `${res.compactionPct.toFixed(2)}%` : '—'
+            ]
+          ]
+
+    let tableTopY = curY
+    curY = drawFdtTableHeader(curY)
+    for (const cells of ptRows) {
+      doc.font('Helvetica-Bold').fontSize(7)
+      const ptH = doc.heightOfString(cells[0], { width: cols[0].width - 6, align: 'center' })
+      const rowH = Math.max(22, ptH + 10)
+      if (curY + rowH > doc.page.height - 64) {
+        doc.rect(left, tableTopY, contentW, curY - tableTopY).strokeColor('#0f172a').lineWidth(1.1).stroke()
+        doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+        curY = 44
+        tableTopY = curY
+        curY = drawFdtTableHeader(curY)
+      }
+      doc.rect(left, curY, contentW, rowH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+      let cx = left
+      for (let i = 0; i < cols.length; i++) {
+        const col = cols[i]
+        if (i > 0) doc.moveTo(cx, curY).lineTo(cx, curY + rowH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+        const val = cells[i]
+        doc.font('Helvetica-Bold').fontSize(7).fillColor('#0f172a')
+        const th = doc.heightOfString(val, { width: col.width - 6, align: 'center' })
+        doc.text(val, cx + 3, curY + Math.max(3, (rowH - th) / 2), { width: col.width - 6, align: 'center' })
+        cx += col.width
+      }
+      curY += rowH
+    }
+    doc.rect(left, tableTopY, contentW, curY - tableTopY).strokeColor('#0f172a').lineWidth(1.1).stroke()
+
+    // Statistical acceptance strip (8 columns summing to 722 pt)
+    if (res.statistics) {
+      const st = res.statistics
+      curY += 10
+      if (curY + 42 > doc.page.height - 64) {
+        doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+        curY = 48
+      }
+      const statCols: { label: string; val: string; width: number; color?: string }[] = [
+        { label: 'MEAN (%)', val: st.meanCompactionPct != null ? `${st.meanCompactionPct.toFixed(2)}%` : '—', width: 88 },
+        { label: 'STD DEV', val: st.stdDevPct != null ? st.stdDevPct.toFixed(2) : '—', width: 80 },
+        { label: 'N', val: String(st.count), width: 54 },
+        { label: "STUDENT'S t", val: st.studentT != null ? st.studentT.toFixed(2) : '—', width: 84 },
+        { label: 'K (t/√N)', val: st.kFactor.toFixed(4), width: 92 },
+        { label: 'MIN SPEC (%)', val: st.minSpecPct != null ? `${st.minSpecPct.toFixed(1)}%` : '—', width: 96 },
+        {
+          label: 'PASSING CRITERIA (%)',
+          val: st.passingCriteriaPct != null ? `${st.passingCriteriaPct.toFixed(2)}%` : '—',
+          width: 120
+        },
+        {
+          label: 'REMARKS',
+          val: st.status ?? '—',
+          width: 108,
+          color: st.status === 'PASSED' ? '#15803d' : st.status === 'FAILED' ? '#b91c1c' : '#0f172a'
+        }
+      ]
+      const sh1 = 16
+      const sh2 = 18
+      doc.rect(left, curY, contentW, sh1 + sh2).strokeColor('#0f172a').lineWidth(0.9).stroke()
+      doc.moveTo(left, curY + sh1).lineTo(right, curY + sh1).strokeColor('#0f172a').lineWidth(0.55).stroke()
+      let sx = left
+      for (let i = 0; i < statCols.length; i++) {
+        const sc = statCols[i]
+        if (i > 0) doc.moveTo(sx, curY).lineTo(sx, curY + sh1 + sh2).strokeColor('#0f172a').lineWidth(0.55).stroke()
+        doc.font('Helvetica-Bold').fontSize(6.4).fillColor('#0f172a').text(sc.label, sx + 2, curY + 5, {
+          width: sc.width - 4,
+          align: 'center'
+        })
+        doc.font('Helvetica-Bold').fontSize(7.2).fillColor(sc.color ?? '#0f172a').text(sc.val, sx + 2, curY + sh1 + 5, {
+          width: sc.width - 4,
+          align: 'center'
+        })
+        sx += sc.width
+      }
+      curY += sh1 + sh2
+    }
+
+    const rem = res.remark?.trim() || raw?.remark?.trim()
+    if (rem) {
+      curY += 8
+      doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text(`REMARK: ${rem}`, left, curY, { width: contentW })
+      curY += Math.max(12, doc.heightOfString(`REMARK: ${rem}`, { width: contentW }))
+    }
+
+    drawCertificateSignOffAndFooter(doc, left, right, contentW, curY, {
+      preparedBy: raw?.preparedBy?.trim() || p.signOff.preparedBy,
+      reviewedBy: raw?.reviewedBy?.trim() || p.signOff.checkedBy,
+      approvedBy: raw?.approvedBy?.trim() || p.signOff.approvedBy
+    })
+
+    doc.end()
+  })
+}
+
 export function renderIndividualLabPdf(p: IndividualLabReportPayload): Promise<Buffer> {
+  if (p.test.testTypeCode === 'CUBE_CRUSHING') {
+    return renderConcreteCubeCertificatePdf(p)
+  }
   return renderToBuffer((doc) => {
     drawHeader(doc, p.settings, `${p.test.testTypeName} Report`, p.signOff)
     sectionTitle(doc, 'Project & Test Identification')
@@ -1408,6 +1974,9 @@ export function renderIndividualLabPdf(p: IndividualLabReportPayload): Promise<B
 }
 
 export function renderIndividualFieldPdf(p: IndividualFieldReportPayload): Promise<Buffer> {
+  if (p.test.testTypeCode === 'FDT') {
+    return renderFdtCertificatePdf(p)
+  }
   return renderToBuffer((doc) => {
     drawHeader(doc, p.settings, `${p.test.testTypeName} Report`, p.signOff)
     sectionTitle(doc, 'Project & Investigation Identification')

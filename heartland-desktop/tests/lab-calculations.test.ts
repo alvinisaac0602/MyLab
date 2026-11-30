@@ -722,6 +722,55 @@ describe('concrete cube crushing calculation', () => {
     expect(res.specimens.map((s) => Number(s.compressiveStrengthMpa.toFixed(1)))).toEqual([26.7, 26.4, 27.0])
     expect(res.averageDensityKgM3).toBe(2432)
     expect(res.meetsTarget).toBe(true)
+    expect(res.passedCount).toBe(3)
+    expect(res.failedCount).toBe(0)
+    expect(res.specimens.map((s) => s.status)).toEqual(['PASS', 'PASS', 'PASS'])
+  })
+
+  it('evaluates every cube individually for PASS/FAIL including per-cube required strength overrides', () => {
+    const out = runLabCalculation('CUBE_CRUSHING', 'BS EN 12390-3', {
+      concreteGrade: 'C25',
+      targetStrengthMpa: 25,
+      castingDate: '2026-08-19',
+      testingDate: '2026-08-26',
+      curingCondition: 'Water tank 20±2 °C',
+      specimens: [
+        { cubeId: 'P1', lengthMm: 150, widthMm: 150, heightMm: 150, massG: 8000, failureLoadKn: 562.5, failureMode: 'Satisfactory' }, // exactly 25.0 MPa -> PASS
+        { cubeId: 'F1', lengthMm: 150, widthMm: 150, heightMm: 150, massG: 7900, failureLoadKn: 540, failureMode: 'Satisfactory' }, // 24.0 MPa < 25 -> FAIL
+        {
+          cubeId: 'O1',
+          lengthMm: 150,
+          widthMm: 150,
+          heightMm: 150,
+          massG: 8200,
+          failureLoadKn: 675, // 30.0 MPa, but per-cube override requires 32 MPa -> FAIL
+          requiredStrengthMpa: 32,
+          failureMode: 'Satisfactory'
+        }
+      ]
+    })
+    const res = out.results as CubeCrushingResult
+    expect(res.averageStrengthMpa).toBe(26.33) // average > 25, yet individual cubes failed
+    expect(res.specimens.map((s) => s.requiredStrengthMpa)).toEqual([25, 25, 32])
+    expect(res.specimens.map((s) => s.status)).toEqual(['PASS', 'FAIL', 'FAIL'])
+    expect(res.passedCount).toBe(1)
+    expect(res.failedCount).toBe(2)
+    expect(res.evaluatedCount).toBe(3)
+    expect(res.meetsTarget).toBe(false)
+
+    const noReq = runLabCalculation('CUBE_CRUSHING', 'BS EN 12390-3', {
+      concreteGrade: 'C25',
+      targetStrengthMpa: null,
+      castingDate: '2026-08-19',
+      testingDate: '2026-08-26',
+      curingCondition: 'Water tank',
+      specimens: [{ cubeId: 'N1', lengthMm: 150, widthMm: 150, heightMm: 150, massG: null, failureLoadKn: 600, failureMode: 'Satisfactory' }]
+    })
+    const noReqRes = noReq.results as CubeCrushingResult
+    expect(noReqRes.specimens[0].requiredStrengthMpa).toBeNull()
+    expect(noReqRes.specimens[0].status).toBeNull()
+    expect(noReqRes.evaluatedCount).toBe(0)
+    expect(noReqRes.meetsTarget).toBeNull()
   })
 })
 

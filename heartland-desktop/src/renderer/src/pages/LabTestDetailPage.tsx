@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Calculator, History, Plus, Send, Trash2, Wrench } from 'lucide-react'
+import { ArrowLeft, Calculator, Download, FileCheck2, History, Plus, Printer, Send, Trash2, Wrench } from 'lucide-react'
 import type { EquipmentRecord, LabTestEquipmentRecord } from '@shared/qms'
+import type { ReportRecord, ReportRevisionRecord } from '@shared/reports'
 import type {
   AtterbergRawInput,
   AtterbergResult,
@@ -27,7 +28,8 @@ import { TEST_WORKFLOW_LABELS } from '@shared/lab'
 import { call } from '../api'
 import { useAuth } from '../auth'
 import { useAsync } from '../hooks'
-import { Alert, ConfirmDialog, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
+import { Alert, ConfirmDialog, Modal, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
+import { ReportPreviewModal } from '../components/ReportPreviewModal'
 import { QaActionBar } from '../components/QaActionBar'
 import { MoistureTestPanel } from './lab/MoistureTestPanel'
 import { SieveTestPanel } from './lab/SieveTestPanel'
@@ -96,6 +98,11 @@ export function LabTestDetailPage() {
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
+  const [certReportPreview, setCertReportPreview] = useState<{
+    report: ReportRecord
+    revision: ReportRevisionRecord
+  } | null>(null)
+  const [certDirectPreview, setCertDirectPreview] = useState<{ fileName: string; base64: string } | null>(null)
 
   if (error) {
     return (
@@ -159,6 +166,61 @@ export function LabTestDetailPage() {
     }
   }
 
+  const openCubeCertificatePreview = async () => {
+    if (can('reports.generate')) {
+      const report = await call<ReportRecord>('reports:generate', {
+        projectId: test.projectId,
+        reportKind: 'INDIVIDUAL_LAB',
+        targetId: test.id
+      })
+      if (report.revisions[0]) {
+        setCertReportPreview({ report, revision: report.revisions[0] })
+      }
+      toast('success', 'Concrete Cube Test Certificate generated')
+    } else {
+      const res = await call<{ fileName: string; base64: string }>('lab:previewCubeCertificatePdf', { id: test.id })
+      setCertDirectPreview(res)
+    }
+  }
+
+  const handlePreviewCubeCertificate = async () => {
+    setBusy(true)
+    try {
+      await openCubeCertificatePreview()
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSaveCalculateAndCertificate = async (rawInput: LabRawInput) => {
+    setBusy(true)
+    try {
+      await call('lab:saveMeasurements', { id: test.id, rawInput })
+      await call('lab:calculate', { id: test.id })
+      setSelectedRunId(null)
+      reload()
+      await openCubeCertificatePreview()
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleExportCubeCertificatePdf = async () => {
+    setBusy(true)
+    try {
+      const res = await call<{ saved: boolean; path?: string }>('lab:exportCubeCertificatePdf', { id: test.id })
+      if (res.saved) toast('success', `Saved Concrete Cube Certificate PDF to ${res.path ?? 'selected path'}`)
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -188,7 +250,12 @@ export function LabTestDetailPage() {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {test.testTypeCode === 'CUBE_CRUSHING' && activeRun && !isStale && (
+            <button className="btn-secondary" disabled={busy} onClick={() => void handlePreviewCubeCertificate()}>
+              <FileCheck2 className="h-4 w-4" /> Certificate PDF
+            </button>
+          )}
           {canCalc && (
             <button className="btn-secondary" disabled={busy || !latestMeas} onClick={() => void handleCalculate()}>
               <Calculator className="h-4 w-4" /> Calculate
@@ -270,6 +337,9 @@ export function LabTestDetailPage() {
           canEdit={canEdit}
           busy={busy}
           onSave={handleSave}
+          onSaveCalculateAndCertificate={handleSaveCalculateAndCertificate}
+          onPreviewCertificate={handlePreviewCubeCertificate}
+          onExportCertificatePdf={handleExportCubeCertificatePdf}
         />
       )}
       {test.testTypeCode === 'PROCTOR' && (
@@ -548,7 +618,88 @@ export function LabTestDetailPage() {
           }}
         />
       )}
+
+      {certReportPreview && (
+        <ReportPreviewModal
+          reportReference={certReportPreview.report.reportReference}
+          reportTitle={certReportPreview.report.title}
+          revision={certReportPreview.revision}
+          onClose={() => setCertReportPreview(null)}
+        />
+      )}
+
+      {certDirectPreview && (
+        <DirectPdfPreviewModal
+          title={`Concrete Cube Test Certificate — ${certDirectPreview.fileName}`}
+          base64={certDirectPreview.base64}
+          busy={busy}
+          onSaveCopy={() => void handleExportCubeCertificatePdf()}
+          onClose={() => setCertDirectPreview(null)}
+        />
+      )}
     </div>
+  )
+}
+
+export function DirectPdfPreviewModal({
+  title,
+  base64,
+  busy,
+  onSaveCopy,
+  onClose
+}: {
+  title: string
+  base64: string
+  busy: boolean
+  onSaveCopy: () => void
+  onClose: () => void
+}) {
+  const iframeRef = useRef<HTMLIFrameElement>(null)
+  const [blobUrl, setBlobUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    const bin = atob(base64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
+    setBlobUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [base64])
+
+  return (
+    <Modal
+      wide
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <button
+            className="btn-secondary"
+            disabled={!blobUrl || busy}
+            onClick={() => {
+              iframeRef.current?.contentWindow?.focus()
+              iframeRef.current?.contentWindow?.print()
+            }}
+          >
+            <Printer className="h-4 w-4" /> Print
+          </button>
+          <button className="btn-primary" disabled={busy} onClick={onSaveCopy}>
+            <Download className="h-4 w-4" /> Save Certificate PDF
+          </button>
+        </>
+      }
+    >
+      {blobUrl ? (
+        <iframe
+          ref={iframeRef}
+          src={blobUrl}
+          title={title}
+          className="h-[70vh] w-full rounded border border-slate-200 bg-slate-100"
+        />
+      ) : (
+        <Spinner label="Rendering PDF preview…" />
+      )}
+    </Modal>
   )
 }
 

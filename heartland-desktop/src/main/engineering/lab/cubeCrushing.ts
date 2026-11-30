@@ -35,7 +35,12 @@ export function calculateCubeCrushing(
 
     const loadedAreaMm2 = round(s.lengthMm * s.widthMm, 1)
     const strength = (s.failureLoadKn * 1000) / (s.lengthMm * s.widthMm)
+    const compressiveStrengthMpa = round(strength, 2)
     rawStrengths.push(strength)
+
+    const requiredStrengthMpa = s.requiredStrengthMpa ?? input.targetStrengthMpa ?? null
+    const status: 'PASS' | 'FAIL' | null =
+      requiredStrengthMpa != null ? (compressiveStrengthMpa >= requiredStrengthMpa ? 'PASS' : 'FAIL') : null
 
     let densityKgM3: number | null = null
     if (s.massG != null) {
@@ -53,7 +58,9 @@ export function calculateCubeCrushing(
       massG: s.massG,
       loadedAreaMm2,
       failureLoadKn: round(s.failureLoadKn, 2),
-      compressiveStrengthMpa: round(strength, 2),
+      compressiveStrengthMpa,
+      requiredStrengthMpa,
+      status,
       densityKgM3,
       failureMode: s.failureMode
     }
@@ -80,9 +87,12 @@ export function calculateCubeCrushing(
     })
   }
 
+  const passedCount = specimens.filter((s) => s.status === 'PASS').length
+  const failedCount = specimens.filter((s) => s.status === 'FAIL').length
+  const evaluatedCount = passedCount + failedCount
   const meetsTarget =
-    !hasErrors && input.targetStrengthMpa != null && averageStrengthMpa != null
-      ? averageStrengthMpa >= input.targetStrengthMpa
+    !hasErrors && evaluatedCount > 0
+      ? failedCount === 0 && (input.targetStrengthMpa == null || (averageStrengthMpa != null && averageStrengthMpa >= input.targetStrengthMpa))
       : null
 
   return {
@@ -93,6 +103,7 @@ export function calculateCubeCrushing(
       sampler: input.sampler?.trim() || '',
       quantityReceived: input.quantityReceived?.trim() || `${input.specimens.length} CUBES`,
       concreteGrade: input.concreteGrade,
+      targetStrengthMpa: input.targetStrengthMpa ?? null,
       ageDays,
       specimens,
       averageStrengthMpa,
@@ -100,6 +111,9 @@ export function calculateCubeCrushing(
       minStrengthMpa,
       maxStrengthMpa,
       spreadPct,
+      passedCount,
+      failedCount,
+      evaluatedCount,
       meetsTarget
     },
     units: {

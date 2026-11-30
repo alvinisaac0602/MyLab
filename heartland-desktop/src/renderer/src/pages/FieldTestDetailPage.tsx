@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Calculator, History, Send } from 'lucide-react'
+import { ArrowLeft, Calculator, FileCheck2, History, Send } from 'lucide-react'
 import type {
   DcpRawInput,
   DcpResult,
@@ -13,12 +13,14 @@ import type {
   SptRawInput,
   SptResult
 } from '@shared/field'
+import type { ReportRecord, ReportRevisionRecord } from '@shared/reports'
 import { call } from '../api'
 import { useAuth } from '../auth'
 import { useAsync } from '../hooks'
 import { Alert, ConfirmDialog, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
+import { ReportPreviewModal } from '../components/ReportPreviewModal'
 import { QaActionBar } from '../components/QaActionBar'
-import { TestWorkflowBadge } from './LabTestDetailPage'
+import { DirectPdfPreviewModal, TestWorkflowBadge } from './LabTestDetailPage'
 import { SptTestPanel } from './field/SptTestPanel'
 import { DcpTestPanel } from './field/DcpTestPanel'
 import { FdtTestPanel } from './field/FdtTestPanel'
@@ -34,6 +36,11 @@ export function FieldTestDetailPage() {
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
+  const [certReportPreview, setCertReportPreview] = useState<{
+    report: ReportRecord
+    revision: ReportRevisionRecord
+  } | null>(null)
+  const [certDirectPreview, setCertDirectPreview] = useState<{ fileName: string; base64: string } | null>(null)
 
   if (error) {
     return (
@@ -83,13 +90,80 @@ export function FieldTestDetailPage() {
     }
   }
 
+  const openFdtCertificatePreview = async () => {
+    if (can('reports.generate')) {
+      const report = await call<ReportRecord>('reports:generate', {
+        projectId: test.projectId,
+        reportKind: 'INDIVIDUAL_FIELD',
+        targetId: test.id
+      })
+      if (report.revisions[0]) {
+        setCertReportPreview({ report, revision: report.revisions[0] })
+      }
+      toast('success', 'FDT Certificate issued')
+    } else {
+      const res = await call<{ fileName: string; base64: string }>('field:previewFdtCertificatePdf', { id: test.id })
+      setCertDirectPreview(res)
+    }
+  }
+
   const handleCalculate = async () => {
     setBusy(true)
     try {
-      await call('field:calculate', { id: test.id })
+      const updated = await call<FieldTestDetail>('field:calculate', { id: test.id })
       toast('success', 'Calculation completed')
       setSelectedRunId(null)
       reload()
+      if (test.testTypeCode === 'FDT') {
+        const latestRun = updated.resultsHistory.find((r) => r.isCurrent) ?? updated.resultsHistory[0]
+        const hasCalcError = latestRun?.validation.some((v) => v.severity === 'error') ?? false
+        if (latestRun && !hasCalcError) {
+          await openFdtCertificatePreview()
+        }
+      }
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handlePreviewFdtCertificate = async () => {
+    setBusy(true)
+    try {
+      await openFdtCertificatePreview()
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSaveCalculateAndCertificate = async (rawInput: FieldRawInput) => {
+    setBusy(true)
+    try {
+      await call('field:saveMeasurements', { id: test.id, rawInput })
+      const updated = await call<FieldTestDetail>('field:calculate', { id: test.id })
+      setSelectedRunId(null)
+      reload()
+      const latestRun = updated.resultsHistory.find((r) => r.isCurrent) ?? updated.resultsHistory[0]
+      if (latestRun && !latestRun.validation.some((v) => v.severity === 'error')) {
+        await openFdtCertificatePreview()
+      } else {
+        toast('error', 'Calculation completed with validation errors; fix highlighted errors before issuing certificate')
+      }
+    } catch (e) {
+      toast('error', (e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleExportFdtCertificatePdf = async () => {
+    setBusy(true)
+    try {
+      const res = await call<{ saved: boolean; path?: string }>('field:exportFdtCertificatePdf', { id: test.id })
+      if (res.saved) toast('success', `Saved FDT Certificate PDF to ${res.path ?? 'selected path'}`)
     } catch (e) {
       toast('error', (e as Error).message)
     } finally {
@@ -133,7 +207,12 @@ export function FieldTestDetailPage() {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {test.testTypeCode === 'FDT' && activeRun && !isStale && (
+            <button className="btn-secondary" disabled={busy} onClick={() => void handlePreviewFdtCertificate()}>
+              <FileCheck2 className="h-4 w-4" /> FDT Certificate PDF
+            </button>
+          )}
           {canCalc && (
             <button className="btn-secondary" disabled={busy || !latestMeas} onClick={() => void handleCalculate()}>
               <Calculator className="h-4 w-4" /> Calculate
@@ -207,6 +286,9 @@ export function FieldTestDetailPage() {
           canEdit={canEdit}
           busy={busy}
           onSave={handleSave}
+          onSaveCalculateAndCertificate={handleSaveCalculateAndCertificate}
+          onPreviewCertificate={handlePreviewFdtCertificate}
+          onExportCertificatePdf={handleExportFdtCertificatePdf}
         />
       )}
       {test.testTypeCode === 'REBOUND_HAMMER' && (
@@ -291,6 +373,25 @@ export function FieldTestDetailPage() {
             setConfirmSubmit(false)
             reload()
           }}
+        />
+      )}
+
+      {certReportPreview && (
+        <ReportPreviewModal
+          reportReference={certReportPreview.report.reportReference}
+          reportTitle={certReportPreview.report.title}
+          revision={certReportPreview.revision}
+          onClose={() => setCertReportPreview(null)}
+        />
+      )}
+
+      {certDirectPreview && (
+        <DirectPdfPreviewModal
+          title={`FDT Certificate — ${certDirectPreview.fileName}`}
+          base64={certDirectPreview.base64}
+          busy={busy}
+          onSaveCopy={() => void handleExportFdtCertificatePdf()}
+          onClose={() => setCertDirectPreview(null)}
         />
       )}
     </div>

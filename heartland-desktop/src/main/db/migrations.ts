@@ -12,6 +12,7 @@ export interface Migration {
   version: number
   name: string
   sql: string
+  disableForeignKeys?: boolean
 }
 
 /**
@@ -1257,6 +1258,34 @@ CREATE TABLE sync_outbox (
 );
 CREATE INDEX idx_sync_outbox_scope ON sync_outbox(organization_id, laboratory_id, sync_status, id);
 `
+  },
+  {
+    version: 15,
+    name: 'separate_concrete_from_soil_subcategories',
+    disableForeignKeys: true,
+    sql: `
+CREATE TABLE test_types_new (
+  id             INTEGER PRIMARY KEY,
+  code           TEXT NOT NULL UNIQUE,
+  name           TEXT NOT NULL,
+  category       TEXT NOT NULL CHECK (category IN ('LABORATORY','FIELD')),
+  is_implemented INTEGER NOT NULL DEFAULT 0 CHECK (is_implemented IN (0,1)),
+  sub_category   TEXT NOT NULL DEFAULT 'SOIL'
+                 CHECK (sub_category IN ('SOIL','CONCRETE','FINE_AGGREGATE','COARSE_AGGREGATE','FIELD'))
+);
+
+INSERT INTO test_types_new (id, code, name, category, is_implemented, sub_category)
+SELECT id, code, name, category, is_implemented,
+  CASE
+    WHEN code = 'CUBE_CRUSHING' THEN 'CONCRETE'
+    WHEN sub_category = 'SOIL_CONCRETE' THEN 'SOIL'
+    ELSE sub_category
+  END
+FROM test_types;
+
+DROP TABLE test_types;
+ALTER TABLE test_types_new RENAME TO test_types;
+`
   }
 ]
 
@@ -1475,8 +1504,8 @@ export function seedReferenceData(db: Db): void {
         )
         insCv.run(
           'lab-engine',
-          '1.1.0',
-          'Soil & Concrete (8 tests) + Fine Aggregate (6 tests) + Coarse Aggregate (9 tests)'
+          '1.2.0',
+          'Soils (7 tests) + Concrete (1 test) + Fine Aggregate (7 tests) + Coarse Aggregate (10 tests)'
         )
         insCv.run('field-engine', '1.0.0', 'SPT, DCP, Sand Replacement FDT, Rebound Hammer')
         insCv.run('uscs-classifier', '1.0.0', 'ASTM D2487 combined Sieve Analysis + Atterberg Limits USCS classification')

@@ -348,6 +348,65 @@ describe('FDT (sand replacement) calculation', () => {
     expect(fRes.statistics?.kFactor).toBe(0.82)
     expect(fRes.statistics?.status).toBe('FAILED')
   })
+
+  it('resolves distinct sand densities and cone corrections for Tray 1 and Tray 2', () => {
+    const out = runFieldCalculation('FDT', 'BS 1377-9', {
+      labRefNo: 'HEL/26/FDT/09',
+      structureLayer: 'Subbase',
+      minCompactionSpecPct: 95,
+      sandBulkDensityMgM3: 1.35,
+      coneCorrectionMassG: 820,
+      initialSandPlusCylinderMassG: 7500,
+      finalSandPlusCylinderMassG: 3500,
+      wetExcavatedSoilMassG: 4800,
+      moistureMode: 'OVEN_DRY',
+      directMoisturePct: null,
+      containerMassG: null,
+      wetSoilPlusContainerG: null,
+      drySoilPlusContainerG: null,
+      mddMgM3: 1.9,
+      trayCalibrations: [
+        { trayNumber: 'TRAY 1', sandBulkDensityMgM3: 1.34, coneCorrectionMassG: 810 },
+        { trayNumber: 'TRAY 2', sandBulkDensityMgM3: 1.44, coneCorrectionMassG: 840 }
+      ],
+      points: [
+        {
+          pointId: 'TP1',
+          trayNumber: '1', // normalized to TRAY 1
+          massOfSandG: 7500,
+          massOfResidueG: 3690,
+          coneCorrectionMassG: 0, // inherited from TRAY 1 -> 810
+          sandBulkDensityMgM3: 0, // inherited from TRAY 1 -> 1.34
+          wetExcavatedSoilMassG: 4300,
+          mddMgM3: 1.9,
+          containers: [{ containerNo: 'A', wetPlusContainerG: 260, dryPlusContainerG: 240, containerMassG: 40 }]
+        },
+        {
+          pointId: 'TP2',
+          trayNumber: 'TRAY 2',
+          massOfSandG: 7500,
+          massOfResidueG: 3660,
+          coneCorrectionMassG: 0, // inherited from TRAY 2 -> 840
+          sandBulkDensityMgM3: 0, // inherited from TRAY 2 -> 1.44
+          wetExcavatedSoilMassG: 4100,
+          mddMgM3: 1.9,
+          containers: [{ containerNo: 'B', wetPlusContainerG: 260, dryPlusContainerG: 240, containerMassG: 40 }]
+        }
+      ]
+    })
+    expect(out.validation).toEqual([])
+    const res = out.results as FdtResult
+    expect(res.points).toHaveLength(2)
+    // Point 1 (TRAY 1): C = 3810, E = 3810 - 810 = 3000, Vol = 3000 / 1.34 = 2238.81 cm3
+    expect(res.points![0].sandBulkDensityMgM3).toBe(1.34)
+    expect(res.points![0].coneCorrectionMassG).toBe(810)
+    expect(res.points![0].holeVolumeCm3).toBe(2238.81)
+    // Point 2 (TRAY 2): C = 3840, E = 3840 - 840 = 3000, Vol = 3000 / 1.44 = 2083.33 cm3
+    expect(res.points![1].sandBulkDensityMgM3).toBe(1.44)
+    expect(res.points![1].coneCorrectionMassG).toBe(840)
+    expect(res.points![1].holeVolumeCm3).toBe(2083.33)
+    expect(res.points![1].wetDensityMgM3!).toBeGreaterThan(res.points![0].wetDensityMgM3!)
+  })
 })
 
 describe('Rebound Hammer calculation', () => {

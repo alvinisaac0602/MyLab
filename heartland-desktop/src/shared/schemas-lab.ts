@@ -135,12 +135,16 @@ const optDateStr = z.union([z.literal(''), dateStr]).optional().default('')
 export const cubeCrushingInputSchema = z.object({
   certificateNo: z.string().trim().max(80).optional().default(''),
   sampleReceptionDate: optDateStr,
+  reportIssueDate: optDateStr,
   sampler: z.string().trim().max(80).optional().default(''),
   quantityReceived: z.string().trim().max(80).optional().default(''),
-  concreteGrade: z.string().trim().min(1, 'Concrete grade is required').max(40),
+  preparedBy: z.string().trim().max(100).optional().default(''),
+  reviewedBy: z.string().trim().max(100).optional().default(''),
+  approvedBy: z.string().trim().max(100).optional().default(''),
+  concreteGrade: z.string().trim().max(40).optional().default(''),
   targetStrengthMpa: pos.max(200).nullable().optional().default(null),
-  castingDate: dateStr,
-  testingDate: dateStr,
+  castingDate: optDateStr,
+  testingDate: optDateStr,
   curingCondition: z.string().trim().max(100).default('Water tank 20±2 °C'),
   specimens: z
     .array(
@@ -154,6 +158,7 @@ export const cubeCrushingInputSchema = z.object({
         heightMm: pos.max(1000),
         massG: pos.max(100_000).nullable().optional().default(null),
         failureLoadKn: pos.max(20_000),
+        requiredStrengthMpa: pos.max(200).nullable().optional().default(null),
         failureMode: z.string().trim().max(80).default('Satisfactory')
       })
     )
@@ -227,7 +232,7 @@ export const labStandardsQuerySchema = z.object({
 export const labListSchema = z.object({
   projectId: id.optional(),
   sampleId: id.optional(),
-  subCategory: z.enum(['SOIL_CONCRETE', 'FINE_AGGREGATE', 'COARSE_AGGREGATE']).optional(),
+  subCategory: z.enum(['SOIL', 'CONCRETE', 'FINE_AGGREGATE', 'COARSE_AGGREGATE']).optional(),
   testTypeCode: z.enum(LAB_TEST_TYPES).optional(),
   status: z.enum(TEST_WORKFLOW_STATUSES).optional(),
   search: z.string().trim().max(100).optional()

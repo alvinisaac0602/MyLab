@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { app, ipcMain, shell, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { ZodError, type ZodType } from 'zod'
 import type { AppContext } from './context'
@@ -607,6 +608,26 @@ export function registerIpc(ctx: AppContext): void {
       return { saved: true, ...out }
     }
   })
+  define('lab:previewCubeCertificatePdf', {
+    schema: labIdSchema,
+    run: ({ ctx, user }, i) => reports.previewCubeCertificatePdf(ctx.db, user, i.id)
+  })
+  define('lab:exportCubeCertificatePdf', {
+    schema: labIdSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const { fileName, buffer } = await reports.renderCubeCertificateBuffer(ctx.db, user, i.id)
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Save Concrete Cube Test Certificate (.pdf)',
+        defaultPath: fileName,
+        filters: [{ name: 'PDF Certificate', extensions: ['pdf'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      writeFileSync(res.filePath, buffer)
+      return { saved: true, path: res.filePath }
+    }
+  })
 
   /* ----------------------------- Phase 4: field investigations ----------------------------- */
   define('field:standards', { schema: fieldStandardsQuerySchema, run: ({ ctx }, i) => fieldTests.listFieldStandards(ctx.db, i) })
@@ -619,6 +640,26 @@ export function registerIpc(ctx: AppContext): void {
   })
   define('field:calculate', { schema: fieldCalculateSchema, run: ({ ctx, user }, i) => fieldTests.calculateFieldTest(ctx.db, user, i) })
   define('field:submit', { schema: fieldSubmitSchema, run: ({ ctx, user }, i) => fieldTests.submitFieldTest(ctx.db, user, i) })
+  define('field:previewFdtCertificatePdf', {
+    schema: fieldIdSchema,
+    run: ({ ctx, user }, i) => reports.previewFdtCertificatePdf(ctx.db, user, i.id)
+  })
+  define('field:exportFdtCertificatePdf', {
+    schema: fieldIdSchema,
+    run: async ({ ctx, user, event }, i) => {
+      const { fileName, buffer } = await reports.renderFdtCertificateBuffer(ctx.db, user, i.id)
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Save Field Density Test (FDT) Certificate (.pdf)',
+        defaultPath: fileName,
+        filters: [{ name: 'PDF Certificate', extensions: ['pdf'] }]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      writeFileSync(res.filePath, buffer)
+      return { saved: true, path: res.filePath }
+    }
+  })
   define('field:dcpProjectSummary', {
     schema: dcpProjectSummarySchema,
     run: ({ ctx, user }, i) => dcpExport.getDcpProjectSummary(ctx.db, user, i.projectId)

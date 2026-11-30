@@ -44,10 +44,26 @@ export function migrate(db: Db): number {
     )
   }
   for (const m of migrations.filter((x) => x.version > current)) {
-    transaction(db, () => {
-      db.exec(m.sql)
-      db.exec(`PRAGMA user_version = ${m.version}`)
-    })
+    if (m.disableForeignKeys) {
+      db.exec('PRAGMA foreign_keys = OFF')
+      try {
+        transaction(db, () => {
+          db.exec(m.sql)
+          db.exec(`PRAGMA user_version = ${m.version}`)
+        })
+        const fkViolations = db.prepare('PRAGMA foreign_key_check').all()
+        if (fkViolations.length > 0) {
+          throw new Error(`Foreign key integrity check failed after migration v${m.version}`)
+        }
+      } finally {
+        db.exec('PRAGMA foreign_keys = ON')
+      }
+    } else {
+      transaction(db, () => {
+        db.exec(m.sql)
+        db.exec(`PRAGMA user_version = ${m.version}`)
+      })
+    }
   }
   seedReferenceData(db)
   return currentSchemaVersion(db)

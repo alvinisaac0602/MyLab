@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
-import type {
-  FdtCalibrationInput,
-  FdtMoistureContainerInput,
-  FdtPointInput,
-  FdtRawInput,
-  FdtResult
+import { ChevronDown, ChevronRight, Download, FileCheck2, Plus, Trash2 } from 'lucide-react'
+import {
+  normalizeFdtTrayKey,
+  type FdtCalibrationInput,
+  type FdtMoistureContainerInput,
+  type FdtPointInput,
+  type FdtRawInput,
+  type FdtResult,
+  type FdtTrayCalibrationInput
 } from '@shared/field'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, EmptyState, StatusBadge } from '../../components/ui'
@@ -118,22 +120,69 @@ function legacyToPoints(init: FdtRawInput): FdtPointInput[] {
   ]
 }
 
+function initTrayCalibrations(init: FdtRawInput, pts: FdtPointInput[]): FdtTrayCalibrationInput[] {
+  const map = new Map<string, FdtTrayCalibrationInput>([
+    ['TRAY 1', { trayNumber: 'TRAY 1', sandBulkDensityMgM3: null, coneCorrectionMassG: null }],
+    ['TRAY 2', { trayNumber: 'TRAY 2', sandBulkDensityMgM3: null, coneCorrectionMassG: null }]
+  ])
+  for (const tc of init.trayCalibrations ?? []) {
+    const key = normalizeFdtTrayKey(tc.trayNumber)
+    if (!key) continue
+    map.set(key, {
+      trayNumber: key,
+      sandBulkDensityMgM3: tc.sandBulkDensityMgM3 != null && tc.sandBulkDensityMgM3 > 0 ? tc.sandBulkDensityMgM3 : null,
+      coneCorrectionMassG: tc.coneCorrectionMassG != null && tc.coneCorrectionMassG >= 0 ? tc.coneCorrectionMassG : null
+    })
+  }
+  for (const pt of pts) {
+    const key = normalizeFdtTrayKey(pt.trayNumber)
+    if (!key) continue
+    const existing = map.get(key)
+    if (!existing) {
+      map.set(key, {
+        trayNumber: key,
+        sandBulkDensityMgM3: pt.sandBulkDensityMgM3 > 0 ? pt.sandBulkDensityMgM3 : null,
+        coneCorrectionMassG: pt.coneCorrectionMassG > 0 ? pt.coneCorrectionMassG : null
+      })
+    } else if ((existing.sandBulkDensityMgM3 == null || existing.sandBulkDensityMgM3 <= 0) && pt.sandBulkDensityMgM3 > 0) {
+      map.set(key, {
+        ...existing,
+        sandBulkDensityMgM3: pt.sandBulkDensityMgM3,
+        coneCorrectionMassG: existing.coneCorrectionMassG ?? (pt.coneCorrectionMassG > 0 ? pt.coneCorrectionMassG : null)
+      })
+    }
+  }
+  return Array.from(map.values())
+}
+
 export function FdtTestPanel({
   initialInput,
   result,
   canEdit,
   busy,
-  onSave
+  onSave,
+  onSaveCalculateAndCertificate,
+  onPreviewCertificate,
+  onExportCertificatePdf
 }: {
   initialInput: FdtRawInput | null
   result: FdtResult | null
   canEdit: boolean
   busy: boolean
   onSave: (input: FdtRawInput) => Promise<void>
+  onSaveCalculateAndCertificate?: (input: FdtRawInput) => Promise<void>
+  onPreviewCertificate?: () => Promise<void>
+  onExportCertificatePdf?: () => Promise<void>
 }) {
   const gridRef = useRef<HTMLDivElement>(null)
   const init = initialInput ?? DEFAULT_FDT_INPUT
+  const [initialPts] = useState<FdtPointInput[]>(() => legacyToPoints(init))
 
+  const [certificateNo, setCertificateNo] = useState(init.certificateNo ?? '')
+  const [reportIssueDate, setReportIssueDate] = useState(init.reportIssueDate ?? '')
+  const [preparedBy, setPreparedBy] = useState(init.preparedBy ?? '')
+  const [reviewedBy, setReviewedBy] = useState(init.reviewedBy ?? '')
+  const [approvedBy, setApprovedBy] = useState(init.approvedBy ?? '')
   const [labRefNo, setLabRefNo] = useState(init.labRefNo ?? '')
   const [materialDescription, setMaterialDescription] = useState(init.materialDescription ?? '')
   const [structureLayer, setStructureLayer] = useState(init.structureLayer ?? 'Subgrade')
@@ -144,9 +193,22 @@ export function FdtTestPanel({
   const [globalOmc, setGlobalOmc] = useState<string>(toStr(init.points?.[0]?.omcPct ?? null))
   const [minSpecPct, setMinSpecPct] = useState<string>(toStr(init.minCompactionSpecPct ?? 95))
   const [remark, setRemark] = useState(init.remark ?? '')
-  const [points, setPoints] = useState<FdtPointInput[]>(() => legacyToPoints(init))
+  const [trayCalibrations, setTrayCalibrations] = useState<FdtTrayCalibrationInput[]>(() =>
+    initTrayCalibrations(init, initialPts)
+  )
+  const [points, setPoints] = useState<FdtPointInput[]>(initialPts)
   const [showCal, setShowCal] = useState(false)
+  const [calTarget, setCalTarget] = useState<string>('ALL')
   const [calibration, setCalibration] = useState<FdtCalibrationInput>(init.calibration ?? DEFAULT_CALIBRATION)
+
+  const trayMap = useMemo(() => {
+    const m = new Map<string, FdtTrayCalibrationInput>()
+    for (const tc of trayCalibrations) {
+      const k = normalizeFdtTrayKey(tc.trayNumber)
+      if (k) m.set(k, tc)
+    }
+    return m
+  }, [trayCalibrations])
 
   const calLive = useMemo(() => {
     const coneVals = calibration.conePours.map((p) => p.beforeG - p.afterG).filter((v) => v > 0)
@@ -164,9 +226,17 @@ export function FdtTestPanel({
 
   const live = useMemo(() => {
     const ptEvals = points.map((pt) => {
+      const trayKey = normalizeFdtTrayKey(pt.trayNumber)
+      const trayCal = trayKey ? trayMap.get(trayKey) : undefined
+      const effectiveD =
+        pt.coneCorrectionMassG > 0 ? pt.coneCorrectionMassG : (trayCal?.coneCorrectionMassG ?? pt.coneCorrectionMassG)
+      const effectiveF =
+        pt.sandBulkDensityMgM3 > 0
+          ? pt.sandBulkDensityMgM3
+          : (trayCal?.sandBulkDensityMgM3 ?? (globalF > 0 ? globalF : 0))
       const cMass = pt.massOfSandG - pt.massOfResidueG
-      const eMass = cMass - pt.coneCorrectionMassG
-      const holeVol = eMass > 0 && pt.sandBulkDensityMgM3 > 0 ? eMass / pt.sandBulkDensityMgM3 : null
+      const eMass = cMass - effectiveD
+      const holeVol = eMass > 0 && effectiveF > 0 ? eMass / effectiveF : null
       const wetDensity = holeVol && holeVol > 0 ? pt.wetExcavatedSoilMassG / holeVol : null
       const tins = pt.containers.map((cn) => {
         if (cn.wetPlusContainerG == null || cn.dryPlusContainerG == null || cn.containerMassG == null) {
@@ -181,7 +251,7 @@ export function FdtTestPanel({
       const avgMc = validMcs.length > 0 ? validMcs.reduce((a, b) => a + b, 0) / validMcs.length : null
       const dd = wetDensity != null && avgMc != null ? (100 * wetDensity) / (100 + avgMc) : null
       const rc = dd != null && pt.mddMgM3 != null && pt.mddMgM3 > 0 ? (dd / pt.mddMgM3) * 100 : null
-      return { cMass, eMass, holeVol, wetDensity, tins, avgMc, dd, rc }
+      return { cMass, eMass, effectiveD, effectiveF, holeVol, wetDensity, tins, avgMc, dd, rc }
     })
 
     const rcs = ptEvals.map((p) => p.rc).filter((v): v is number => v != null)
@@ -197,10 +267,49 @@ export function FdtTestPanel({
       mean != null && passingCriteria != null ? (mean >= passingCriteria ? 'PASSED' : 'FAILED') : null
 
     return { ptEvals, n, mean, stdDev, studentT, kFactor, minSpec, passingCriteria, status }
-  }, [points, minSpecPct])
+  }, [points, minSpecPct, trayMap, globalF])
 
   const updatePoint = (idx: number, patch: Partial<FdtPointInput>) =>
     setPoints((prev) => prev.map((p, i) => (i === idx ? { ...p, ...patch } : p)))
+
+  const updateTrayCalibration = (trayIdx: number, patch: Partial<FdtTrayCalibrationInput>) => {
+    const targetTray = trayCalibrations[trayIdx]
+    if (!targetTray) return
+    const key = normalizeFdtTrayKey(targetTray.trayNumber)
+    setTrayCalibrations((prev) => prev.map((tc, i) => (i === trayIdx ? { ...tc, ...patch } : tc)))
+    if (key) {
+      setPoints((prev) =>
+        prev.map((pt) => {
+          if (normalizeFdtTrayKey(pt.trayNumber) !== key) return pt
+          return {
+            ...pt,
+            ...(patch.sandBulkDensityMgM3 !== undefined && patch.sandBulkDensityMgM3 != null && patch.sandBulkDensityMgM3 > 0
+              ? { sandBulkDensityMgM3: patch.sandBulkDensityMgM3 }
+              : {}),
+            ...(patch.coneCorrectionMassG !== undefined && patch.coneCorrectionMassG != null && patch.coneCorrectionMassG >= 0
+              ? { coneCorrectionMassG: patch.coneCorrectionMassG }
+              : {})
+          }
+        })
+      )
+    }
+  }
+
+  const handlePointTrayChange = (idx: number, nextTray: string) => {
+    const key = normalizeFdtTrayKey(nextTray)
+    const tc = key ? trayMap.get(key) : undefined
+    updatePoint(idx, {
+      trayNumber: key || nextTray,
+      ...(tc?.sandBulkDensityMgM3 != null && tc.sandBulkDensityMgM3 > 0
+        ? { sandBulkDensityMgM3: tc.sandBulkDensityMgM3 }
+        : globalF > 0 && (points[idx]?.sandBulkDensityMgM3 ?? 0) <= 0
+          ? { sandBulkDensityMgM3: globalF }
+          : {}),
+      ...(tc?.coneCorrectionMassG != null && tc.coneCorrectionMassG > 0
+        ? { coneCorrectionMassG: tc.coneCorrectionMassG }
+        : {})
+    })
+  }
 
   const updateContainer = (ptIdx: number, cIdx: number, patch: Partial<FdtMoistureContainerInput>) =>
     setPoints((prev) =>
@@ -222,17 +331,37 @@ export function FdtTestPanel({
     }
   }
 
-  const handleSave = () => {
+  const buildPayload = (): FdtRawInput => {
     const p0 = points[0]
     const c0 = p0?.containers[0]
-    void onSave({
+    const cleanedTrays: FdtTrayCalibrationInput[] = trayCalibrations
+      .map((tc) => ({
+        trayNumber: normalizeFdtTrayKey(tc.trayNumber) || tc.trayNumber.trim(),
+        sandBulkDensityMgM3: tc.sandBulkDensityMgM3 != null && tc.sandBulkDensityMgM3 > 0 ? tc.sandBulkDensityMgM3 : null,
+        coneCorrectionMassG: tc.coneCorrectionMassG != null && tc.coneCorrectionMassG >= 0 ? tc.coneCorrectionMassG : null
+      }))
+      .filter((tc) => tc.trayNumber.length > 0)
+
+    const fallbackF =
+      globalF > 0
+        ? globalF
+        : (points.find((p) => p.sandBulkDensityMgM3 > 0)?.sandBulkDensityMgM3 ??
+            cleanedTrays.find((tc) => (tc.sandBulkDensityMgM3 ?? 0) > 0)?.sandBulkDensityMgM3 ??
+            0)
+
+    return {
+      certificateNo,
+      reportIssueDate,
+      preparedBy,
+      reviewedBy,
+      approvedBy,
       labRefNo,
       materialDescription,
       structureLayer,
       testPosition,
       minCompactionSpecPct: numOrNull(minSpecPct),
       remark,
-      sandBulkDensityMgM3: globalF,
+      sandBulkDensityMgM3: fallbackF,
       coneCorrectionMassG: globalD,
       initialSandPlusCylinderMassG: p0?.massOfSandG ?? 7500,
       finalSandPlusCylinderMassG: p0?.massOfResidueG ?? 3500,
@@ -243,9 +372,20 @@ export function FdtTestPanel({
       wetSoilPlusContainerG: c0?.wetPlusContainerG ?? null,
       drySoilPlusContainerG: c0?.dryPlusContainerG ?? null,
       mddMgM3: numOrNull(globalMdd) ?? p0?.mddMgM3 ?? null,
+      trayCalibrations: cleanedTrays,
       points,
       calibration
-    })
+    }
+  }
+
+  const handleSave = () => {
+    void onSave(buildPayload())
+  }
+
+  const handleSaveAndCert = () => {
+    if (onSaveCalculateAndCertificate) {
+      void onSaveCalculateAndCertificate(buildPayload())
+    }
   }
 
   const txtCls =
@@ -282,9 +422,14 @@ export function FdtTestPanel({
               >
                 <Plus className="h-3.5 w-3.5" /> Add test point
               </button>
-              <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={handleSave}>
+              <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={handleSave}>
                 Save raw measurements
               </button>
+              {onSaveCalculateAndCertificate && (
+                <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={handleSaveAndCert}>
+                  <FileCheck2 className="h-3.5 w-3.5" /> Save &amp; Issue FDT Certificate
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -317,7 +462,7 @@ export function FdtTestPanel({
               </td>
             </tr>
             <tr>
-              <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Density of Sand F (Mg/m³)</td>
+              <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Default Density of Sand F (Mg/m³)</td>
               <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                 <NumInput
                   className={numCls}
@@ -325,7 +470,13 @@ export function FdtTestPanel({
                   value={globalF}
                   onChangeNumber={(v) => {
                     setGlobalF(v)
-                    setPoints((p) => p.map((pt) => ({ ...pt, sandBulkDensityMgM3: v })))
+                    setPoints((p) =>
+                      p.map((pt) => {
+                        const tc = pt.trayNumber ? trayMap.get(normalizeFdtTrayKey(pt.trayNumber)) : undefined
+                        if (tc?.sandBulkDensityMgM3 != null && tc.sandBulkDensityMgM3 > 0) return pt
+                        return { ...pt, sandBulkDensityMgM3: v }
+                      })
+                    )
                   }}
                 />
               </td>
@@ -337,7 +488,13 @@ export function FdtTestPanel({
                   value={globalD}
                   onChangeNumber={(v) => {
                     setGlobalD(v)
-                    setPoints((p) => p.map((pt) => ({ ...pt, coneCorrectionMassG: v })))
+                    setPoints((p) =>
+                      p.map((pt) => {
+                        const tc = pt.trayNumber ? trayMap.get(normalizeFdtTrayKey(pt.trayNumber)) : undefined
+                        if (tc?.coneCorrectionMassG != null && tc.coneCorrectionMassG > 0) return pt
+                        return { ...pt, coneCorrectionMassG: v }
+                      })
+                    )
                   }}
                 />
               </td>
@@ -369,14 +526,137 @@ export function FdtTestPanel({
                 </div>
               </td>
             </tr>
+            <tr>
+              <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Certificate No / Issue Date</td>
+              <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                <div className="flex">
+                  <input
+                    className="h-7 w-1/2 border-r border-slate-300 bg-transparent px-2 text-xs outline-none"
+                    placeholder="e.g. HEL/CERT/..."
+                    disabled={!canEdit}
+                    value={certificateNo}
+                    onChange={(e) => setCertificateNo(e.target.value)}
+                  />
+                  <input
+                    className="h-7 w-1/2 bg-transparent px-1.5 text-xs outline-none"
+                    type="date"
+                    disabled={!canEdit}
+                    value={reportIssueDate}
+                    onChange={(e) => setReportIssueDate(e.target.value)}
+                  />
+                </div>
+              </td>
+              <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Prepared / Reviewed By</td>
+              <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                <div className="flex">
+                  <input
+                    className="h-7 w-1/2 border-r border-slate-300 bg-transparent px-2 text-xs outline-none"
+                    placeholder="Prepared by"
+                    disabled={!canEdit}
+                    value={preparedBy}
+                    onChange={(e) => setPreparedBy(e.target.value)}
+                  />
+                  <input
+                    className="h-7 w-1/2 bg-transparent px-2 text-xs outline-none"
+                    placeholder="Reviewed by"
+                    disabled={!canEdit}
+                    value={reviewedBy}
+                    onChange={(e) => setReviewedBy(e.target.value)}
+                  />
+                </div>
+              </td>
+              <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Approved By</td>
+              <td className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                <input
+                  className="h-7 w-full bg-transparent px-2 text-xs outline-none"
+                  placeholder="Approving engineer"
+                  disabled={!canEdit}
+                  value={approvedBy}
+                  onChange={(e) => setApprovedBy(e.target.value)}
+                />
+              </td>
+            </tr>
           </tbody>
         </table>
+
+        {/* Per-Tray Sand Bulk Densities (Tray 1, Tray 2, ...) */}
+        <div className="rounded border border-slate-300 bg-slate-50/60 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                Tray Sand Densities (F) &amp; Cone Corrections (D)
+              </h4>
+              <p className="text-[11px] text-slate-500">
+                Enter separate sand densities for Tray 1, Tray 2, or additional trays. Selecting a tray on any test point automatically applies its density.
+              </p>
+            </div>
+            {canEdit && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={() =>
+                  setTrayCalibrations((prev) => [
+                    ...prev,
+                    { trayNumber: `TRAY ${prev.length + 1}`, sandBulkDensityMgM3: null, coneCorrectionMassG: null }
+                  ])
+                }
+              >
+                <Plus className="h-3.5 w-3.5" /> Add tray
+              </button>
+            )}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {trayCalibrations.map((tc, idx) => (
+              <div key={idx} className="flex flex-col gap-1.5 rounded border border-slate-300 bg-white p-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <input
+                    className="h-6 w-28 rounded border border-slate-200 bg-slate-50 px-2 font-mono text-xs font-bold text-slate-800 outline-none focus:border-brand-500"
+                    disabled={!canEdit || idx < 2}
+                    value={tc.trayNumber}
+                    onChange={(e) => updateTrayCalibration(idx, { trayNumber: e.target.value })}
+                  />
+                  {canEdit && idx >= 2 && (
+                    <button
+                      type="button"
+                      title="Remove tray"
+                      className="text-slate-400 hover:text-red-600"
+                      onClick={() => setTrayCalibrations((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[11px] text-slate-600">
+                    Sand Density F (Mg/m³)
+                    <NumInput
+                      className="input mt-0.5 h-7 px-2 font-mono text-xs"
+                      disabled={!canEdit}
+                      value={toStr(tc.sandBulkDensityMgM3)}
+                      onChangeNullable={(n) => updateTrayCalibration(idx, { sandBulkDensityMgM3: n })}
+                    />
+                  </label>
+                  <label className="text-[11px] text-slate-600">
+                    Cone + Ring D (g)
+                    <NumInput
+                      className="input mt-0.5 h-7 px-2 font-mono text-xs"
+                      placeholder={globalD > 0 ? String(globalD) : 'Optional'}
+                      disabled={!canEdit}
+                      value={toStr(tc.coneCorrectionMassG)}
+                      onChangeNullable={(n) => updateTrayCalibration(idx, { coneCorrectionMassG: n })}
+                    />
+                  </label>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
 
         {/* Collapsible Calibration Section (HLE/FTF/3-B & 3-C) */}
         <div className="rounded border border-slate-300 bg-slate-50/60">
           <button
             type="button"
-            className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100"
             onClick={() => setShowCal((v) => !v)}
           >
             <span className="flex items-center gap-1.5">
@@ -385,18 +665,53 @@ export function FdtTestPanel({
               {calLive.avgSand?.toFixed(4) ?? '—'} g/cm³
             </span>
             {canEdit && (
-              <span
-                className="rounded bg-brand-600 px-2 py-0.5 text-[11px] text-white hover:bg-brand-700"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  const nextD = calLive.avgCone != null ? Number(calLive.avgCone.toFixed(1)) : globalD
-                  const nextF = calLive.avgSand != null ? Number(calLive.avgSand.toFixed(4)) : globalF
-                  setGlobalD(nextD)
-                  setGlobalF(nextF)
-                  setPoints((p) => p.map((pt) => ({ ...pt, coneCorrectionMassG: nextD, sandBulkDensityMgM3: nextF })))
-                }}
-              >
-                Apply D &amp; F to sheet
+              <span className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                <select
+                  className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                  value={calTarget}
+                  onChange={(e) => setCalTarget(e.target.value)}
+                >
+                  <option value="ALL">Default / All Points</option>
+                  {trayCalibrations.map((tc, i) => (
+                    <option key={i} value={normalizeFdtTrayKey(tc.trayNumber) || tc.trayNumber}>
+                      {normalizeFdtTrayKey(tc.trayNumber) || tc.trayNumber}
+                    </option>
+                  ))}
+                </select>
+                <span
+                  className="rounded bg-brand-600 px-2 py-0.5 text-[11px] text-white hover:bg-brand-700"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    const nextD = calLive.avgCone != null ? Number(calLive.avgCone.toFixed(1)) : globalD
+                    const nextF = calLive.avgSand != null ? Number(calLive.avgSand.toFixed(4)) : globalF
+                    if (calTarget === 'ALL') {
+                      setGlobalD(nextD)
+                      setGlobalF(nextF)
+                      setPoints((p) =>
+                        p.map((pt) => {
+                          const tc = pt.trayNumber ? trayMap.get(normalizeFdtTrayKey(pt.trayNumber)) : undefined
+                          return {
+                            ...pt,
+                            coneCorrectionMassG:
+                              tc?.coneCorrectionMassG != null && tc.coneCorrectionMassG > 0 ? tc.coneCorrectionMassG : nextD,
+                            sandBulkDensityMgM3:
+                              tc?.sandBulkDensityMgM3 != null && tc.sandBulkDensityMgM3 > 0 ? tc.sandBulkDensityMgM3 : nextF
+                          }
+                        })
+                      )
+                    } else {
+                      const tIdx = trayCalibrations.findIndex((tc) => normalizeFdtTrayKey(tc.trayNumber) === calTarget)
+                      if (tIdx >= 0) {
+                        updateTrayCalibration(tIdx, {
+                          sandBulkDensityMgM3: nextF > 0 ? nextF : trayCalibrations[tIdx].sandBulkDensityMgM3,
+                          coneCorrectionMassG: nextD > 0 ? nextD : trayCalibrations[tIdx].coneCorrectionMassG
+                        })
+                      }
+                    }
+                  }}
+                >
+                  Apply D &amp; F{calTarget !== 'ALL' ? ` to ${calTarget}` : ' to sheet'}
+                </span>
               </span>
             )}
           </button>
@@ -592,16 +907,35 @@ export function FdtTestPanel({
               <tr>
                 <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">Tray Number</td>
                 <td className="border border-slate-300 text-center font-mono text-slate-400">—</td>
-                {points.map((pt, idx) => (
-                  <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <input
-                      className={txtCls}
-                      disabled={!canEdit}
-                      value={pt.trayNumber ?? ''}
-                      onChange={(e) => updatePoint(idx, { trayNumber: e.target.value })}
-                    />
-                  </td>
-                ))}
+                {points.map((pt, idx) => {
+                  const selectedKey = normalizeFdtTrayKey(pt.trayNumber)
+                  const hasCustomOpt =
+                    selectedKey && !trayCalibrations.some((tc) => normalizeFdtTrayKey(tc.trayNumber) === selectedKey)
+                  return (
+                    <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                      <select
+                        className={`${txtCls} cursor-pointer`}
+                        disabled={!canEdit}
+                        value={selectedKey || ''}
+                        onChange={(e) => handlePointTrayChange(idx, e.target.value)}
+                      >
+                        <option value="">— Select tray —</option>
+                        {trayCalibrations.map((tc, tIdx) => {
+                          const key = normalizeFdtTrayKey(tc.trayNumber) || tc.trayNumber
+                          return (
+                            <option key={tIdx} value={key}>
+                              {key}
+                              {tc.sandBulkDensityMgM3 != null && tc.sandBulkDensityMgM3 > 0
+                                ? ` (${tc.sandBulkDensityMgM3.toFixed(4)})`
+                                : ''}
+                            </option>
+                          )
+                        })}
+                        {hasCustomOpt && <option value={selectedKey}>{selectedKey}</option>}
+                      </select>
+                    </td>
+                  )
+                })}
               </tr>
               <tr>
                 <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">Mass of Sand, (g)</td>
@@ -678,20 +1012,25 @@ export function FdtTestPanel({
               <tr>
                 <td className="border border-slate-300 bg-slate-50 px-2.5 py-1 font-medium">Density of Sand, (Mg/m³)</td>
                 <td className="border border-slate-300 text-center font-mono font-semibold">F</td>
-                {points.map((pt, idx) => (
-                  <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                    <NumInput
-                      data-sheet="fdt"
-                      data-col={idx * 2}
-                      data-row={5}
-                      className={numCls}
-                      disabled={!canEdit}
-                      value={pt.sandBulkDensityMgM3}
-                      onKeyDown={(e) => handleCellKey(e, idx * 2, 5)}
-                      onChangeNumber={(n) => updatePoint(idx, { sandBulkDensityMgM3: n })}
-                    />
-                  </td>
-                ))}
+                {points.map((pt, idx) => {
+                  const ev = live.ptEvals[idx]
+                  const inheritedF = pt.sandBulkDensityMgM3 <= 0 && ev?.effectiveF > 0 ? ev.effectiveF : null
+                  return (
+                    <td key={idx} colSpan={2} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
+                      <NumInput
+                        data-sheet="fdt"
+                        data-col={idx * 2}
+                        data-row={5}
+                        className={numCls}
+                        placeholder={inheritedF != null ? inheritedF.toFixed(4) : ''}
+                        disabled={!canEdit}
+                        value={pt.sandBulkDensityMgM3}
+                        onKeyDown={(e) => handleCellKey(e, idx * 2, 5)}
+                        onChangeNumber={(n) => updatePoint(idx, { sandBulkDensityMgM3: n })}
+                      />
+                    </td>
+                  )
+                })}
               </tr>
               <tr className="bg-amber-50/40">
                 <td className="border border-slate-300 px-2.5 py-1 font-medium">Hole Volume, (cm³)</td>
@@ -952,7 +1291,23 @@ export function FdtTestPanel({
       </div>
 
       <div className="card p-4">
-        <h3 className="mb-3 text-sm font-semibold text-slate-900">Stored calculation results</h3>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900">Stored calculation results</h3>
+          {result && (onPreviewCertificate || onExportCertificatePdf) && (
+            <div className="flex flex-wrap gap-2">
+              {onPreviewCertificate && (
+                <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void onPreviewCertificate()}>
+                  <FileCheck2 className="h-3.5 w-3.5" /> Preview FDT Certificate PDF
+                </button>
+              )}
+              {onExportCertificatePdf && (
+                <button type="button" className="btn-primary btn-sm" disabled={busy} onClick={() => void onExportCertificatePdf()}>
+                  <Download className="h-3.5 w-3.5" /> Save FDT Certificate PDF
+                </button>
+              )}
+            </div>
+          )}
+        </div>
         {!result ? (
           <EmptyState title="No calculated results yet" hint="Save raw measurements and click Calculate." />
         ) : (

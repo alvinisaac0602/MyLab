@@ -481,7 +481,7 @@ describe('aggregate DB migration v8, multi-test sample workflow, QA & PDF report
     const subCats = old
       .prepare("SELECT DISTINCT sub_category FROM test_types WHERE category = 'LABORATORY' AND is_implemented = 1 ORDER BY sub_category")
       .all() as { sub_category: string }[]
-    expect(subCats.map((r) => r.sub_category)).toEqual(['COARSE_AGGREGATE', 'FINE_AGGREGATE', 'SOIL_CONCRETE'])
+    expect(subCats.map((r) => r.sub_category)).toEqual(['COARSE_AGGREGATE', 'CONCRETE', 'FINE_AGGREGATE', 'SOIL'])
 
     const std = old
       .prepare(

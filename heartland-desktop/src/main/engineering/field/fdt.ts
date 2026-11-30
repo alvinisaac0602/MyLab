@@ -1,10 +1,12 @@
-import type {
-  FdtMoistureContainerResult,
-  FdtPointResult,
-  FdtRawInput,
-  FdtResult,
-  FdtStatisticsResult,
-  FieldCalculationOutput
+import {
+  normalizeFdtTrayKey,
+  type FdtMoistureContainerResult,
+  type FdtPointResult,
+  type FdtRawInput,
+  type FdtResult,
+  type FdtStatisticsResult,
+  type FdtTrayCalibrationInput,
+  type FieldCalculationOutput
 } from '@shared/field'
 import type { ValidationIssue } from '@shared/lab'
 import { round } from '../lab/moisture'
@@ -41,11 +43,27 @@ function calculateMultiPointFdt(input: FdtRawInput, engineVersion: string): Fiel
   const ptsInput = input.points ?? []
   const pointResults: FdtPointResult[] = []
   const rawCompactions: number[] = []
+  const trayMap = new Map<string, FdtTrayCalibrationInput>()
+  for (const tc of input.trayCalibrations ?? []) {
+    const key = normalizeFdtTrayKey(tc.trayNumber)
+    if (key) trayMap.set(key, tc)
+  }
 
   ptsInput.forEach((pt, idx) => {
     const label = pt.pointId || `Point ${idx + 1}`
+    const trayKey = normalizeFdtTrayKey(pt.trayNumber)
+    const trayCal = trayKey ? trayMap.get(trayKey) : undefined
+    const effectiveD =
+      pt.coneCorrectionMassG > 0
+        ? pt.coneCorrectionMassG
+        : (trayCal?.coneCorrectionMassG ?? pt.coneCorrectionMassG)
+    const effectiveF =
+      pt.sandBulkDensityMgM3 > 0
+        ? pt.sandBulkDensityMgM3
+        : (trayCal?.sandBulkDensityMgM3 ?? (input.sandBulkDensityMgM3 > 0 ? input.sandBulkDensityMgM3 : 0))
+
     const cMass = pt.massOfSandG - pt.massOfResidueG
-    const eMass = cMass - pt.coneCorrectionMassG
+    const eMass = cMass - effectiveD
     let sandInHoleMassG: number | null = null
     let holeVolumeCm3: number | null = null
     let wetDensityMgM3: number | null = null
@@ -56,15 +74,15 @@ function calculateMultiPointFdt(input: FdtRawInput, engineVersion: string): Fiel
         field: 'points',
         message: `${label}: Mass of sand in hole (C - D) must be positive`
       })
-    } else if (pt.sandBulkDensityMgM3 <= 0) {
+    } else if (effectiveF <= 0) {
       validation.push({
         severity: 'error',
         field: 'points',
-        message: `${label}: Sand density (F) must be positive`
+        message: `${label}: Sand density (F) must be positive${trayKey ? ` for ${trayKey}` : ''}`
       })
     } else {
       sandInHoleMassG = eMass
-      holeVolumeCm3 = eMass / pt.sandBulkDensityMgM3
+      holeVolumeCm3 = eMass / effectiveF
       wetDensityMgM3 = holeVolumeCm3 > 0 ? pt.wetExcavatedSoilMassG / holeVolumeCm3 : null
     }
 
@@ -161,9 +179,9 @@ function calculateMultiPointFdt(input: FdtRawInput, engineVersion: string): Fiel
       massOfSandG: round(pt.massOfSandG, 1),
       massOfResidueG: round(pt.massOfResidueG, 1),
       sandConeRingHoleG: round(cMass, 1),
-      coneCorrectionMassG: round(pt.coneCorrectionMassG, 1),
+      coneCorrectionMassG: round(effectiveD, 1),
       sandInHoleMassG: sandInHoleMassG != null ? round(sandInHoleMassG, 1) : null,
-      sandBulkDensityMgM3: pt.sandBulkDensityMgM3,
+      sandBulkDensityMgM3: effectiveF,
       holeVolumeCm3: holeVolumeCm3 != null ? round(holeVolumeCm3, 2) : null,
       wetExcavatedSoilMassG: round(pt.wetExcavatedSoilMassG, 1),
       wetDensityMgM3: wetDensityMgM3 != null ? round(wetDensityMgM3, 4) : null,

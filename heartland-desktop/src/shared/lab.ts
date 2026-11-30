@@ -1,6 +1,6 @@
 export * from './aggregates'
 
-export type LabTestSubCategory = 'SOIL_CONCRETE' | 'FINE_AGGREGATE' | 'COARSE_AGGREGATE'
+export type LabTestSubCategory = 'SOIL' | 'CONCRETE' | 'FINE_AGGREGATE' | 'COARSE_AGGREGATE'
 
 export const LAB_TEST_TYPES = [
   'SIEVE_ANALYSIS',
@@ -65,14 +65,14 @@ export const LAB_TEST_LABELS: Record<LabTestTypeCode, string> = {
 }
 
 export const LAB_TEST_SUBCATEGORIES: Record<LabTestTypeCode, LabTestSubCategory> = {
-  SIEVE_ANALYSIS: 'SOIL_CONCRETE',
-  ATTERBERG_LIMITS: 'SOIL_CONCRETE',
-  CBR: 'SOIL_CONCRETE',
-  CUBE_CRUSHING: 'SOIL_CONCRETE',
-  MOISTURE_CONTENT: 'SOIL_CONCRETE',
-  PROCTOR: 'SOIL_CONCRETE',
-  SPECIFIC_GRAVITY: 'SOIL_CONCRETE',
-  UCS: 'SOIL_CONCRETE',
+  SIEVE_ANALYSIS: 'SOIL',
+  ATTERBERG_LIMITS: 'SOIL',
+  CBR: 'SOIL',
+  CUBE_CRUSHING: 'CONCRETE',
+  MOISTURE_CONTENT: 'SOIL',
+  PROCTOR: 'SOIL',
+  SPECIFIC_GRAVITY: 'SOIL',
+  UCS: 'SOIL',
   FA_SIEVE_ANALYSIS: 'FINE_AGGREGATE',
   FA_SPECIFIC_GRAVITY: 'FINE_AGGREGATE',
   FA_MOISTURE_CONTENT: 'FINE_AGGREGATE',
@@ -93,7 +93,8 @@ export const LAB_TEST_SUBCATEGORIES: Record<LabTestTypeCode, LabTestSubCategory>
 }
 
 export const LAB_SUBCATEGORY_LABELS: Record<LabTestSubCategory, string> = {
-  SOIL_CONCRETE: 'Soil & Concrete',
+  SOIL: 'Soils',
+  CONCRETE: 'Concrete',
   FINE_AGGREGATE: 'Fine Aggregates',
   COARSE_AGGREGATE: 'Coarse Aggregates'
 }
@@ -241,14 +242,19 @@ export interface CubeSpecimenInput {
   heightMm: number
   massG: number | null
   failureLoadKn: number
+  requiredStrengthMpa?: number | null
   failureMode: string
 }
 
 export interface CubeCrushingRawInput {
   certificateNo?: string
   sampleReceptionDate?: string
+  reportIssueDate?: string
   sampler?: string
   quantityReceived?: string
+  preparedBy?: string
+  reviewedBy?: string
+  approvedBy?: string
   concreteGrade: string
   targetStrengthMpa: number | null
   castingDate: string
@@ -533,6 +539,8 @@ export interface CubeSpecimenResult {
   loadedAreaMm2: number
   failureLoadKn: number
   compressiveStrengthMpa: number
+  requiredStrengthMpa?: number | null
+  status?: 'PASS' | 'FAIL' | null
   densityKgM3: number | null
   failureMode: string
 }
@@ -543,6 +551,7 @@ export interface CubeCrushingResult {
   sampler?: string
   quantityReceived?: string
   concreteGrade: string
+  targetStrengthMpa?: number | null
   ageDays: number | null
   specimens: CubeSpecimenResult[]
   averageStrengthMpa: number | null
@@ -550,6 +559,9 @@ export interface CubeCrushingResult {
   minStrengthMpa: number | null
   maxStrengthMpa: number | null
   spreadPct: number | null
+  passedCount?: number
+  failedCount?: number
+  evaluatedCount?: number
   meetsTarget: boolean | null
 }
 

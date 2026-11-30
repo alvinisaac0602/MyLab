@@ -165,7 +165,28 @@ export interface FdtCalibrationInput {
   canVolumeCm3: number
 }
 
+export interface FdtTrayCalibrationInput {
+  trayNumber: string
+  sandBulkDensityMgM3: number | null
+  coneCorrectionMassG?: number | null
+}
+
+/** Normalizes tray identifiers such as "1", "Tray 1", or "TRAY 1" into a canonical key ("TRAY 1"). */
+export function normalizeFdtTrayKey(tray?: string | null): string {
+  const raw = (tray ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
+  if (!raw) return ''
+  if (/^\d+$/.test(raw)) return `TRAY ${raw}`
+  const m = /^TRAY\s*(\d+)$/.exec(raw)
+  if (m) return `TRAY ${m[1]}`
+  return raw
+}
+
 export interface FdtRawInput {
+  certificateNo?: string
+  reportIssueDate?: string
+  preparedBy?: string
+  reviewedBy?: string
+  approvedBy?: string
   labRefNo?: string
   materialDescription?: string
   structureLayer?: string
@@ -183,6 +204,7 @@ export interface FdtRawInput {
   wetSoilPlusContainerG: number | null
   drySoilPlusContainerG: number | null
   mddMgM3: number | null
+  trayCalibrations?: FdtTrayCalibrationInput[]
   points?: FdtPointInput[]
   calibration?: FdtCalibrationInput
 }

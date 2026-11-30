@@ -200,7 +200,8 @@ export function LabTestCreateModal({
                 onChange={(e) => handleCategoryChange(e.target.value as 'ALL' | LabTestSubCategory)}
               >
                 <option value="ALL">All Categories</option>
-                <option value="SOIL_CONCRETE">{LAB_SUBCATEGORY_LABELS.SOIL_CONCRETE}</option>
+                <option value="SOIL">{LAB_SUBCATEGORY_LABELS.SOIL}</option>
+                <option value="CONCRETE">{LAB_SUBCATEGORY_LABELS.CONCRETE}</option>
                 <option value="FINE_AGGREGATE">{LAB_SUBCATEGORY_LABELS.FINE_AGGREGATE}</option>
                 <option value="COARSE_AGGREGATE">{LAB_SUBCATEGORY_LABELS.COARSE_AGGREGATE}</option>
               </select>

@@ -9,6 +9,7 @@ const dateStr = z
   .refine((s) => !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s), 'Invalid date')
 const nonNeg = z.number().finite().min(0, 'Value cannot be negative')
 const pos = z.number().finite().positive('Value must be greater than zero')
+const optDateStr = z.union([z.literal(''), dateStr]).optional().default('')
 
 export const sptExcelRowInputSchema = z.object({
   bhNo: z.string().trim().max(100).optional().default(''),
@@ -119,11 +120,17 @@ const fdtPointSchema = z.object({
   massOfSandG: pos.max(100_000),
   massOfResidueG: nonNeg.max(100_000),
   coneCorrectionMassG: nonNeg.max(20_000),
-  sandBulkDensityMgM3: pos.max(3.5),
+  sandBulkDensityMgM3: nonNeg.max(3.5).optional().default(0),
   wetExcavatedSoilMassG: pos.max(100_000),
   omcPct: nonNeg.max(500).nullable().optional().default(null),
   mddMgM3: pos.max(3.5).nullable().optional().default(null),
   containers: z.array(fdtContainerSchema).min(1).max(4)
+})
+
+const fdtTrayCalibrationSchema = z.object({
+  trayNumber: z.string().trim().min(1).max(40),
+  sandBulkDensityMgM3: pos.max(3.5).nullable().optional().default(null),
+  coneCorrectionMassG: nonNeg.max(20_000).nullable().optional().default(null)
 })
 
 const fdtCalibrationSchema = z.object({
@@ -133,6 +140,11 @@ const fdtCalibrationSchema = z.object({
 })
 
 export const fdtInputSchema = z.object({
+  certificateNo: z.string().trim().max(80).optional().default(''),
+  reportIssueDate: optDateStr,
+  preparedBy: z.string().trim().max(100).optional().default(''),
+  reviewedBy: z.string().trim().max(100).optional().default(''),
+  approvedBy: z.string().trim().max(100).optional().default(''),
   labRefNo: z.string().trim().max(80).optional().default(''),
   materialDescription: z.string().trim().max(200).optional().default(''),
   structureLayer: z.string().trim().max(120).optional().default(''),
@@ -150,6 +162,7 @@ export const fdtInputSchema = z.object({
   wetSoilPlusContainerG: nonNeg.max(50_000).nullable().optional().default(null),
   drySoilPlusContainerG: nonNeg.max(50_000).nullable().optional().default(null),
   mddMgM3: pos.max(3.5).nullable().optional().default(null),
+  trayCalibrations: z.array(fdtTrayCalibrationSchema).max(12).optional(),
   points: z.array(fdtPointSchema).max(12).optional(),
   calibration: fdtCalibrationSchema.optional()
 })

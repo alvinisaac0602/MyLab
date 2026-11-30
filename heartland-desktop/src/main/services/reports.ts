@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import type { AppContext } from '../context'
 import { transaction, type Db } from '../db/database'
 import type { ReportKind, ReportRecord, ReportRevisionRecord, ReportRevisionStatus } from '@shared/reports'
+import type { FdtRawInput } from '@shared/field'
+import type { CubeCrushingRawInput } from '@shared/lab'
 import { reportGenerateSchema, reportIssueSchema, reportListSchema } from '@shared/schemas-reports'
 import type { SessionUser } from '@shared/types'
 import type { z } from 'zod'
@@ -23,7 +25,9 @@ import { listAttachments } from './attachments'
 import { syncWorkflowOnReportChangeInTx } from './workflow'
 import { enqueueSyncEvent } from './sync'
 import {
+  renderConcreteCubeCertificatePdf,
   renderConsolidatedProjectPdf,
+  renderFdtCertificatePdf,
   renderIndividualFieldPdf,
   renderIndividualLabPdf,
   type ReportSignOff
@@ -149,6 +153,29 @@ function nextReportReference(db: Db, projectId: number): string {
   }
 }
 
+function loadClientAndSampleMeta(db: Db, clientId: number, sampleId?: number) {
+  const clientRow = db
+    .prepare('SELECT address, phone, email FROM clients WHERE id = ?')
+    .get(clientId) as { address: string; phone: string; email: string } | undefined
+
+  const sampleRow = sampleId
+    ? (db
+        .prepare(
+          `SELECT s.received_at, s.date_sampled, u.full_name AS sampled_by_name
+           FROM samples s LEFT JOIN users u ON u.id = s.sampled_by_id
+           WHERE s.id = ?`
+        )
+        .get(sampleId) as { received_at: string | null; date_sampled: string | null; sampled_by_name: string | null } | undefined)
+    : undefined
+
+  return {
+    clientAddress: clientRow?.address?.trim() ?? '',
+    clientContact: [clientRow?.phone?.trim(), clientRow?.email?.trim()].filter(Boolean).join(' / '),
+    sampleReceivedAt: sampleRow?.received_at ?? sampleRow?.date_sampled ?? null,
+    sampleSampledBy: sampleRow?.sampled_by_name ?? null
+  }
+}
+
 export async function generateReport(
   ctx: AppContext,
   actor: SessionUser,
@@ -176,13 +203,24 @@ export async function generateReport(
       throw new AppError('VALIDATION', 'Calculate test results before generating a report')
     }
     const hist = getApprovalHistory(db, actor, { testCategory: 'LAB', testId: test.id })
-    preparedBy = test.technicianName ?? actor.fullName
+    const rawCube =
+      test.testTypeCode === 'CUBE_CRUSHING'
+        ? (test.measurements[0]?.rawInput as CubeCrushingRawInput | undefined)
+        : undefined
+    preparedBy = rawCube?.preparedBy?.trim() || test.technicianName || actor.fullName
     checkedBy =
-      hist.find((h) => h.action === 'REVIEW_STARTED' || h.action === 'APPROVED')?.actedByName ??
-      project.consultingEngineerName ??
+      rawCube?.reviewedBy?.trim() ||
+      hist.find((h) => h.action === 'REVIEW_STARTED' || h.action === 'APPROVED')?.actedByName ||
+      project.consultingEngineerName ||
       ''
-    approvedBy = hist.find((h) => h.action === 'APPROVED' || h.action === 'RELEASED')?.actedByName ?? ''
-    defaultTitle = `${test.testReference} — ${test.testTypeName}`
+    approvedBy =
+      rawCube?.approvedBy?.trim() ||
+      hist.find((h) => h.action === 'APPROVED' || h.action === 'RELEASED')?.actedByName ||
+      ''
+    defaultTitle =
+      test.testTypeCode === 'CUBE_CRUSHING'
+        ? `${rawCube?.certificateNo?.trim() || test.testReference} — Concrete Cube Test Certificate`
+        : `${test.testReference} — ${test.testTypeName}`
   } else if (d.reportKind === 'INDIVIDUAL_FIELD') {
     if (!d.targetId) throw new AppError('VALIDATION', 'Select a field investigation for an individual field report')
     const test = getFieldTest(db, actor, d.targetId)
@@ -191,13 +229,22 @@ export async function generateReport(
       throw new AppError('VALIDATION', 'Calculate field results before generating a report')
     }
     const hist = getApprovalHistory(db, actor, { testCategory: 'FIELD', testId: test.id })
-    preparedBy = test.technicianName ?? actor.fullName
+    const rawFdt =
+      test.testTypeCode === 'FDT' ? (test.measurements[0]?.rawInput as FdtRawInput | undefined) : undefined
+    preparedBy = rawFdt?.preparedBy?.trim() || test.technicianName || actor.fullName
     checkedBy =
-      hist.find((h) => h.action === 'REVIEW_STARTED' || h.action === 'APPROVED')?.actedByName ??
-      project.consultingEngineerName ??
+      rawFdt?.reviewedBy?.trim() ||
+      hist.find((h) => h.action === 'REVIEW_STARTED' || h.action === 'APPROVED')?.actedByName ||
+      project.consultingEngineerName ||
       ''
-    approvedBy = hist.find((h) => h.action === 'APPROVED' || h.action === 'RELEASED')?.actedByName ?? ''
-    defaultTitle = `${test.testReference} — ${test.testTypeName}`
+    approvedBy =
+      rawFdt?.approvedBy?.trim() ||
+      hist.find((h) => h.action === 'APPROVED' || h.action === 'RELEASED')?.actedByName ||
+      ''
+    defaultTitle =
+      test.testTypeCode === 'FDT'
+        ? `${rawFdt?.certificateNo?.trim() || rawFdt?.labRefNo?.trim() || test.testReference} — Field Density Test (FDT) Certificate`
+        : `${test.testReference} — ${test.testTypeName}`
   } else {
     defaultTitle = `${project.reference} — Consolidated Engineering Report`
   }
@@ -236,20 +283,28 @@ export async function generateReport(
   let pdfBuffer: Buffer
   if (d.reportKind === 'INDIVIDUAL_LAB') {
     const test = getLabTest(db, actor, d.targetId!)
+    const meta = loadClientAndSampleMeta(db, project.clientId, test.sampleId)
     pdfBuffer = await renderIndividualLabPdf({
       settings,
       project,
       clientName: project.clientName,
+      clientAddress: meta.clientAddress,
+      clientContact: meta.clientContact,
       sampleReference: test.sampleReference,
+      sampleReceivedAt: meta.sampleReceivedAt,
+      sampleSampledBy: meta.sampleSampledBy,
       test,
       signOff
     })
   } else if (d.reportKind === 'INDIVIDUAL_FIELD') {
     const test = getFieldTest(db, actor, d.targetId!)
+    const meta = loadClientAndSampleMeta(db, project.clientId)
     pdfBuffer = await renderIndividualFieldPdf({
       settings,
       project,
       clientName: project.clientName,
+      clientAddress: meta.clientAddress,
+      clientContact: meta.clientContact,
       test,
       signOff
     })
@@ -494,4 +549,129 @@ export function getReportPreviewBase64(
 ): { fileName: string; base64: string } {
   const f = resolveReportFile(ctx, user, revisionId)
   return { fileName: f.fileName, base64: readFileSync(f.path).toString('base64') }
+}
+
+export async function renderCubeCertificateBuffer(
+  db: Db,
+  actor: SessionUser,
+  labTestId: number
+): Promise<{ fileName: string; buffer: Buffer }> {
+  const test = getLabTest(db, actor, labTestId)
+  if (test.testTypeCode !== 'CUBE_CRUSHING') {
+    throw new AppError('VALIDATION', 'Certificate export is only available for Concrete Cube Crushing tests')
+  }
+  if (!test.resultsHistory.some((r) => r.isCurrent)) {
+    throw new AppError('VALIDATION', 'Save raw cube data and calculate results before generating the certificate')
+  }
+
+  const project = getProject(db, actor, test.projectId)
+  const settings = getSettings(db)
+  const meta = loadClientAndSampleMeta(db, project.clientId, test.sampleId)
+  const hist = getApprovalHistory(db, actor, { testCategory: 'LAB', testId: test.id })
+  const rawCube = test.measurements[0]?.rawInput as CubeCrushingRawInput | undefined
+  const certRef = rawCube?.certificateNo?.trim() || test.testReference
+
+  const signOff: ReportSignOff = {
+    reportReference: certRef,
+    revisionNo: test.resultsHistory.find((r) => r.isCurrent)?.runNo ?? 1,
+    statusLabel: test.status,
+    reportDate: rawCube?.reportIssueDate?.trim() || new Date().toISOString().slice(0, 10),
+    preparedBy: rawCube?.preparedBy?.trim() || test.technicianName || actor.fullName,
+    checkedBy:
+      rawCube?.reviewedBy?.trim() ||
+      hist.find((h) => h.action === 'REVIEW_STARTED' || h.action === 'APPROVED')?.actedByName ||
+      project.consultingEngineerName ||
+      '',
+    approvedBy:
+      rawCube?.approvedBy?.trim() ||
+      hist.find((h) => h.action === 'APPROVED' || h.action === 'RELEASED')?.actedByName ||
+      '',
+    notes: ''
+  }
+
+  const buffer = await renderConcreteCubeCertificatePdf({
+    settings,
+    project,
+    clientName: project.clientName,
+    clientAddress: meta.clientAddress,
+    clientContact: meta.clientContact,
+    sampleReference: test.sampleReference,
+    sampleReceivedAt: meta.sampleReceivedAt,
+    sampleSampledBy: meta.sampleSampledBy,
+    test,
+    signOff
+  })
+
+  const safeName = certRef.replace(/[^a-zA-Z0-9._-]/g, '_')
+  return { fileName: `${safeName}-Cube-Certificate.pdf`, buffer }
+}
+
+export async function previewCubeCertificatePdf(
+  db: Db,
+  actor: SessionUser,
+  labTestId: number
+): Promise<{ fileName: string; base64: string }> {
+  const { fileName, buffer } = await renderCubeCertificateBuffer(db, actor, labTestId)
+  return { fileName, base64: buffer.toString('base64') }
+}
+
+export async function renderFdtCertificateBuffer(
+  db: Db,
+  actor: SessionUser,
+  fieldTestId: number
+): Promise<{ fileName: string; buffer: Buffer }> {
+  const test = getFieldTest(db, actor, fieldTestId)
+  if (test.testTypeCode !== 'FDT') {
+    throw new AppError('VALIDATION', 'Certificate export is only available for Field Density Tests (FDT)')
+  }
+  if (!test.resultsHistory.some((r) => r.isCurrent)) {
+    throw new AppError('VALIDATION', 'Save raw FDT data and calculate results before generating the certificate')
+  }
+
+  const project = getProject(db, actor, test.projectId)
+  const settings = getSettings(db)
+  const meta = loadClientAndSampleMeta(db, project.clientId)
+  const hist = getApprovalHistory(db, actor, { testCategory: 'FIELD', testId: test.id })
+  const rawFdt = test.measurements[0]?.rawInput as FdtRawInput | undefined
+  const certRef = rawFdt?.certificateNo?.trim() || rawFdt?.labRefNo?.trim() || test.testReference
+
+  const signOff: ReportSignOff = {
+    reportReference: certRef,
+    revisionNo: test.resultsHistory.find((r) => r.isCurrent)?.runNo ?? 1,
+    statusLabel: test.status,
+    reportDate: rawFdt?.reportIssueDate?.trim() || new Date().toISOString().slice(0, 10),
+    preparedBy: rawFdt?.preparedBy?.trim() || test.technicianName || actor.fullName,
+    checkedBy:
+      rawFdt?.reviewedBy?.trim() ||
+      hist.find((h) => h.action === 'REVIEW_STARTED' || h.action === 'APPROVED')?.actedByName ||
+      project.consultingEngineerName ||
+      '',
+    approvedBy:
+      rawFdt?.approvedBy?.trim() ||
+      hist.find((h) => h.action === 'APPROVED' || h.action === 'RELEASED')?.actedByName ||
+      '',
+    notes: ''
+  }
+
+  const buffer = await renderFdtCertificatePdf({
+    settings,
+    project,
+    clientName: project.clientName,
+    clientAddress: meta.clientAddress,
+    clientContact: meta.clientContact,
+    test,
+    signOff
+  })
+
+  const safeName = certRef.replace(/[^a-zA-Z0-9._-]/g, '_')
+  return { fileName: `${safeName}-FDT-Certificate.pdf`, buffer }
+}
+
+export async function previewFdtCertificatePdf(
+  db: Db,
+  actor: SessionUser,
+  fieldTestId: number
+): Promise<{ fileName: string; base64: string }> {
+  const { fileName, buffer } = await renderFdtCertificateBuffer(db, actor, fieldTestId)
+  return { fileName, base64: buffer.toString('base64') }
 }
