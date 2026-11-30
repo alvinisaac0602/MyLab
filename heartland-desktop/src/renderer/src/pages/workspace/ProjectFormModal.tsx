@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import type { AssignableUser, ClientRecord, ProjectDetail } from '@shared/types'
 import { PROJECT_STATUSES, PROJECT_STATUS_LABELS, PROJECT_TYPES, type AssignmentRole } from '@shared/projects'
 import { call } from '../../api'
+import { useAuth } from '../../auth'
 import { useAsync, numOrNull, strOrNull, toStr } from '../../hooks'
 import { Alert, Field, Modal, Spinner, useToast } from '../../components/ui'
 
@@ -17,8 +18,10 @@ export function ProjectFormModal({
   onClose: () => void
   onSaved: (p: ProjectDetail) => void
 }) {
+  const { can } = useAuth()
   const toast = useToast()
-  const { data: refs, error: loadErr } = useAsync(
+  const canManageClients = can('clients.manage')
+  const { data: refs, error: loadErr, reload } = useAsync(
     async () => {
       const [clients, users] = await Promise.all([
         call<ClientRecord[]>('clients:list'),
@@ -65,12 +68,31 @@ export function ProjectFormModal({
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const [createdClients, setCreatedClients] = useState<ClientRecord[]>([])
+  const [addingClient, setAddingClient] = useState(false)
+  const [clientForm, setClientForm] = useState({
+    name: '',
+    contactPerson: '',
+    phone: '',
+    email: '',
+    address: '',
+    notes: ''
+  })
+  const [clientBusy, setClientBusy] = useState(false)
+  const [clientErr, setClientErr] = useState<string | null>(null)
+
+  const mergedClients = [
+    ...(refs?.clients ?? []),
+    ...createdClients.filter((c) => !(refs?.clients ?? []).some((r) => r.id === c.id))
+  ]
+  const availableClients = mergedClients.filter((c) => c.isActive || c.id === project?.clientId)
+
   useEffect(() => {
     if (!project && refs && !f.clientId) {
-      const firstActive = refs.clients.find((c) => c.isActive)
+      const firstActive = mergedClients.find((c) => c.isActive)
       if (firstActive) setF((prev) => ({ ...prev, clientId: String(firstActive.id) }))
     }
-  }, [project, refs, f.clientId])
+  }, [project, refs, f.clientId, createdClients])
 
   const set =
     (k: keyof typeof f) =>
@@ -125,9 +147,114 @@ export function ProjectFormModal({
     }
   }
 
-  const availableClients = refs?.clients.filter((c) => c.isActive || c.id === project?.clientId) ?? []
+  const handleCreateClient = async () => {
+    if (clientForm.name.trim().length < 2) {
+      setClientErr('Client name is required (at least 2 characters)')
+      return
+    }
+    setClientBusy(true)
+    setClientErr(null)
+    try {
+      const created = await call<ClientRecord>('clients:create', {
+        name: clientForm.name.trim(),
+        contactPerson: clientForm.contactPerson.trim(),
+        phone: clientForm.phone.trim(),
+        email: clientForm.email.trim(),
+        address: clientForm.address.trim(),
+        notes: clientForm.notes.trim()
+      })
+      setCreatedClients((prev) => [...prev, created])
+      setF((prev) => ({ ...prev, clientId: String(created.id) }))
+      setClientForm({ name: '', contactPerson: '', phone: '', email: '', address: '', notes: '' })
+      setAddingClient(false)
+      reload()
+      toast('success', `Client "${created.name}" created and selected`)
+    } catch (e) {
+      setClientErr((e as Error).message)
+    } finally {
+      setClientBusy(false)
+    }
+  }
+
   const engineers = refs?.users.filter((u) => u.role === 'ENGINEER' || u.role === 'DIRECTOR') ?? []
   const technicians = refs?.users.filter((u) => u.role === 'TECHNICIAN') ?? []
+
+  const inlineClientCard = (
+    <div className="space-y-3 rounded-md border border-brand-200 bg-brand-50/40 p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wide text-brand-800">Add New Client</span>
+        {availableClients.length > 0 && (
+          <button
+            type="button"
+            className="text-xs text-slate-500 hover:text-slate-800"
+            onClick={() => {
+              setAddingClient(false)
+              setClientErr(null)
+            }}
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Client name *">
+          <input
+            className="input bg-white"
+            value={clientForm.name}
+            onChange={(e) => setClientForm((p) => ({ ...p, name: e.target.value }))}
+            placeholder="e.g. National Roads Authority"
+          />
+        </Field>
+        <Field label="Contact person">
+          <input
+            className="input bg-white"
+            value={clientForm.contactPerson}
+            onChange={(e) => setClientForm((p) => ({ ...p, contactPerson: e.target.value }))}
+          />
+        </Field>
+        <Field label="Phone">
+          <input
+            className="input bg-white"
+            value={clientForm.phone}
+            onChange={(e) => setClientForm((p) => ({ ...p, phone: e.target.value }))}
+          />
+        </Field>
+        <Field label="Email">
+          <input
+            className="input bg-white"
+            value={clientForm.email}
+            onChange={(e) => setClientForm((p) => ({ ...p, email: e.target.value }))}
+          />
+        </Field>
+      </div>
+      <Field label="Address">
+        <input
+          className="input bg-white"
+          value={clientForm.address}
+          onChange={(e) => setClientForm((p) => ({ ...p, address: e.target.value }))}
+        />
+      </Field>
+      {clientErr && <Alert>{clientErr}</Alert>}
+      <div className="flex justify-end gap-2">
+        {availableClients.length > 0 && (
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            disabled={clientBusy}
+            onClick={() => {
+              setAddingClient(false)
+              setClientErr(null)
+            }}
+          >
+            Cancel
+          </button>
+        )}
+        <button type="button" className="btn-primary btn-sm" disabled={clientBusy} onClick={() => void handleCreateClient()}>
+          {clientBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Save &amp; select client
+        </button>
+      </div>
+    </div>
+  )
 
   return (
     <Modal
@@ -154,7 +281,12 @@ export function ProjectFormModal({
       ) : !refs ? (
         <Spinner />
       ) : availableClients.length === 0 ? (
-        <Alert kind="warning">No active clients exist yet. Create a client in the Clients module before creating a project.</Alert>
+        <div className="space-y-3">
+          <Alert kind="warning">
+            No active clients exist yet.{canManageClients ? ' Add the client below to continue creating your project.' : ' A user with client management permission must create a client first.'}
+          </Alert>
+          {canManageClients && inlineClientCard}
+        </div>
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-3">
@@ -169,7 +301,22 @@ export function ProjectFormModal({
           </div>
 
           <div className="grid grid-cols-3 gap-3">
-            <Field label="Client">
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="label mb-0">Client</label>
+                {canManageClients && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-0.5 text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline"
+                    onClick={() => {
+                      setAddingClient((v) => !v)
+                      setClientErr(null)
+                    }}
+                  >
+                    <Plus className="h-3 w-3" /> {addingClient ? 'Close' : 'Add client'}
+                  </button>
+                )}
+              </div>
               <select className="input" value={f.clientId} onChange={set('clientId')}>
                 <option value="">Select client…</option>
                 {availableClients.map((c) => (
@@ -179,7 +326,7 @@ export function ProjectFormModal({
                   </option>
                 ))}
               </select>
-            </Field>
+            </div>
             <Field label="Project type">
               <select className="input" value={f.projectType} onChange={set('projectType')}>
                 {PROJECT_TYPES.map((t) => (
@@ -199,6 +346,8 @@ export function ProjectFormModal({
               </select>
             </Field>
           </div>
+
+          {addingClient && canManageClients && inlineClientCard}
 
           <Field label="Project location">
             <input className="input" value={f.location} onChange={set('location')} placeholder="Site address, route or coordinates" />
