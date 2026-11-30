@@ -48,6 +48,7 @@ import * as inventory from './services/inventory'
 import * as environment from './services/environment'
 import * as balanceVerification from './services/balanceVerification'
 import * as equipVerification from './services/equipVerification'
+import * as updaterSvc from './services/updater'
 import { QMS_FILE_EXTENSIONS } from '@shared/qms'
 import {
   equipVerifCreateSchema,
@@ -255,7 +256,7 @@ function toError(e: unknown): IpcResult<never> {
   return { ok: false, error: { code: 'INTERNAL', message: 'An unexpected error occurred. See application log.' } }
 }
 
-export function registerIpc(ctx: AppContext): void {
+export function registerIpc(ctx: AppContext, updater?: updaterSvc.UpdateManager): void {
   const define = <I, O>(channel: IpcChannel, def: Def<I, O>) => {
     ipcMain.handle(channel, async (event, raw): Promise<IpcResult<O>> => {
       try {
@@ -347,7 +348,11 @@ export function registerIpc(ctx: AppContext): void {
   define('settings:update', {
     permission: 'settings.manage',
     schema: settingsSchema,
-    run: ({ ctx, user }, i) => settings.updateSettings(ctx.db, user, i)
+    run: ({ ctx, user }, i) => {
+      const updated = settings.updateSettings(ctx.db, user, i)
+      updater?.applySettings()
+      return updated
+    }
   })
 
   define('backup:list', { permission: 'backups.manage', run: ({ ctx }) => backups.listBackups(ctx.db) })
@@ -1277,5 +1282,31 @@ export function registerIpc(ctx: AppContext): void {
       const out = await equipVerification.exportEquipVerifPdf(ctx.db, user, res.filePath, i)
       return { saved: true, ...out }
     }
+  })
+
+  /* ----------------------------- Application auto-updates ----------------------------- */
+  define('updates:getState', {
+    run: ({ ctx }) => (updater ? updater.getState() : new updaterSvc.UpdateManager(ctx).getState())
+  })
+  define('updates:check', {
+    run: ({ ctx, user }) => (updater ? updater.checkForUpdates(user, false) : new updaterSvc.UpdateManager(ctx).getState())
+  })
+  define('updates:download', {
+    run: ({ ctx, user }) => (updater ? updater.downloadUpdate(user) : new updaterSvc.UpdateManager(ctx).getState())
+  })
+  define('updates:installAndRestart', {
+    run: ({ user }) => {
+      if (!updater) throw new AppError('CONFLICT', 'Install & Restart is unavailable in this environment')
+      return updater.installAndRestart(user)
+    }
+  })
+  define('updates:history', {
+    run: ({ ctx }) => updaterSvc.listUpdateHistory(ctx.db)
+  })
+  define('updates:migrationHistory', {
+    run: ({ ctx }) => updaterSvc.listMigrationRuns(ctx.db)
+  })
+  define('updates:notifyOnline', {
+    run: ({ ctx }) => (updater ? updater.notifyOnline() : new updaterSvc.UpdateManager(ctx).getState())
   })
 }

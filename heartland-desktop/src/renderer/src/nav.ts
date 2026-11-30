@@ -165,9 +165,8 @@ export const NAV: NavModule[] = [
     path: '/settings',
     label: 'Settings',
     icon: Settings,
-    anyOf: ['settings.manage'],
-    description: 'Laboratory configuration, branding, standard test parameters and application preferences.',
-    keywords: ['config', 'organization', 'branding', 'preferences']
+    description: 'Application updates, release history, laboratory branding, security and backup policy.',
+    keywords: ['config', 'organization', 'branding', 'preferences', 'updates', 'version']
   },
   {
     path: '/backup',

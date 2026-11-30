@@ -12,7 +12,10 @@
     "typecheck": "tsc --noEmit",
     "pack:dir": "electron-vite build && electron-builder --dir",
     "dist:win": "electron-vite build && electron-builder --win",
-    "dist:mac": "electron-vite build && electron-builder --mac"
+    "dist:mac": "electron-vite build && electron-builder --mac",
+    "dist:win:publish": "electron-vite build && electron-builder --win --publish always",
+    "dist:mac:publish": "electron-vite build && electron-builder --mac --publish always",
+    "dist:all": "electron-vite build && electron-builder --win --mac"
   },
   "keywords": [],
   "author": "Heartland",
@@ -20,6 +23,7 @@
   "type": "commonjs",
   "dependencies": {
     "clsx": "^2.1.1",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.81.0",
     "pdfkit": "^0.21.0",
     "react": "^19.3.1",

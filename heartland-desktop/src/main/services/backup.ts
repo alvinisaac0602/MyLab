@@ -95,10 +95,20 @@ export async function createBackup(
          VALUES (?,?,?,?,?,?,?,?)`
       )
       .run(fileName, filePath, size, hash, kind, status, note ?? (check.ok ? null : check.detail), actor?.username ?? 'system')
+    const action =
+      kind === 'AUTOMATIC'
+        ? 'BACKUP_AUTOMATIC'
+        : kind === 'PRE_RESTORE'
+          ? 'BACKUP_PRE_RESTORE'
+          : kind === 'PRE_MIGRATION'
+            ? 'BACKUP_PRE_MIGRATION'
+            : kind === 'PRE_UPDATE'
+              ? 'BACKUP_PRE_UPDATE'
+              : 'BACKUP_CREATED'
     audit(ctx.db, {
       userId: actor?.id ?? null,
       username: actor?.username ?? 'system',
-      action: kind === 'AUTOMATIC' ? 'BACKUP_AUTOMATIC' : kind === 'PRE_RESTORE' ? 'BACKUP_PRE_RESTORE' : 'BACKUP_CREATED',
+      action,
       entityType: 'backup_records',
       entityId: Number(res.lastInsertRowid),
       newValue: { fileName, sizeBytes: size, sha256: hash, status }

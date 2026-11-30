@@ -46,6 +46,10 @@ export interface AppSettings {
   autoBackupEnabled: boolean
   autoBackupIntervalHours: number
   backupRetentionCount: number
+  autoUpdateEnabled: boolean
+  autoDownloadUpdates: boolean
+  updateChannel: 'stable' | 'beta'
+  customUpdateFeedUrl: string
 }
 
 export interface BackupRecord {
@@ -54,7 +58,7 @@ export interface BackupRecord {
   filePath: string
   sizeBytes: number
   sha256: string
-  kind: 'MANUAL' | 'AUTOMATIC' | 'PRE_RESTORE'
+  kind: 'MANUAL' | 'AUTOMATIC' | 'PRE_RESTORE' | 'PRE_MIGRATION' | 'PRE_UPDATE'
   status: 'VERIFIED' | 'FAILED'
   note: string | null
   createdAt: string

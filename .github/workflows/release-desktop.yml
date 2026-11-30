@@ -1,0 +1,108 @@
+name: Build & Publish Heartland Desktop Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Release channel (stable or beta)'
+        required: true
+        default: 'stable'
+        type: choice
+        options:
+          - stable
+          - beta
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Typecheck & Test Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: heartland-desktop/package-lock.json
+
+      - name: Install dependencies
+        run: npm --prefix heartland-desktop ci
+
+      - name: Typecheck
+        run: npm --prefix heartland-desktop run typecheck
+
+      - name: Run full test suite
+        run: npm --prefix heartland-desktop test
+
+  release-windows:
+    name: Build & Publish Windows Installer
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: heartland-desktop/package-lock.json
+
+      - name: Install dependencies
+        run: npm --prefix heartland-desktop ci
+
+      - name: Determine release channel
+        id: meta
+        shell: pwsh
+        run: |
+          $refName = "${{ github.ref_name }}"
+          $inputChannel = "${{ github.event.inputs.channel }}"
+          if ($inputChannel -eq "beta" -or $refName -match "-(beta|alpha|rc)") {
+            "channel=beta" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            "channel=latest" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - name: Build & publish Windows NSIS release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npm --prefix heartland-desktop run dist:win:publish
+
+  release-macos:
+    name: Build & Publish macOS Release
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: heartland-desktop/package-lock.json
+
+      - name: Install dependencies
+        run: npm --prefix heartland-desktop ci
+
+      - name: Build & publish macOS DMG + ZIP release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npm --prefix heartland-desktop run dist:mac:publish

@@ -1,5 +1,6 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
+import { UpdatesProvider } from './updates'
 import { AppLayout } from './components/Layout'
 import { Spinner, ToastProvider } from './components/ui'
 import { LoginPage, SetupPage } from './pages/AuthPages'
@@ -58,7 +59,7 @@ function Root() {
         <Route path="equipment-verification" element={<Guard anyOf={['equipverif.view']}><EquipmentVerificationPage /></Guard>} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="users" element={<Guard anyOf={['users.manage', 'audit.view']}><UsersPage /></Guard>} />
-        <Route path="settings" element={<Guard anyOf={['settings.manage']}><SettingsPage /></Guard>} />
+        <Route path="settings" element={<SettingsPage />} />
         <Route path="backup" element={<Guard anyOf={['backups.manage']}><BackupPage /></Guard>} />
         {NAV.filter((n) => n.phase).map((n) => (
           <Route key={n.path} path={n.path.slice(1)} element={<ModuleNotAvailablePage />} />
@@ -73,9 +74,11 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <HashRouter>
-          <Root />
-        </HashRouter>
+        <UpdatesProvider>
+          <HashRouter>
+            <Root />
+          </HashRouter>
+        </UpdatesProvider>
       </ToastProvider>
     </AuthProvider>
   )

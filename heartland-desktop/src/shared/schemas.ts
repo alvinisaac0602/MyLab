@@ -56,7 +56,16 @@ export const settingsSchema = z.object({
   sessionTimeoutMinutes: z.number().int().min(5).max(480),
   autoBackupEnabled: z.boolean(),
   autoBackupIntervalHours: z.number().int().min(1).max(168),
-  backupRetentionCount: z.number().int().min(1).max(100)
+  backupRetentionCount: z.number().int().min(1).max(100),
+  autoUpdateEnabled: z.boolean().default(true),
+  autoDownloadUpdates: z.boolean().default(true),
+  updateChannel: z.enum(['stable', 'beta']).default('stable'),
+  customUpdateFeedUrl: z
+    .string()
+    .trim()
+    .max(300)
+    .default('')
+    .refine((u) => u === '' || /^https:\/\/[^\s]+$/i.test(u), 'Custom update server URL must use HTTPS (https://...)')
 })
 export const backupIdSchema = z.object({ id: z.number().int().positive() })
 export const restoreSchema = z.object({ id: z.number().int().positive(), confirm: z.literal(true) })

@@ -1286,6 +1286,62 @@ FROM test_types;
 DROP TABLE test_types;
 ALTER TABLE test_types_new RENAME TO test_types;
 `
+  },
+  {
+    version: 16,
+    name: 'auto_updates_history_and_migration_tracking',
+    disableForeignKeys: true,
+    sql: `
+CREATE TABLE backup_records_new (
+  id          INTEGER PRIMARY KEY,
+  file_name   TEXT NOT NULL,
+  file_path   TEXT NOT NULL,
+  size_bytes  INTEGER NOT NULL,
+  sha256      TEXT NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('MANUAL','AUTOMATIC','PRE_RESTORE','PRE_MIGRATION','PRE_UPDATE')),
+  status      TEXT NOT NULL CHECK (status IN ('VERIFIED','FAILED')),
+  note        TEXT,
+  created_by  TEXT,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+INSERT INTO backup_records_new (id, file_name, file_path, size_bytes, sha256, kind, status, note, created_by, created_at)
+SELECT id, file_name, file_path, size_bytes, sha256, kind, status, note, created_by, created_at
+FROM backup_records;
+
+DROP TABLE backup_records;
+ALTER TABLE backup_records_new RENAME TO backup_records;
+CREATE INDEX idx_backup_created ON backup_records(created_at);
+
+CREATE TABLE schema_migration_runs (
+  id            INTEGER PRIMARY KEY,
+  from_version  INTEGER NOT NULL,
+  to_version    INTEGER NOT NULL,
+  app_version   TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL CHECK (status IN ('SUCCEEDED','FAILED','ROLLED_BACK')),
+  backup_path   TEXT,
+  backup_sha256 TEXT,
+  integrity_ok  INTEGER NOT NULL DEFAULT 0 CHECK (integrity_ok IN (0,1)),
+  error_message TEXT,
+  duration_ms   INTEGER NOT NULL DEFAULT 0,
+  executed_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_mig_runs_at ON schema_migration_runs(executed_at);
+
+CREATE TABLE update_history (
+  id            INTEGER PRIMARY KEY,
+  event_type    TEXT NOT NULL,
+  from_version  TEXT NOT NULL,
+  to_version    TEXT,
+  channel       TEXT NOT NULL CHECK (channel IN ('stable','beta')),
+  release_notes TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL CHECK (status IN ('INFO','SUCCESS','FAILED')),
+  error_message TEXT,
+  acted_by      TEXT,
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_update_history_at ON update_history(created_at);
+`
   }
 ]
 

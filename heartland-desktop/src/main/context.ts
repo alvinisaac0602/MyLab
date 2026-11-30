@@ -2,6 +2,17 @@ import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { initDatabase, type Db } from './db/database'
 
+function resolveAppVersion(): string {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const electron = require('electron') as { app?: { getVersion?: () => string } }
+    if (electron.app?.getVersion) return electron.app.getVersion()
+  } catch {
+    /* non-Electron test environment */
+  }
+  return '0.1.0'
+}
+
 /** Holds the live database handle so restore can swap it safely. */
 export class AppContext {
   db: Db
@@ -20,11 +31,19 @@ export class AppContext {
     this.attachmentsDir = join(dataDir, 'attachments')
     this.reportsDir = join(dataDir, 'reports')
     this.qmsDir = join(dataDir, 'qms')
-    this.db = initDatabase(this.dbPath)
+    this.db = initDatabase(this.dbPath, {
+      dbPath: this.dbPath,
+      backupDir: this.backupDir,
+      appVersion: resolveAppVersion()
+    })
   }
 
   reopen(): void {
-    this.db = initDatabase(this.dbPath)
+    this.db = initDatabase(this.dbPath, {
+      dbPath: this.dbPath,
+      backupDir: this.backupDir,
+      appVersion: resolveAppVersion()
+    })
   }
 
   close(): void {

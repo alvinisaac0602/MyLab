@@ -3,8 +3,10 @@ import { join } from 'node:path'
 import { AppContext } from './context'
 import { registerIpc } from './ipc'
 import { runAutoBackupIfDue } from './services/backup'
+import { UpdateManager } from './services/updater'
 
 let ctx: AppContext
+let updater: UpdateManager | undefined
 
 // Allow a separate data directory (used for testing / portable installs).
 const override = process.env['HEARTLAND_DATA_DIR']
@@ -62,8 +64,10 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false))
   ctx = new AppContext(app.getPath('userData'))
-  registerIpc(ctx)
+  updater = new UpdateManager(ctx)
+  registerIpc(ctx, updater)
   createWindow()
+  updater.start()
 
   const tick = () => runAutoBackupIfDue(ctx).catch((e) => console.error('[backup] automatic backup failed', e))
   void tick()
@@ -80,6 +84,7 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   try {
+    updater?.dispose()
     ctx?.close()
   } catch {
     /* already closed */

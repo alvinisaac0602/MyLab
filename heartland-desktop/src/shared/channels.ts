@@ -187,7 +187,17 @@ export const IPC_CHANNELS = [
   'equipVerif:sheets:signOff',
   'equipVerif:item:update',
   'equipVerif:exportXlsx',
-  'equipVerif:exportPdf'
+  'equipVerif:exportPdf',
+
+  'updates:getState',
+  'updates:check',
+  'updates:download',
+  'updates:installAndRestart',
+  'updates:history',
+  'updates:migrationHistory',
+  'updates:notifyOnline'
 ] as const
+
+export const UPDATE_STATE_EVENT = 'updates:stateChanged'
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number]

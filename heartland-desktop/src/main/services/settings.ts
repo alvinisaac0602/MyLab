@@ -9,7 +9,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sessionTimeoutMinutes: 30,
   autoBackupEnabled: true,
   autoBackupIntervalHours: 24,
-  backupRetentionCount: 14
+  backupRetentionCount: 14,
+  autoUpdateEnabled: true,
+  autoDownloadUpdates: true,
+  updateChannel: 'stable',
+  customUpdateFeedUrl: ''
 }
 
 export function getSettings(db: Db): AppSettings {

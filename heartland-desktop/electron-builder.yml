@@ -7,6 +7,12 @@ directories:
 files:
   - out/**
   - package.json
+publish:
+  provider: github
+  owner: alvinisaac0602
+  repo: MyLab
+  releaseType: release
+generateUpdatesFilesForAllChannels: true
 win:
   target:
     - nsis
@@ -14,7 +20,11 @@ win:
 mac:
   target:
     - dmg
+    - zip
   category: public.app-category.productivity
 nsis:
   oneClick: false
+  perMachine: false
   allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true

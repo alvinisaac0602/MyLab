@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ChevronRight,
+  Download,
   HeartPulse,
   KeyRound,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Search
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useAuth } from '../auth'
+import { useUpdates } from '../updates'
 import { NAV, NAV_SECTIONS, type NavModule } from '../nav'
 import { ROLE_LABELS } from '@shared/permissions'
 import { call } from '../api'
@@ -19,6 +22,8 @@ import { CommandPalette } from './CommandPalette'
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { can } = useAuth()
+  const { state: updateState } = useUpdates()
+  const isOnline = updateState?.isOnline ?? true
   const [hoveredItem, setHoveredItem] = useState<{ item: NavModule; top: number } | null>(null)
 
   return (
@@ -166,10 +171,19 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  {isOnline && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  )}
+                  <span
+                    className={clsx(
+                      'relative inline-flex rounded-full h-2 w-2',
+                      isOnline ? 'bg-emerald-500' : 'bg-amber-400'
+                    )}
+                  ></span>
                 </span>
-                <span className="text-[11px] font-semibold text-emerald-400">Workstation Online</span>
+                <span className={clsx('text-[11px] font-semibold', isOnline ? 'text-emerald-400' : 'text-amber-300')}>
+                  {isOnline ? 'Workstation Online' : 'Offline Mode'}
+                </span>
               </div>
               <span className="text-[10px] text-slate-400 font-mono">Ctrl+B</span>
             </div>
@@ -239,7 +253,9 @@ export function TopBar({
   onOpenCommand: () => void
 }) {
   const { user, logout } = useAuth()
+  const { state: updateState } = useUpdates()
   const location = useLocation()
+  const navigate = useNavigate()
   const [pw, setPw] = useState(false)
 
   if (!user) return null
@@ -305,8 +321,35 @@ export function TopBar({
         </button>
       </div>
 
-      {/* Right: User Profile & Security */}
+      {/* Right: Update status indicator, User Profile & Security */}
       <div className="flex items-center gap-3">
+        {updateState && (updateState.status === 'UPDATE_AVAILABLE' || updateState.status === 'DOWNLOADING' || updateState.status === 'DOWNLOADED') && (
+          <button
+            type="button"
+            onClick={() => navigate('/settings')}
+            className={clsx(
+              'hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors',
+              updateState.status === 'DOWNLOADED'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : updateState.status === 'DOWNLOADING'
+                  ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                  : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
+            )}
+          >
+            {updateState.status === 'DOWNLOADING' ? (
+              <RefreshCw className="h-3 w-3 animate-spin" />
+            ) : (
+              <Download className="h-3 w-3" />
+            )}
+            <span>
+              {updateState.status === 'DOWNLOADED'
+                ? `Update v${updateState.latestVersion ?? ''} Ready`
+                : updateState.status === 'DOWNLOADING'
+                  ? `Downloading ${Math.round(updateState.downloadProgress?.percent ?? 0)}%`
+                  : `Update v${updateState.latestVersion ?? ''}`}
+            </span>
+          </button>
+        )}
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-tr from-brand-600 to-indigo-500 font-bold text-xs text-white shadow-xs">
             {initials}
