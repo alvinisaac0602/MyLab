@@ -158,17 +158,20 @@ export function ProjectsPage() {
             { key: 'start', header: 'Start date', sortValue: (p) => p.startDate ?? '', render: (p) => p.startDate ?? '—' },
             {
               key: 'prog',
-              header: 'Progress',
-              sortValue: (p) => p.progressPct,
-              render: (p) => (
-                <div className="w-28">
-                  <div className="mb-1 flex justify-between text-[11px] text-slate-500">
-                    <span>{p.samplesTested}/{p.sampleCount}</span>
-                    <span>{p.progressPct}%</span>
+              header: 'Workflow',
+              sortValue: (p) => p.workflowProgressPct ?? p.progressPct,
+              render: (p) => {
+                const pct = p.workflowProgressPct ?? p.progressPct
+                return (
+                  <div className="w-32">
+                    <div className="mb-1 flex justify-between text-[11px] text-slate-500">
+                      <span>{p.samplesTested}/{p.sampleCount} smp</span>
+                      <span className="font-medium text-slate-700">{pct}%</span>
+                    </div>
+                    <ProgressBar pct={pct} />
                   </div>
-                  <ProgressBar pct={p.progressPct} />
-                </div>
-              )
+                )
+              }
             }
           ]}
         />

@@ -134,21 +134,30 @@ export function SpecLimitModal({
   )
 }
 
-export function AnalysisTab({ projectId, readOnly }: { projectId: number; readOnly: boolean }) {
+export function AnalysisTab({
+  projectId,
+  readOnly,
+  defaultApprovedOnly = false
+}: {
+  projectId: number
+  readOnly: boolean
+  defaultApprovedOnly?: boolean
+}) {
   const { can } = useAuth()
   const toast = useToast()
   const canEditSpecs = (can('results.review') || can('standards.manage')) && !readOnly
   const canInterpret = can('results.review') && !readOnly
+  const [approvedOnly, setApprovedOnly] = useState(defaultApprovedOnly)
 
   const { data, error, reload } = useAsync(
     async () => {
       const [summary, specs] = await Promise.all([
-        call<ProjectAnalysisSummary>('analysis:projectSummary', { projectId }),
+        call<ProjectAnalysisSummary>('analysis:projectSummary', { projectId, approvedOnly }),
         call<SpecificationLimitRecord[]>('specs:list', { projectId })
       ])
       return { summary, specs }
     },
-    [projectId]
+    [projectId, approvedOnly]
   )
 
   const [specModal, setSpecModal] = useState(false)
@@ -183,6 +192,27 @@ export function AnalysisTab({ projectId, readOnly }: { projectId: number; readOn
 
   return (
     <div className="space-y-6">
+      <div className="card flex flex-wrap items-center justify-between gap-3 bg-slate-50/80 p-3.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge tone={approvedOnly ? 'green' : 'amber'}>
+            {approvedOnly ? 'Approved Results Only' : 'All Calculated Results'}
+          </StatusBadge>
+          <span className="text-slate-600">
+            Approved: <strong>{(data.summary.approvedLabCount ?? 0) + (data.summary.approvedFieldCount ?? 0)}</strong> (
+            {data.summary.approvedLabCount ?? 0} lab, {data.summary.approvedFieldCount ?? 0} field) · Pending QA:{' '}
+            <strong>{(data.summary.unapprovedLabCount ?? 0) + (data.summary.unapprovedFieldCount ?? 0)}</strong>
+          </span>
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 font-medium text-slate-700">
+          <input
+            type="checkbox"
+            checked={approvedOnly}
+            onChange={(e) => setApprovedOnly(e.target.checked)}
+          />
+          Use QA-approved results only (recommended for final engineering interpretation)
+        </label>
+      </div>
+
       <section className="space-y-2">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
           Combined USCS soil classification (ASTM D2487)

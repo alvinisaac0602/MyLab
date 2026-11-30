@@ -41,7 +41,7 @@ import type {
   SptResult
 } from '@shared/field'
 import type { ProjectAnalysisSummary } from '@shared/analysis'
-import type { AppSettings, BoreholeRecord, LocationRecord, ProjectDetail, SampleRecord } from '@shared/types'
+import type { AppSettings, AttachmentRecord, BoreholeRecord, LocationRecord, ProjectDetail, SampleRecord } from '@shared/types'
 import { drawLineChart } from './charts'
 
 type Doc = InstanceType<typeof PDFDocument>
@@ -84,6 +84,17 @@ export interface ConsolidatedReportPayload {
   analysis: ProjectAnalysisSummary
   labTests: LabTestDetail[]
   fieldTests: FieldTestDetail[]
+  attachments?: AttachmentRecord[]
+  qaApprovals?: {
+    testCategory: string
+    testId: number
+    action: string
+    toStatus: string
+    comments: string
+    actedByName: string
+    actedAt: string
+  }[]
+  approvedOnly?: boolean
   signOff: ReportSignOff
 }
 
@@ -1428,8 +1439,24 @@ export function renderConsolidatedProjectPdf(p: ConsolidatedReportPayload): Prom
       ['Location', p.project.location],
       ['Status', p.project.status],
       ['Start / Completion', `${p.project.startDate ?? '—'} → ${p.project.completionDate ?? '—'}`],
-      ['Consulting engineer', p.project.consultingEngineerName ?? '—']
+      ['Consulting engineer', p.project.consultingEngineerName ?? '—'],
+      ['Data Basis', p.approvedOnly ? 'Approved Project Data Only' : 'All Calculated Project Data']
     ])
+
+    if (
+      p.project.scopeOfWork ||
+      p.project.clientRequirements ||
+      (p.project.applicableStandards && p.project.applicableStandards.length > 0) ||
+      p.project.projectSpecifications
+    ) {
+      sectionTitle(doc, 'Scope of Investigation, Standards & Specifications')
+      drawKeyValueGrid(doc, [
+        ['Scope of Work', p.project.scopeOfWork || '—'],
+        ['Client Requirements', p.project.clientRequirements || '—'],
+        ['Applicable Standards', p.project.applicableStandards?.length ? p.project.applicableStandards.join(', ') : '—'],
+        ['Project Specifications', p.project.projectSpecifications || '—']
+      ])
+    }
 
     sectionTitle(doc, 'Site Locations & Boreholes')
     if (p.locations.length === 0) {
@@ -1455,11 +1482,12 @@ export function renderConsolidatedProjectPdf(p: ConsolidatedReportPayload): Prom
     } else {
       drawTable(
         doc,
-        ['Sample Ref', 'Type', 'Location / Borehole', 'Depth (m)', 'Status'],
+        ['Sample Ref', 'Type', 'Location / Borehole', 'Origin Field Test', 'Depth (m)', 'Status'],
         p.samples.map((s) => [
           s.reference,
           s.sampleType,
           s.boreholeReference ?? s.locationName ?? '—',
+          s.originFieldTestRef ?? '—',
           s.depthFromM != null && s.depthToM != null ? `${s.depthFromM}–${s.depthToM}` : '—',
           s.status
         ])
@@ -1537,6 +1565,37 @@ export function renderConsolidatedProjectPdf(p: ConsolidatedReportPayload): Prom
         ['Test date', ft.testDate ?? '—']
       ])
       renderFieldBody(doc, ft)
+    }
+
+    if (p.qaApprovals && p.qaApprovals.length > 0) {
+      sectionTitle(doc, 'Quality Assurance & Approval Records')
+      drawTable(
+        doc,
+        ['Category', 'Test ID', 'Action', 'Resulting Status', 'Acted By', 'Date / Comments'],
+        p.qaApprovals.slice(0, 25).map((a) => [
+          a.testCategory,
+          String(a.testId),
+          a.action,
+          a.toStatus,
+          a.actedByName,
+          `${a.actedAt.slice(0, 10)}${a.comments ? ` — ${a.comments}` : ''}`
+        ])
+      )
+    }
+
+    if (p.attachments && p.attachments.length > 0) {
+      sectionTitle(doc, 'Appendices & Project Attachments')
+      drawTable(
+        doc,
+        ['File Name', 'Target', 'Description', 'Uploaded By', 'SHA-256 (prefix)'],
+        p.attachments.map((att) => [
+          att.fileName,
+          att.entityLabel,
+          att.description || '—',
+          att.uploadedByName ?? '—',
+          att.sha256.slice(0, 12)
+        ])
+      )
     }
 
     drawSignOffBlock(doc, p.signOff)

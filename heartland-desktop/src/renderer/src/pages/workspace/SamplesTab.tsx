@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Loader2, Pencil, Plus } from 'lucide-react'
+import { FlaskConical, Loader2, Pencil, Plus } from 'lucide-react'
+import type { FieldTestSummary } from '@shared/field'
 import type { AssignableUser, BoreholeRecord, LocationRecord, ProjectSummary, SampleRecord } from '@shared/types'
 import { SAMPLE_STATUS_LABELS, SAMPLE_TYPES, SAMPLE_TYPE_LABELS, type SampleStatus, type SampleType } from '@shared/projects'
 import { call } from '../../api'
@@ -47,12 +48,20 @@ export function SampleFormModal({
   const { data: refs } = useAsync(
     async () => {
       const users = await call<AssignableUser[]>('projects:assignableUsers')
-      if (!activePid) return { locations: [] as LocationRecord[], boreholes: [] as BoreholeRecord[], users }
-      const [locations, boreholes] = await Promise.all([
+      if (!activePid) {
+        return {
+          locations: [] as LocationRecord[],
+          boreholes: [] as BoreholeRecord[],
+          fieldTests: [] as FieldTestSummary[],
+          users
+        }
+      }
+      const [locations, boreholes, fieldTests] = await Promise.all([
         call<LocationRecord[]>('locations:list', { projectId: activePid }),
-        call<BoreholeRecord[]>('boreholes:list', { projectId: activePid })
+        call<BoreholeRecord[]>('boreholes:list', { projectId: activePid }),
+        call<FieldTestSummary[]>('field:list', { projectId: activePid })
       ])
-      return { locations, boreholes, users }
+      return { locations, boreholes, fieldTests, users }
     },
     [activePid]
   )
@@ -62,10 +71,13 @@ export function SampleFormModal({
     sampleType: (sample?.sampleType ?? 'DISTURBED') as SampleType,
     locationId: toStr(sample?.locationId),
     boreholeId: toStr(sample?.boreholeId),
+    originFieldTestId: toStr(sample?.originFieldTestId),
     depthFromM: toStr(sample?.depthFromM),
     depthToM: toStr(sample?.depthToM),
     dateSampled: sample?.dateSampled ?? '',
     sampledById: toStr(sample?.sampledById ?? me?.id),
+    receivedAt: sample?.receivedAt ?? '',
+    assignedLabUserId: toStr(sample?.assignedLabUserId),
     storageLocation: sample?.storageLocation ?? '',
     description: sample?.description ?? ''
   })
@@ -94,6 +106,16 @@ export function SampleFormModal({
     }))
   }
 
+  const handleFieldTestChange = (ftId: string) => {
+    const ft = refs?.fieldTests.find((x) => String(x.id) === ftId)
+    setF((prev) => ({
+      ...prev,
+      originFieldTestId: ftId,
+      locationId: ft ? String(ft.locationId) : prev.locationId,
+      boreholeId: ft?.boreholeId ? String(ft.boreholeId) : prev.boreholeId
+    }))
+  }
+
   const submit = async () => {
     if (!activePid) {
       setErr('Select a project')
@@ -109,10 +131,13 @@ export function SampleFormModal({
         sampleType: f.sampleType,
         locationId: numOrNull(f.locationId),
         boreholeId: numOrNull(f.boreholeId),
+        originFieldTestId: numOrNull(f.originFieldTestId),
         depthFromM: numOrNull(f.depthFromM),
         depthToM: numOrNull(f.depthToM),
         dateSampled: strOrNull(f.dateSampled),
         sampledById: numOrNull(f.sampledById),
+        receivedAt: strOrNull(f.receivedAt),
+        assignedLabUserId: numOrNull(f.assignedLabUserId),
         storageLocation: f.storageLocation,
         description: f.description
       }
@@ -260,6 +285,46 @@ export function SampleFormModal({
           </Field>
         </div>
 
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Originating field investigation">
+            <select
+              className="input"
+              value={f.originFieldTestId}
+              disabled={!activePid}
+              onChange={(e) => handleFieldTestChange(e.target.value)}
+            >
+              <option value="">— Direct / None —</option>
+              {(refs?.fieldTests ?? []).map((ft) => (
+                <option key={ft.id} value={ft.id}>
+                  {ft.testReference} — {ft.testTypeCode} ({ft.locationName})
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Lab receipt date">
+            <input
+              className="input"
+              type="date"
+              value={f.receivedAt}
+              onChange={(e) => setF({ ...f, receivedAt: e.target.value })}
+            />
+          </Field>
+          <Field label="Assigned lab technician">
+            <select
+              className="input"
+              value={f.assignedLabUserId}
+              onChange={(e) => setF({ ...f, assignedLabUserId: e.target.value })}
+            >
+              <option value="">— Unassigned —</option>
+              {(refs?.users ?? []).map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
         <Field label="Storage location">
           <input
             className="input"
@@ -356,16 +421,28 @@ export function SamplesTab({
           },
           {
             key: 'src',
-            header: 'Location / Borehole',
+            header: 'Location / Origin',
             render: (s) => (
               <div className="text-sm">
                 {s.boreholeReference ? <span className="font-mono">{s.boreholeReference}</span> : '—'}
                 {s.locationName && <div className="text-xs text-slate-500">{s.locationName}</div>}
+                {s.originFieldTestRef && (
+                  <div className="font-mono text-[11px] text-brand-700">Origin: {s.originFieldTestRef}</div>
+                )}
               </div>
             )
           },
           { key: 'depth', header: 'Depth', render: (s) => fmtDepth(s.depthFromM, s.depthToM) },
-          { key: 'date', header: 'Sampled', render: (s) => s.dateSampled ?? '—' },
+          {
+            key: 'date',
+            header: 'Sampled / Receipt',
+            render: (s) => (
+              <div className="text-xs">
+                <div>{s.dateSampled ?? '—'}</div>
+                {s.receivedAt && <div className="text-slate-500">Lab: {s.receivedAt}</div>}
+              </div>
+            )
+          },
           { key: 'storage', header: 'Storage', render: (s) => s.storageLocation || '—' },
           { key: 'status', header: 'Status', render: (s) => <SampleStatusBadge status={s.status} /> },
           {
@@ -375,6 +452,24 @@ export function SamplesTab({
             render: (s) =>
               canRegister && (
                 <div className="flex justify-end gap-1">
+                  {s.status !== 'DISPOSED' && (
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      title="Generate recommended laboratory test workflow activities for this sample"
+                      onClick={async () => {
+                        try {
+                          await call('workflow:sample:generateLabActivities', { projectId: s.projectId, sampleId: s.id })
+                          toast('success', `Generated Stage 4 lab assignments for ${s.reference}`)
+                          refresh()
+                        } catch (e) {
+                          toast('error', (e as Error).message)
+                        }
+                      }}
+                    >
+                      <FlaskConical className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   {SAMPLE_TRANSITIONS[s.status].length > 0 && (
                     <select
                       aria-label={`Change status for ${s.reference}`}

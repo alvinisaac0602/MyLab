@@ -51,6 +51,8 @@ import { audit } from './audit'
 import { hasPermission } from './permissions'
 import { runLabCalculation } from '../engineering/lab'
 import { assertLabTestEquipmentEligible } from './qmsEquipment'
+import { syncWorkflowOnLabTestChangeInTx } from './workflow'
+import { enqueueSyncEvent } from './sync'
 
 interface StdRow {
   id: number
@@ -399,7 +401,18 @@ export function createLabTest(db: Db, actor: SessionUser, input: z.input<typeof 
       )
     }
 
+    syncWorkflowOnLabTestChangeInTx(db, actor, testId)
     projectTouch(db, d.projectId)
+    enqueueSyncEvent(db, {
+      organizationId: actor.organizationId ?? 1,
+      laboratoryId: actor.laboratoryId ?? 1,
+      projectId: d.projectId,
+      entityType: 'laboratory_tests',
+      entityId: testId,
+      operation: 'CREATE',
+      payload: { testReference: ref, testTypeCode: d.testTypeCode, sampleId: d.sampleId },
+      userId: actor.id
+    })
     audit(db, {
       userId: actor.id,
       username: actor.username,
@@ -447,6 +460,7 @@ export function saveLabMeasurements(
       actor.id
     )
     db.prepare("UPDATE laboratory_tests SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(d.id)
+    syncWorkflowOnLabTestChangeInTx(db, actor, d.id)
     projectTouch(db, row.project_id)
 
     audit(db, {
@@ -536,6 +550,7 @@ export function calculateLabTest(
       actor.id
     )
     db.prepare("UPDATE laboratory_tests SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(d.id)
+    syncWorkflowOnLabTestChangeInTx(db, actor, d.id)
     projectTouch(db, row.project_id)
 
     audit(db, {
@@ -598,6 +613,7 @@ export function submitLabTest(db: Db, actor: SessionUser, input: z.input<typeof 
       `INSERT INTO approvals (project_id, test_category, test_id, result_id, action, from_status, to_status, comments, self_approval_exception, acted_by)
        VALUES (?, 'LAB', ?, ?, 'SUBMITTED', ?, 'SUBMITTED', '', 0, ?)`
     ).run(row.project_id, d.id, currentRes.id, row.status, actor.id)
+    syncWorkflowOnLabTestChangeInTx(db, actor, d.id)
     projectTouch(db, row.project_id)
 
     audit(db, {

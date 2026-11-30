@@ -11,6 +11,7 @@ export const reportGenerateSchema = z.object({
   projectId: id,
   reportKind: z.enum(REPORT_KINDS),
   targetId: id.nullable().optional().default(null),
+  approvedOnly: z.boolean().optional().default(false),
   title: z.string().trim().max(180).default(''),
   notes: z.string().trim().max(1000).default('')
 })

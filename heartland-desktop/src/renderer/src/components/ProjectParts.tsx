@@ -48,12 +48,20 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
         <div className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" /> <span className="truncate">{p.location}</span></div>
         <div className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" /> {p.startDate ?? 'No start date'}</div>
       </div>
-      <div className="mt-3">
-        <div className="mb-1 flex justify-between text-xs text-slate-500">
-          <span>Samples tested</span>
-          <span>{p.samplesTested}/{p.sampleCount}</span>
+      <div className="mt-3 space-y-1.5">
+        <div>
+          <div className="mb-1 flex justify-between text-xs text-slate-500">
+            <span>Workflow completion</span>
+            <span>{p.workflowProgressPct ?? p.progressPct}%</span>
+          </div>
+          <ProgressBar pct={p.workflowProgressPct ?? p.progressPct} />
         </div>
-        <ProgressBar pct={p.progressPct} />
+        <div className="flex justify-between text-[11px] text-slate-400">
+          <span>Samples tested</span>
+          <span>
+            {p.samplesTested}/{p.sampleCount}
+          </span>
+        </div>
       </div>
     </Link>
   )

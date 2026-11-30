@@ -36,6 +36,10 @@ export function ProjectFormModal({
     projectType: (project?.projectType ?? PROJECT_TYPES[0]) as string,
     location: project?.location ?? '',
     description: project?.description ?? '',
+    scopeOfWork: project?.scopeOfWork ?? '',
+    clientRequirements: project?.clientRequirements ?? '',
+    applicableStandardsText: (project?.applicableStandards ?? []).join(', '),
+    projectSpecifications: project?.projectSpecifications ?? '',
     consultingEngineerId: toStr(project?.consultingEngineerId),
     projectManagerId: toStr(project?.projectManagerId),
     startDate: project?.startDate ?? '',
@@ -50,6 +54,14 @@ export function ProjectFormModal({
     return m
   })
 
+  const [showSetup, setShowSetup] = useState(
+    Boolean(
+      project?.scopeOfWork ||
+        project?.clientRequirements ||
+        (project?.applicableStandards && project.applicableStandards.length > 0) ||
+        project?.projectSpecifications
+    )
+  )
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -89,6 +101,13 @@ export function ProjectFormModal({
         clientId: Number(f.clientId),
         location: f.location.trim(),
         description: f.description,
+        scopeOfWork: f.scopeOfWork.trim(),
+        clientRequirements: f.clientRequirements.trim(),
+        applicableStandards: f.applicableStandardsText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        projectSpecifications: f.projectSpecifications.trim(),
         projectType: f.projectType,
         consultingEngineerId: numOrNull(f.consultingEngineerId),
         projectManagerId: numOrNull(f.projectManagerId),
@@ -188,6 +207,46 @@ export function ProjectFormModal({
           <Field label="Description">
             <textarea className="input" rows={2} value={f.description} onChange={set('description')} />
           </Field>
+
+          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between text-left text-xs font-semibold uppercase tracking-wide text-slate-600"
+              onClick={() => setShowSetup((v) => !v)}
+            >
+              <span>Workflow Setup: Scope, Client Requirements &amp; Standards (Optional)</span>
+              <span className="text-brand-700">{showSetup ? 'Hide' : 'Configure'}</span>
+            </button>
+            {showSetup && (
+              <div className="mt-3 space-y-2.5">
+                <Field label="Scope of work">
+                  <textarea
+                    className="input"
+                    rows={2}
+                    value={f.scopeOfWork}
+                    onChange={set('scopeOfWork')}
+                    placeholder="Boreholes, field investigations, lab suite and deliverables…"
+                  />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Client requirements">
+                    <textarea className="input" rows={2} value={f.clientRequirements} onChange={set('clientRequirements')} />
+                  </Field>
+                  <Field label="Project specifications">
+                    <textarea className="input" rows={2} value={f.projectSpecifications} onChange={set('projectSpecifications')} />
+                  </Field>
+                </div>
+                <Field label="Applicable standards (comma-separated)">
+                  <input
+                    className="input font-mono text-xs"
+                    value={f.applicableStandardsText}
+                    onChange={set('applicableStandardsText')}
+                    placeholder="e.g. ASTM D1586, BS 1377-4, BS EN 12390-3"
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="Consulting engineer">

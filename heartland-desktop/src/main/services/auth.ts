@@ -43,19 +43,33 @@ export function loadPermissions(db: Db, userId: number, role: RoleName): Permiss
 }
 
 export function sessionUserById(db: Db, id: number): SessionUser | null {
+  const hasOrgCol = (
+    db.prepare("SELECT 1 AS ok FROM pragma_table_info('users') WHERE name = 'organization_id'").get() as
+      | { ok: number }
+      | undefined
+  )?.ok
   const r = db
     .prepare(
-      `SELECT u.id, u.username, u.full_name, r.name AS role FROM users u JOIN roles r ON r.id = u.role_id
-       WHERE u.id = ? AND u.is_active = 1`
+      hasOrgCol
+        ? `SELECT u.id, u.username, u.full_name, u.organization_id, u.laboratory_id, r.name AS role
+           FROM users u JOIN roles r ON r.id = u.role_id
+           WHERE u.id = ? AND u.is_active = 1`
+        : `SELECT u.id, u.username, u.full_name, 1 AS organization_id, 1 AS laboratory_id, r.name AS role
+           FROM users u JOIN roles r ON r.id = u.role_id
+           WHERE u.id = ? AND u.is_active = 1`
     )
-    .get(id) as { id: number; username: string; full_name: string; role: RoleName } | undefined
+    .get(id) as
+    | { id: number; username: string; full_name: string; organization_id: number; laboratory_id: number; role: RoleName }
+    | undefined
   if (!r) return null
   return {
     id: r.id,
     username: r.username,
     fullName: r.full_name,
     role: r.role,
-    permissions: loadPermissions(db, r.id, r.role)
+    permissions: loadPermissions(db, r.id, r.role),
+    organizationId: r.organization_id ?? 1,
+    laboratoryId: r.laboratory_id ?? 1
   }
 }
 

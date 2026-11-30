@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   { key: 'projects.viewAll', label: 'View all projects', group: 'Projects' },
   { key: 'projects.viewAssigned', label: 'View assigned projects', group: 'Projects' },
   { key: 'projects.edit', label: 'Edit, archive and restore projects', group: 'Projects' },
+  { key: 'workflow.manage', label: 'Manage project workflow activities, dependencies and assignments', group: 'Projects' },
   { key: 'clients.manage', label: 'Manage clients', group: 'Projects' },
   { key: 'locations.register', label: 'Register investigation locations and boreholes', group: 'Data entry' },
   { key: 'samples.register', label: 'Register samples', group: 'Data entry' },
@@ -59,6 +60,7 @@ export const ROLE_DEFAULTS: Record<RoleName, PermissionKey[]> = {
   DIRECTOR: [...ALL_PERMISSION_KEYS],
   ENGINEER: [
     'projects.viewAssigned',
+    'workflow.manage',
     'results.review',
     'results.requestCorrection',
     'results.approve',

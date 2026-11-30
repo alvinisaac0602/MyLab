@@ -2,6 +2,7 @@ import type { Db } from '../db/database'
 import { transaction } from '../db/database'
 import type { AssignableUser, ProjectDetail, ProjectSummary, SessionUser, AuditEntry } from '@shared/types'
 import type { ProjectStatus, AssignmentRole, SampleStatus } from '@shared/projects'
+import type { ProjectTestingScheduleItem } from '@shared/workflow'
 import { SAMPLE_STATUSES } from '@shared/projects'
 import {
   projectCreateSchema,
@@ -14,9 +15,13 @@ import type { z } from 'zod'
 import { AppError } from './errors'
 import { assertReadProject, log, mapDbError, projectScope } from './access'
 import { listAuditByProject } from './audit'
+import { ensureProjectWorkflowInTx } from './workflow'
+import { enqueueSyncEvent } from './sync'
 
 interface SummaryRow {
   id: number
+  organization_id: number
+  laboratory_id: number
   reference: string
   name: string
   client_id: number
@@ -31,22 +36,41 @@ interface SummaryRow {
   engineer_name: string | null
   manager_name: string | null
   description: string
+  scope_of_work: string
+  client_requirements: string
+  applicable_standards_json: string
+  testing_schedule_json: string
+  project_specifications: string
   archived_at: string | null
   updated_at: string
   sample_count: number
   samples_tested: number
   samples_active: number
+  wf_total: number
+  wf_approved: number
 }
 
 const SELECT = `
 SELECT p.*, c.name AS client_name, ce.full_name AS engineer_name, pm.full_name AS manager_name,
   (SELECT COUNT(*) FROM samples s WHERE s.project_id = p.id) AS sample_count,
   (SELECT COUNT(*) FROM samples s WHERE s.project_id = p.id AND s.status = 'TESTED') AS samples_tested,
-  (SELECT COUNT(*) FROM samples s WHERE s.project_id = p.id AND s.status <> 'DISPOSED') AS samples_active
+  (SELECT COUNT(*) FROM samples s WHERE s.project_id = p.id AND s.status <> 'DISPOSED') AS samples_active,
+  (SELECT COUNT(*) FROM project_activities pa WHERE pa.project_id = p.id) AS wf_total,
+  (SELECT COUNT(*) FROM project_activities pa WHERE pa.project_id = p.id AND pa.status = 'APPROVED') AS wf_approved
 FROM projects p
 JOIN clients c ON c.id = p.client_id
 LEFT JOIN users ce ON ce.id = p.consulting_engineer_id
 LEFT JOIN users pm ON pm.id = p.project_manager_id`
+
+const parseJsonArr = <T>(raw: string | null | undefined): T[] => {
+  if (!raw) return []
+  try {
+    const x = JSON.parse(raw)
+    return Array.isArray(x) ? (x as T[]) : []
+  } catch {
+    return []
+  }
+}
 
 const toSummary = (r: SummaryRow): ProjectSummary => ({
   id: r.id,
@@ -64,6 +88,7 @@ const toSummary = (r: SummaryRow): ProjectSummary => ({
   sampleCount: r.sample_count,
   samplesTested: r.samples_tested,
   progressPct: r.samples_active ? Math.round((r.samples_tested / r.samples_active) * 100) : 0,
+  workflowProgressPct: r.wf_total ? Math.round((r.wf_approved / r.wf_total) * 100) : 0,
   updatedAt: r.updated_at
 })
 
@@ -117,6 +142,13 @@ export function getProject(db: Db, user: SessionUser, id: number): ProjectDetail
   return {
     ...toSummary(r),
     description: r.description,
+    scopeOfWork: r.scope_of_work ?? '',
+    clientRequirements: r.client_requirements ?? '',
+    applicableStandards: parseJsonArr<string>(r.applicable_standards_json),
+    testingSchedule: parseJsonArr<ProjectTestingScheduleItem>(r.testing_schedule_json),
+    projectSpecifications: r.project_specifications ?? '',
+    organizationId: r.organization_id ?? 1,
+    laboratoryId: r.laboratory_id ?? 1,
     consultingEngineerId: r.consulting_engineer_id,
     projectManagerId: r.project_manager_id,
     archivedAt: r.archived_at,
@@ -189,6 +221,8 @@ function setAssignments(db: Db, projectId: number, list: { userId: number; role:
 
 export function createProject(db: Db, actor: SessionUser, input: z.input<typeof projectCreateSchema>): ProjectDetail {
   const d = projectCreateSchema.parse(input)
+  const orgId = actor.organizationId ?? 1
+  const labId = actor.laboratoryId ?? 1
   const id = transaction(db, () => {
     if (!db.prepare('SELECT 1 FROM clients WHERE id = ? AND is_active = 1').get(d.clientId))
       throw new AppError('VALIDATION', 'Select an active client')
@@ -199,17 +233,49 @@ export function createProject(db: Db, actor: SessionUser, input: z.input<typeof 
       pid = Number(
         db
           .prepare(
-            `INSERT INTO projects (reference, name, client_id, location, description, project_type, consulting_engineer_id,
-               project_manager_id, start_date, completion_date, status, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+            `INSERT INTO projects (organization_id, laboratory_id, reference, name, client_id, location, description,
+               scope_of_work, client_requirements, applicable_standards_json, testing_schedule_json, project_specifications,
+               project_type, consulting_engineer_id, project_manager_id, start_date, completion_date, status, created_by)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
           )
-          .run(reference, d.name, d.clientId, d.location, d.description, d.projectType, d.consultingEngineerId ?? null,
-            d.projectManagerId ?? null, d.startDate ?? null, d.completionDate ?? null, d.status, actor.id).lastInsertRowid
+          .run(
+            orgId,
+            labId,
+            reference,
+            d.name,
+            d.clientId,
+            d.location,
+            d.description,
+            d.scopeOfWork,
+            d.clientRequirements,
+            JSON.stringify(d.applicableStandards),
+            JSON.stringify(d.testingSchedule),
+            d.projectSpecifications,
+            d.projectType,
+            d.consultingEngineerId ?? null,
+            d.projectManagerId ?? null,
+            d.startDate ?? null,
+            d.completionDate ?? null,
+            d.status,
+            actor.id
+          ).lastInsertRowid
       )
     } catch (e) {
       return mapDbError(e, REF_TAKEN)
     }
     setAssignments(db, pid, d.assignments)
+    ensureProjectWorkflowInTx(db, actor, pid)
     log(db, actor, 'PROJECT_CREATED', 'projects', pid, pid, undefined, { ...d, reference })
+    enqueueSyncEvent(db, {
+      organizationId: orgId,
+      laboratoryId: labId,
+      projectId: pid,
+      entityType: 'projects',
+      entityId: pid,
+      operation: 'CREATE',
+      payload: { ...d, reference },
+      userId: actor.id
+    })
     return pid
   })
   return getProject(db, actor, id)
@@ -226,11 +292,29 @@ export function updateProject(db: Db, actor: SessionUser, input: z.input<typeof 
     const reference = d.reference || before.reference
     try {
       db.prepare(
-        `UPDATE projects SET reference=?, name=?, client_id=?, location=?, description=?, project_type=?,
-           consulting_engineer_id=?, project_manager_id=?, start_date=?, completion_date=?, status=?,
+        `UPDATE projects SET reference=?, name=?, client_id=?, location=?, description=?,
+           scope_of_work=?, client_requirements=?, applicable_standards_json=?, testing_schedule_json=?, project_specifications=?,
+           project_type=?, consulting_engineer_id=?, project_manager_id=?, start_date=?, completion_date=?, status=?,
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?`
-      ).run(reference, d.name, d.clientId, d.location, d.description, d.projectType, d.consultingEngineerId ?? null,
-        d.projectManagerId ?? null, d.startDate ?? null, d.completionDate ?? null, d.status, d.id)
+      ).run(
+        reference,
+        d.name,
+        d.clientId,
+        d.location,
+        d.description,
+        d.scopeOfWork,
+        d.clientRequirements,
+        JSON.stringify(d.applicableStandards),
+        JSON.stringify(d.testingSchedule),
+        d.projectSpecifications,
+        d.projectType,
+        d.consultingEngineerId ?? null,
+        d.projectManagerId ?? null,
+        d.startDate ?? null,
+        d.completionDate ?? null,
+        d.status,
+        d.id
+      )
     } catch (e) {
       mapDbError(e, REF_TAKEN)
     }
@@ -243,6 +327,16 @@ export function updateProject(db: Db, actor: SessionUser, input: z.input<typeof 
       assignments: p.assignments.map((a) => `${a.userId}:${a.role}`)
     })
     log(db, actor, 'PROJECT_UPDATED', 'projects', d.id, d.id, pick(before), pick(after), d.reason)
+    enqueueSyncEvent(db, {
+      organizationId: after.organizationId ?? 1,
+      laboratoryId: after.laboratoryId ?? 1,
+      projectId: d.id,
+      entityType: 'projects',
+      entityId: d.id,
+      operation: 'UPDATE',
+      payload: pick(after),
+      userId: actor.id
+    })
   })
   return getProject(db, actor, d.id)
 }

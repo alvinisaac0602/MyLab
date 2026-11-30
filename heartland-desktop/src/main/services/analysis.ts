@@ -26,6 +26,7 @@ import { audit } from './audit'
 import { requirePermission, hasPermission } from './permissions'
 import { classifyUscs } from '../engineering/analysis/uscs'
 import { evaluateSpecLimit } from '../engineering/analysis/specs'
+import { syncWorkflowOnInterpretationSavedInTx } from './workflow'
 
 export function listAllStandards(db: Db): {
   editions: StandardEditionRecord[]
@@ -318,13 +319,18 @@ function findSievePassing(rows: SieveResult['rows'], targetMm: number, tol: numb
   return hit ? hit.pctPassing : null
 }
 
-export function getProjectAnalysis(db: Db, user: SessionUser, projectId: number): ProjectAnalysisSummary {
+export function getProjectAnalysis(
+  db: Db,
+  user: SessionUser,
+  projectId: number,
+  opts: { approvedOnly?: boolean } = {}
+): ProjectAnalysisSummary {
   assertReadProject(db, user, projectId)
+  const approvedOnly = !!opts.approvedOnly
 
-  // 1. Combined USCS per sample from latest current Sieve Analysis & Atterberg Limits
-  const labRows = db
+  const allLabRows = db
     .prepare(
-      `SELECT lt.id, lt.sample_id, s.reference AS sample_reference, lt.test_type_code, lt.test_reference, tr.results_json
+      `SELECT lt.id, lt.sample_id, s.reference AS sample_reference, lt.test_type_code, lt.test_reference, lt.status, tr.results_json
        FROM laboratory_tests lt
        JOIN samples s ON s.id = lt.sample_id
        JOIN test_results tr ON tr.lab_test_id = lt.id AND tr.is_current = 1
@@ -337,8 +343,14 @@ export function getProjectAnalysis(db: Db, user: SessionUser, projectId: number)
       sample_reference: string
       test_type_code: string
       test_reference: string
+      status: string
       results_json: string
     }[]
+
+  const isApproved = (s: string) => s === 'APPROVED' || s === 'RELEASED'
+  const approvedLabCount = allLabRows.filter((r) => isApproved(r.status)).length
+  const unapprovedLabCount = allLabRows.length - approvedLabCount
+  const labRows = approvedOnly ? allLabRows.filter((r) => isApproved(r.status)) : allLabRows
 
   const bySample = new Map<
     number,
@@ -395,11 +407,11 @@ export function getProjectAnalysis(db: Db, user: SessionUser, projectId: number)
   }
   uscsClassifications.sort((a, b) => a.sampleReference.localeCompare(b.sampleReference))
 
-  // 2. Specification compliance across all current lab & field tests in this project
+  // 2. Specification compliance across all current (or approved-only) lab & field tests in this project
   const specs = listSpecLimits(db, user, { projectId })
-  const fieldRows = db
+  const allFieldRows = db
     .prepare(
-      `SELECT ft.id, ft.test_type_code, ft.test_reference, ftr.results_json
+      `SELECT ft.id, ft.test_type_code, ft.test_reference, ft.status, ftr.results_json
        FROM field_tests ft
        JOIN field_test_results ftr ON ftr.field_test_id = ft.id AND ftr.is_current = 1
        WHERE ft.project_id = ?
@@ -409,15 +421,21 @@ export function getProjectAnalysis(db: Db, user: SessionUser, projectId: number)
       id: number
       test_type_code: string
       test_reference: string
+      status: string
       results_json: string
     }[]
 
-  const allTests: { category: 'LAB' | 'FIELD'; id: number; type: string; ref: string; res: Record<string, unknown> }[] = [
+  const approvedFieldCount = allFieldRows.filter((r) => isApproved(r.status)).length
+  const unapprovedFieldCount = allFieldRows.length - approvedFieldCount
+  const fieldRows = approvedOnly ? allFieldRows.filter((r) => isApproved(r.status)) : allFieldRows
+
+  const allTests: { category: 'LAB' | 'FIELD'; id: number; type: string; ref: string; status: string; res: Record<string, unknown> }[] = [
     ...labRows.map((r) => ({
       category: 'LAB' as const,
       id: r.id,
       type: r.test_type_code,
       ref: r.test_reference,
+      status: r.status,
       res: JSON.parse(r.results_json) as Record<string, unknown>
     })),
     ...fieldRows.map((r) => ({
@@ -425,6 +443,7 @@ export function getProjectAnalysis(db: Db, user: SessionUser, projectId: number)
       id: r.id,
       type: r.test_type_code,
       ref: r.test_reference,
+      status: r.status,
       res: JSON.parse(r.results_json) as Record<string, unknown>
     }))
   ]
@@ -443,6 +462,7 @@ export function getProjectAnalysis(db: Db, user: SessionUser, projectId: number)
         testId: t.id,
         testReference: t.ref,
         testTypeCode: t.type,
+        testStatus: t.status,
         parameterKey: sp.parameterKey,
         actualValue,
         minValue: sp.minValue,
@@ -482,7 +502,17 @@ export function getProjectAnalysis(db: Db, user: SessionUser, projectId: number)
     interpretedAt: r.interpreted_at
   }))
 
-  return { projectId, uscsClassifications, specEvaluations, interpretations }
+  return {
+    projectId,
+    approvedOnly,
+    approvedLabCount,
+    approvedFieldCount,
+    unapprovedLabCount,
+    unapprovedFieldCount,
+    uscsClassifications,
+    specEvaluations,
+    interpretations
+  }
 }
 
 export function saveInterpretation(
@@ -500,6 +530,7 @@ export function saveInterpretation(
       )
       .run(d.projectId, d.testCategory, d.testId ?? null, d.summary, d.recommendation, actor.id)
     const iid = Number(res.lastInsertRowid)
+    syncWorkflowOnInterpretationSavedInTx(db, actor, d.projectId)
     projectTouch(db, d.projectId)
     audit(db, {
       userId: actor.id,

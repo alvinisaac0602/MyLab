@@ -29,6 +29,8 @@ import { assertReadProject, assertWriteProject, mapDbError, projectScope, projec
 import { audit } from './audit'
 import { hasPermission } from './permissions'
 import { runFieldCalculation } from '../engineering/field'
+import { syncWorkflowOnFieldTestChangeInTx } from './workflow'
+import { enqueueSyncEvent } from './sync'
 
 interface StdRow {
   id: number
@@ -341,7 +343,18 @@ export function createFieldTest(db: Db, actor: SessionUser, input: z.input<typeo
       return mapDbError(e, DUP_REF)
     }
 
+    syncWorkflowOnFieldTestChangeInTx(db, actor, testId)
     projectTouch(db, d.projectId)
+    enqueueSyncEvent(db, {
+      organizationId: actor.organizationId ?? 1,
+      laboratoryId: actor.laboratoryId ?? 1,
+      projectId: d.projectId,
+      entityType: 'field_tests',
+      entityId: testId,
+      operation: 'CREATE',
+      payload: { testReference: ref, testTypeCode: d.testTypeCode },
+      userId: actor.id
+    })
     audit(db, {
       userId: actor.id,
       username: actor.username,
@@ -395,6 +408,7 @@ export function saveFieldMeasurements(
       actor.id
     )
     db.prepare("UPDATE field_tests SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(d.id)
+    syncWorkflowOnFieldTestChangeInTx(db, actor, d.id)
     projectTouch(db, row.project_id)
 
     audit(db, {
@@ -484,6 +498,7 @@ export function calculateFieldTest(
       actor.id
     )
     db.prepare("UPDATE field_tests SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(d.id)
+    syncWorkflowOnFieldTestChangeInTx(db, actor, d.id)
     projectTouch(db, row.project_id)
 
     audit(db, {
@@ -544,6 +559,7 @@ export function submitFieldTest(db: Db, actor: SessionUser, input: z.input<typeo
       `INSERT INTO approvals (project_id, test_category, test_id, result_id, action, from_status, to_status, comments, self_approval_exception, acted_by)
        VALUES (?, 'FIELD', ?, ?, 'SUBMITTED', ?, 'SUBMITTED', '', 0, ?)`
     ).run(row.project_id, d.id, currentRes.id, row.status, actor.id)
+    syncWorkflowOnFieldTestChangeInTx(db, actor, d.id)
     projectTouch(db, row.project_id)
 
     audit(db, {

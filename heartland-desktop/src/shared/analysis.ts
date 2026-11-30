@@ -75,6 +75,7 @@ export interface SpecEvaluationRow {
   testId: number
   testReference: string
   testTypeCode: string
+  testStatus?: string
   parameterKey: string
   actualValue: number | null
   minValue: number | null
@@ -114,6 +115,11 @@ export interface InterpretationRecord {
 
 export interface ProjectAnalysisSummary {
   projectId: number
+  approvedOnly?: boolean
+  approvedLabCount?: number
+  approvedFieldCount?: number
+  unapprovedLabCount?: number
+  unapprovedFieldCount?: number
   uscsClassifications: SampleUscsClassification[]
   specEvaluations: SpecEvaluationRow[]
   interpretations: InterpretationRecord[]

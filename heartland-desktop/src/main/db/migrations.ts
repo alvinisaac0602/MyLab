@@ -1056,6 +1056,207 @@ CREATE TABLE equip_verification_items (
 );
 CREATE INDEX idx_ev_items_sheet ON equip_verification_items(sheet_id, sort_order);
 `
+  },
+  {
+    version: 14,
+    name: 'project_centric_workflow_and_isolation',
+    sql: `
+CREATE TABLE organizations (
+  id         INTEGER PRIMARY KEY,
+  code       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name       TEXT NOT NULL,
+  is_active  INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE laboratories (
+  id              INTEGER PRIMARY KEY,
+  organization_id INTEGER NOT NULL REFERENCES organizations(id),
+  code            TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name            TEXT NOT NULL,
+  is_active       INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+INSERT OR IGNORE INTO organizations (id, code, name) VALUES (1, 'HEARTLAND', 'Heartland Engineering Laboratories');
+INSERT OR IGNORE INTO laboratories (id, organization_id, code, name) VALUES (1, 1, 'HEL-MAIN', 'Heartland Main Laboratory');
+
+ALTER TABLE users ADD COLUMN organization_id INTEGER NOT NULL DEFAULT 1 CHECK (organization_id > 0);
+ALTER TABLE users ADD COLUMN laboratory_id INTEGER NOT NULL DEFAULT 1 CHECK (laboratory_id > 0);
+
+ALTER TABLE projects ADD COLUMN organization_id INTEGER NOT NULL DEFAULT 1 CHECK (organization_id > 0);
+ALTER TABLE projects ADD COLUMN laboratory_id INTEGER NOT NULL DEFAULT 1 CHECK (laboratory_id > 0);
+ALTER TABLE projects ADD COLUMN scope_of_work TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN client_requirements TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN applicable_standards_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE projects ADD COLUMN testing_schedule_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE projects ADD COLUMN project_specifications TEXT NOT NULL DEFAULT '';
+CREATE INDEX idx_projects_org_lab ON projects(organization_id, laboratory_id);
+
+ALTER TABLE samples ADD COLUMN origin_field_test_id INTEGER REFERENCES field_tests(id) ON DELETE SET NULL;
+ALTER TABLE samples ADD COLUMN received_at TEXT;
+ALTER TABLE samples ADD COLUMN received_by_id INTEGER REFERENCES users(id);
+ALTER TABLE samples ADD COLUMN assigned_lab_user_id INTEGER REFERENCES users(id);
+CREATE INDEX idx_samples_origin_ft ON samples(origin_field_test_id);
+
+CREATE TABLE project_workflows (
+  id              INTEGER PRIMARY KEY,
+  project_id      INTEGER NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+  organization_id INTEGER NOT NULL DEFAULT 1 REFERENCES organizations(id),
+  laboratory_id   INTEGER NOT NULL DEFAULT 1 REFERENCES laboratories(id),
+  template_type   TEXT NOT NULL,
+  version         INTEGER NOT NULL DEFAULT 1,
+  status          TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','COMPLETED','ARCHIVED')),
+  sync_uuid       TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16)))),
+  created_by      INTEGER REFERENCES users(id),
+  created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE workflow_stages (
+  id           INTEGER PRIMARY KEY,
+  workflow_id  INTEGER NOT NULL REFERENCES project_workflows(id) ON DELETE CASCADE,
+  project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  stage_number INTEGER NOT NULL CHECK (stage_number BETWEEN 1 AND 7),
+  stage_key    TEXT NOT NULL CHECK (stage_key IN (
+                 'PROJECT_SETUP','FIELD_INVESTIGATIONS','SAMPLE_COLLECTION',
+                 'LABORATORY_TESTING','QUALITY_ASSURANCE','ENGINEERING_ANALYSIS','FINAL_REPORT'
+               )),
+  title        TEXT NOT NULL,
+  description  TEXT NOT NULL DEFAULT '',
+  is_enabled   INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0,1)),
+  sort_order   INTEGER NOT NULL,
+  sync_uuid    TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16)))),
+  created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (workflow_id, stage_key),
+  UNIQUE (workflow_id, stage_number)
+);
+CREATE INDEX idx_wf_stages_proj ON workflow_stages(project_id, sort_order);
+
+CREATE TABLE project_activities (
+  id                      INTEGER PRIMARY KEY,
+  workflow_id             INTEGER NOT NULL REFERENCES project_workflows(id) ON DELETE CASCADE,
+  stage_id                INTEGER NOT NULL REFERENCES workflow_stages(id) ON DELETE CASCADE,
+  project_id              INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  organization_id         INTEGER NOT NULL DEFAULT 1 REFERENCES organizations(id),
+  laboratory_id           INTEGER NOT NULL DEFAULT 1 REFERENCES laboratories(id),
+  activity_code           TEXT NOT NULL,
+  name                    TEXT NOT NULL,
+  description             TEXT NOT NULL DEFAULT '',
+  category                TEXT NOT NULL CHECK (category IN ('SETUP','FIELD','SAMPLING','LABORATORY','QA','ANALYSIS','REPORTING')),
+  test_type_code          TEXT,
+  standard_edition_id     INTEGER REFERENCES standard_editions(id),
+  standard_label          TEXT NOT NULL DEFAULT '',
+  assigned_technician_id  INTEGER REFERENCES users(id),
+  responsible_engineer_id INTEGER REFERENCES users(id),
+  location_id             INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+  borehole_id             INTEGER REFERENCES boreholes(id) ON DELETE SET NULL,
+  field_test_id           INTEGER REFERENCES field_tests(id) ON DELETE SET NULL,
+  sample_id               INTEGER REFERENCES samples(id) ON DELETE SET NULL,
+  lab_test_id             INTEGER REFERENCES laboratory_tests(id) ON DELETE SET NULL,
+  report_id               INTEGER REFERENCES reports(id) ON DELETE SET NULL,
+  start_date              TEXT,
+  due_date                TEXT,
+  priority                TEXT NOT NULL DEFAULT 'MEDIUM' CHECK (priority IN ('LOW','MEDIUM','HIGH','CRITICAL')),
+  status                  TEXT NOT NULL DEFAULT 'NOT_STARTED'
+                          CHECK (status IN ('NOT_STARTED','ASSIGNED','IN_PROGRESS','SUBMITTED','UNDER_REVIEW','APPROVED','REJECTED')),
+  observations            TEXT NOT NULL DEFAULT '',
+  results_summary         TEXT NOT NULL DEFAULT '',
+  rejection_reason        TEXT NOT NULL DEFAULT '',
+  sort_order              INTEGER NOT NULL DEFAULT 0,
+  is_auto_generated       INTEGER NOT NULL DEFAULT 1 CHECK (is_auto_generated IN (0,1)),
+  sync_uuid               TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16)))),
+  created_by              INTEGER REFERENCES users(id),
+  created_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (project_id, activity_code)
+);
+CREATE INDEX idx_proj_act_stage ON project_activities(project_id, stage_id, sort_order);
+CREATE INDEX idx_proj_act_status ON project_activities(status);
+CREATE INDEX idx_proj_act_ft ON project_activities(field_test_id);
+CREATE INDEX idx_proj_act_sample ON project_activities(sample_id);
+CREATE INDEX idx_proj_act_lt ON project_activities(lab_test_id);
+
+CREATE TABLE activity_dependencies (
+  id                     INTEGER PRIMARY KEY,
+  project_id             INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  activity_id            INTEGER NOT NULL REFERENCES project_activities(id) ON DELETE CASCADE,
+  depends_on_activity_id INTEGER NOT NULL REFERENCES project_activities(id) ON DELETE CASCADE,
+  dependency_type        TEXT NOT NULL DEFAULT 'FINISH_TO_START'
+                         CHECK (dependency_type IN ('FINISH_TO_START','SAMPLE_REGISTERED','FIELD_COMPLETED')),
+  created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (activity_id, depends_on_activity_id),
+  CHECK (activity_id <> depends_on_activity_id)
+);
+CREATE INDEX idx_act_dep_act ON activity_dependencies(activity_id);
+CREATE INDEX idx_act_dep_on ON activity_dependencies(depends_on_activity_id);
+
+CREATE TABLE activity_attachments (
+  activity_id   INTEGER NOT NULL REFERENCES project_activities(id) ON DELETE CASCADE,
+  attachment_id INTEGER NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+  linked_by     INTEGER REFERENCES users(id),
+  linked_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (activity_id, attachment_id)
+);
+
+CREATE TABLE activity_reviews (
+  id               INTEGER PRIMARY KEY,
+  project_id       INTEGER NOT NULL,
+  activity_id      INTEGER NOT NULL,
+  action           TEXT NOT NULL CHECK (action IN ('SUBMITTED','REVIEW_STARTED','APPROVED','REJECTED','REOPENED')),
+  from_status      TEXT NOT NULL,
+  to_status        TEXT NOT NULL,
+  comments         TEXT NOT NULL DEFAULT '',
+  rejection_reason TEXT NOT NULL DEFAULT '',
+  acted_by         INTEGER NOT NULL REFERENCES users(id),
+  acted_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_act_rev_act ON activity_reviews(activity_id);
+
+CREATE TRIGGER activity_reviews_no_update BEFORE UPDATE ON activity_reviews
+BEGIN SELECT RAISE(ABORT, 'activity_reviews is append-only'); END;
+CREATE TRIGGER activity_reviews_no_delete BEFORE DELETE ON activity_reviews
+BEGIN SELECT RAISE(ABORT, 'activity_reviews is append-only'); END;
+
+CREATE TABLE workflow_history (
+  id           INTEGER PRIMARY KEY,
+  project_id   INTEGER NOT NULL,
+  workflow_id  INTEGER NOT NULL,
+  activity_id  INTEGER,
+  event_type   TEXT NOT NULL,
+  from_status  TEXT,
+  to_status    TEXT,
+  details_json TEXT NOT NULL DEFAULT '{}',
+  acted_by     INTEGER REFERENCES users(id),
+  acted_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_wf_hist_proj ON workflow_history(project_id, acted_at);
+
+CREATE TRIGGER workflow_history_no_update BEFORE UPDATE ON workflow_history
+BEGIN SELECT RAISE(ABORT, 'workflow_history is append-only'); END;
+CREATE TRIGGER workflow_history_no_delete BEFORE DELETE ON workflow_history
+BEGIN SELECT RAISE(ABORT, 'workflow_history is append-only'); END;
+
+CREATE TABLE sync_outbox (
+  id              INTEGER PRIMARY KEY,
+  outbox_uuid     TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16)))),
+  organization_id INTEGER NOT NULL DEFAULT 1 REFERENCES organizations(id),
+  laboratory_id   INTEGER NOT NULL DEFAULT 1 REFERENCES laboratories(id),
+  project_id      INTEGER,
+  entity_type     TEXT NOT NULL,
+  entity_id       TEXT NOT NULL,
+  operation       TEXT NOT NULL CHECK (operation IN ('CREATE','UPDATE','DELETE','TRANSITION')),
+  payload_json    TEXT NOT NULL,
+  sync_status     TEXT NOT NULL DEFAULT 'PENDING' CHECK (sync_status IN ('PENDING','EXPORTED','SYNCED','FAILED')),
+  attempts        INTEGER NOT NULL DEFAULT 0,
+  last_error      TEXT,
+  created_by      INTEGER REFERENCES users(id),
+  created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  synced_at       TEXT
+);
+CREATE INDEX idx_sync_outbox_scope ON sync_outbox(organization_id, laboratory_id, sync_status, id);
+`
   }
 ]
 

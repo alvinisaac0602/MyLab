@@ -11,12 +11,14 @@ export function LabTestCreateModal({
   fixedProjectId,
   initialSubCategory,
   initialTestTypeCode,
+  initialSampleId,
   onClose,
   onCreated
 }: {
   fixedProjectId?: number
   initialSubCategory?: LabTestSubCategory
   initialTestTypeCode?: ImplementedLabTestCode
+  initialSampleId?: number
   onClose: () => void
   onCreated: (detail: LabTestDetail) => void
 }) {
@@ -46,7 +48,7 @@ export function LabTestCreateModal({
     [activePid]
   )
 
-  const [sampleId, setSampleId] = useState('')
+  const [sampleId, setSampleId] = useState(initialSampleId ? String(initialSampleId) : '')
   const [subCategory, setSubCategory] = useState<'ALL' | LabTestSubCategory>(
     () => initialSubCategory ?? (initialTestTypeCode ? LAB_TEST_SUBCATEGORIES[initialTestTypeCode] : 'ALL')
   )

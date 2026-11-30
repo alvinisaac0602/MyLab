@@ -46,7 +46,10 @@ export const specLimitCreateSchema = z
 
 export const specLimitDeleteSchema = z.object({ id })
 
-export const projectAnalysisSchema = z.object({ projectId: id })
+export const projectAnalysisSchema = z.object({
+  projectId: id,
+  approvedOnly: z.boolean().optional().default(false)
+})
 
 export const saveInterpretationSchema = z.object({
   projectId: id,

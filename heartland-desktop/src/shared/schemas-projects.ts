@@ -7,6 +7,7 @@ import {
   SAMPLE_STATUSES,
   SAMPLE_TYPES
 } from './projects'
+import { testingScheduleItemSchema } from './schemas-workflow'
 
 const id = z.number().int().positive()
 const text = (max: number) => z.string().trim().max(max).default('')
@@ -37,6 +38,11 @@ const projectBase = z.object({
   clientId: id,
   location: z.string().trim().min(1, 'Project location is required').max(200),
   description: text(2000),
+  scopeOfWork: text(4000),
+  clientRequirements: text(4000),
+  applicableStandards: z.array(z.string().trim().min(1).max(120)).max(50).default([]),
+  testingSchedule: z.array(testingScheduleItemSchema).max(100).default([]),
+  projectSpecifications: text(4000),
   projectType: z.enum(PROJECT_TYPES),
   consultingEngineerId: optId,
   projectManagerId: optId,
@@ -94,11 +100,15 @@ export const sampleSchema = z
     reference: z.string().trim().max(40).default(''),
     locationId: optId,
     boreholeId: optId,
+    originFieldTestId: optId,
     sampleType: z.enum(SAMPLE_TYPES),
     depthFromM: z.number().finite().min(0).max(1000).nullable().optional(),
     depthToM: z.number().finite().min(0).max(1000).nullable().optional(),
     dateSampled: optDate,
     sampledById: optId,
+    receivedAt: optDate,
+    receivedById: optId,
+    assignedLabUserId: optId,
     description: text(1000),
     storageLocation: text(100)
   })

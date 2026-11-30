@@ -213,7 +213,7 @@ describe('standards registry, specifications, combined project analysis and inte
     expect(listSpecLimits(t.ctx.db, dir)).toHaveLength(0)
   })
 
-  it('upgrades a v4 database to latest and marks all 23 lab test types implemented', () => {
+  it('upgrades a v4 database to latest and marks all 25 lab test types implemented', () => {
     const file = join(t.ctx.dataDir, 'v4.sqlite')
     const old = new DatabaseSync(file)
     try {
@@ -224,7 +224,7 @@ describe('standards registry, specifications, combined project analysis and inte
       old.exec(migrations[3].sql)
       old.exec('PRAGMA user_version = 4')
       expect(migrate(old)).toBe(migrations[migrations.length - 1].version)
-      expect((old.prepare("SELECT COUNT(*) c FROM test_types WHERE category='LABORATORY' AND is_implemented=1").get() as { c: number }).c).toBe(23)
+      expect((old.prepare("SELECT COUNT(*) c FROM test_types WHERE category='LABORATORY' AND is_implemented=1").get() as { c: number }).c).toBe(25)
       expect(old.prepare("SELECT name FROM sqlite_master WHERE name IN ('calculation_versions','specification_limits','engineering_interpretations')").all()).toHaveLength(3)
     } finally {
       old.close()

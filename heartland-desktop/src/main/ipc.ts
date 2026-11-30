@@ -21,6 +21,8 @@ import {
 import { AppError } from './services/errors'
 import * as clients from './services/clients'
 import * as projects from './services/projects'
+import * as workflow from './services/workflow'
+import * as syncSvc from './services/sync'
 import * as sitedata from './services/sitedata'
 import * as samples from './services/samples'
 import * as attachments from './services/attachments'
@@ -189,6 +191,22 @@ import {
   sampleStatusSchema,
   sampleListSchema
 } from '@shared/schemas-projects'
+import {
+  workflowGetSchema,
+  workflowSetupUpdateSchema,
+  activityCreateSchema,
+  activityUpdateSchema,
+  activityDeleteSchema,
+  activityReorderSchema,
+  activityTransitionSchema,
+  activityDependencyAddSchema,
+  activityDependencyRemoveSchema,
+  activityAttachSchema,
+  sampleGenerateLabActivitiesSchema,
+  syncStatusSchema,
+  syncExportBatchSchema,
+  syncAckBatchSchema
+} from '@shared/schemas-workflow'
 import * as auth from './services/auth'
 import * as users from './services/users'
 import * as auditSvc from './services/audit'
@@ -413,6 +431,26 @@ export function registerIpc(ctx: AppContext): void {
   define('projects:assignableUsers', { run: ({ ctx }) => projects.assignableUsers(ctx.db) })
   define('projects:activity', { schema: projectActivitySchema, run: ({ ctx, user }, i) => projects.projectActivity(ctx.db, user, i) })
 
+  /* ----------------------------- Project-centric Workflow & Offline Sync ----------------------------- */
+  define('workflow:get', { schema: workflowGetSchema, run: ({ ctx, user }, i) => workflow.getProjectWorkflow(ctx.db, user, i.projectId) })
+  define('workflow:updateSetup', { schema: workflowSetupUpdateSchema, run: ({ ctx, user }, i) => workflow.updateProjectSetup(ctx.db, user, i) })
+  define('workflow:activity:create', { schema: activityCreateSchema, run: ({ ctx, user }, i) => workflow.createActivity(ctx.db, user, i) })
+  define('workflow:activity:update', { schema: activityUpdateSchema, run: ({ ctx, user }, i) => workflow.updateActivity(ctx.db, user, i) })
+  define('workflow:activity:delete', { schema: activityDeleteSchema, run: ({ ctx, user }, i) => workflow.deleteActivity(ctx.db, user, i) })
+  define('workflow:activity:reorder', { schema: activityReorderSchema, run: ({ ctx, user }, i) => workflow.reorderActivities(ctx.db, user, i) })
+  define('workflow:activity:transition', { schema: activityTransitionSchema, run: ({ ctx, user }, i) => workflow.transitionActivity(ctx.db, user, i) })
+  define('workflow:dependency:add', { schema: activityDependencyAddSchema, run: ({ ctx, user }, i) => workflow.addActivityDependency(ctx.db, user, i) })
+  define('workflow:dependency:remove', { schema: activityDependencyRemoveSchema, run: ({ ctx, user }, i) => workflow.removeActivityDependency(ctx.db, user, i.id) })
+  define('workflow:activity:attach', { schema: activityAttachSchema, run: ({ ctx, user }, i) => workflow.attachToActivity(ctx.db, user, i) })
+  define('workflow:sample:generateLabActivities', {
+    schema: sampleGenerateLabActivitiesSchema,
+    run: ({ ctx, user }, i) => workflow.generateLabActivitiesForSample(ctx.db, user, i)
+  })
+  define('sync:status', { schema: syncStatusSchema, run: ({ ctx, user }, i) => syncSvc.getSyncStatus(ctx.db, user, i.projectId ?? null) })
+  define('sync:list', { schema: syncStatusSchema, run: ({ ctx, user }, i) => syncSvc.listSyncOutbox(ctx.db, user, i.projectId ?? null) })
+  define('sync:exportBatch', { schema: syncExportBatchSchema, run: ({ ctx, user }, i) => syncSvc.exportPendingSyncBatch(ctx.db, user, i.projectId ?? null) })
+  define('sync:ackBatch', { schema: syncAckBatchSchema, run: ({ ctx, user }, i) => syncSvc.acknowledgeSyncBatch(ctx.db, user, i) })
+
   define('locations:list', { schema: attachmentListSchema, run: ({ ctx, user }, i) => sitedata.listLocations(ctx.db, user, i) })
   define('locations:create', { schema: locationSchema, run: ({ ctx, user }, i) => sitedata.createLocation(ctx.db, user, i) })
   define('locations:update', { schema: locationUpdateSchema, run: ({ ctx, user }, i) => sitedata.updateLocation(ctx.db, user, i) })
@@ -633,7 +671,7 @@ export function registerIpc(ctx: AppContext): void {
   define('specs:delete', { schema: specLimitDeleteSchema, run: ({ ctx, user }, i) => analysis.deleteSpecLimit(ctx.db, user, i) })
   define('analysis:projectSummary', {
     schema: projectAnalysisSchema,
-    run: ({ ctx, user }, i) => analysis.getProjectAnalysis(ctx.db, user, i.projectId)
+    run: ({ ctx, user }, i) => analysis.getProjectAnalysis(ctx.db, user, i.projectId, { approvedOnly: i.approvedOnly })
   })
   define('analysis:saveInterpretation', {
     schema: saveInterpretationSchema,

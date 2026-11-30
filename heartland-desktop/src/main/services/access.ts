@@ -5,14 +5,17 @@ import { AppError } from './errors'
 import { audit } from './audit'
 import { hasPermission } from './permissions'
 
-/** SQL predicate + params restricting `projects p` to those the user may read. */
+/** SQL predicate + params restricting `projects p` to those the user may read within their organization and laboratory. */
 export function projectScope(user: SessionUser): { sql: string; params: number[] } {
-  if (hasPermission(user, 'projects.viewAll')) return { sql: '1=1', params: [] }
+  const orgId = user.organizationId ?? 1
+  const labId = user.laboratoryId ?? 1
+  const isoSql = 'p.organization_id = ? AND p.laboratory_id = ?'
+  if (hasPermission(user, 'projects.viewAll')) return { sql: isoSql, params: [orgId, labId] }
   if (!hasPermission(user, 'projects.viewAssigned')) return { sql: '1=0', params: [] }
   return {
-    sql: `(EXISTS (SELECT 1 FROM project_assignments pa WHERE pa.project_id = p.id AND pa.user_id = ?)
-           OR p.consulting_engineer_id = ? OR p.project_manager_id = ?)`,
-    params: [user.id, user.id, user.id]
+    sql: `(${isoSql} AND (EXISTS (SELECT 1 FROM project_assignments pa WHERE pa.project_id = p.id AND pa.user_id = ?)
+           OR p.consulting_engineer_id = ? OR p.project_manager_id = ?))`,
+    params: [orgId, labId, user.id, user.id, user.id]
   }
 }
 

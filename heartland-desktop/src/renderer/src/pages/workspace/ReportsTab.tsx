@@ -21,6 +21,7 @@ export function GenerateReportModal({
   const toast = useToast()
   const [reportKind, setReportKind] = useState<ReportKind>('CONSOLIDATED_PROJECT')
   const [targetId, setTargetId] = useState<string>('')
+  const [approvedOnly, setApprovedOnly] = useState(true)
   const [title, setTitle] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,6 +43,7 @@ export function GenerateReportModal({
         projectId,
         reportKind,
         targetId: reportKind === 'CONSOLIDATED_PROJECT' ? null : Number(targetId),
+        approvedOnly: reportKind === 'CONSOLIDATED_PROJECT' ? approvedOnly : false,
         title: title.trim() || undefined,
         notes: notes.trim() || undefined
       })
@@ -123,6 +125,17 @@ export function GenerateReportModal({
           />
         </Field>
 
+        {reportKind === 'CONSOLIDATED_PROJECT' && (
+          <label className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              checked={approvedOnly}
+              onChange={(e) => setApprovedOnly(e.target.checked)}
+            />
+            <span>Include strictly QA-approved field &amp; laboratory test results in this consolidated report</span>
+          </label>
+        )}
+
         <Field label="Revision Notes">
           <textarea
             className="input min-h-[72px]"
@@ -158,6 +171,7 @@ export function ReportsTab({ projectId, readOnly }: { projectId: number; readOnl
         projectId: r.projectId,
         reportKind: r.reportKind,
         targetId: r.targetId,
+        approvedOnly: r.reportKind === 'CONSOLIDATED_PROJECT',
         title: r.title
       })
       toast('success', `Generated Revision ${updated.revisions[0]?.revisionNo ?? ''} for ${r.reportReference}`)

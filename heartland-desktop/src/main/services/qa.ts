@@ -16,6 +16,13 @@ import type { z } from 'zod'
 import { AppError } from './errors'
 import { assertReadProject, assertWriteProject, projectScope, projectTouch } from './access'
 import { audit } from './audit'
+import { syncWorkflowOnFieldTestChangeInTx, syncWorkflowOnLabTestChangeInTx } from './workflow'
+import { enqueueSyncEvent } from './sync'
+
+function syncTestToWorkflow(db: Db, actor: SessionUser, category: QaTestCategory, testId: number): void {
+  if (category === 'LAB') syncWorkflowOnLabTestChangeInTx(db, actor, testId)
+  else syncWorkflowOnFieldTestChangeInTx(db, actor, testId)
+}
 
 interface TestHeader {
   id: number
@@ -351,6 +358,7 @@ export function startReview(db: Db, actor: SessionUser, input: z.input<typeof qa
       comments: d.comments,
       actedBy: actor.id
     })
+    syncTestToWorkflow(db, actor, d.testCategory, d.testId)
     projectTouch(db, h.projectId)
     audit(db, {
       userId: actor.id,
@@ -387,6 +395,7 @@ export function requestCorrection(db: Db, actor: SessionUser, input: z.input<typ
       comments: d.comments,
       actedBy: actor.id
     })
+    syncTestToWorkflow(db, actor, d.testCategory, d.testId)
     projectTouch(db, h.projectId)
     audit(db, {
       userId: actor.id,
@@ -459,6 +468,17 @@ export function approveTest(db: Db, actor: SessionUser, input: z.input<typeof qa
       selfApprovalException: usedException,
       actedBy: actor.id
     })
+    syncTestToWorkflow(db, actor, d.testCategory, d.testId)
+    enqueueSyncEvent(db, {
+      organizationId: actor.organizationId ?? 1,
+      laboratoryId: actor.laboratoryId ?? 1,
+      projectId: h.projectId,
+      entityType: d.testCategory === 'LAB' ? 'laboratory_tests' : 'field_tests',
+      entityId: d.testId,
+      operation: 'TRANSITION',
+      payload: { fromStatus: h.status, toStatus: 'APPROVED' },
+      userId: actor.id
+    })
     projectTouch(db, h.projectId)
     audit(db, {
       userId: actor.id,
@@ -495,6 +515,7 @@ export function releaseTest(db: Db, actor: SessionUser, input: z.input<typeof qa
       comments: d.comments,
       actedBy: actor.id
     })
+    syncTestToWorkflow(db, actor, d.testCategory, d.testId)
     projectTouch(db, h.projectId)
     audit(db, {
       userId: actor.id,
@@ -531,6 +552,7 @@ export function reopenTest(db: Db, actor: SessionUser, input: z.input<typeof qaR
       comments: d.reason,
       actedBy: actor.id
     })
+    syncTestToWorkflow(db, actor, d.testCategory, d.testId)
     projectTouch(db, h.projectId)
     audit(db, {
       userId: actor.id,

@@ -1,4 +1,5 @@
 import type { PermissionKey, RoleName } from './permissions'
+import type { ProjectTestingScheduleItem } from './workflow'
 
 export interface SessionUser {
   id: number
@@ -6,6 +7,8 @@ export interface SessionUser {
   fullName: string
   role: RoleName
   permissions: PermissionKey[]
+  organizationId?: number
+  laboratoryId?: number
 }
 
 export interface UserRecord {
@@ -127,11 +130,20 @@ export interface ProjectSummary {
   samplesTested: number
   /** Sample-testing progress: tested samples / non-disposed samples (0 when none). */
   progressPct: number
+  /** Overall workflow completion percentage (0..100). */
+  workflowProgressPct?: number
   updatedAt: string
 }
 
 export interface ProjectDetail extends ProjectSummary {
   description: string
+  scopeOfWork?: string
+  clientRequirements?: string
+  applicableStandards?: string[]
+  testingSchedule?: ProjectTestingScheduleItem[]
+  projectSpecifications?: string
+  organizationId?: number
+  laboratoryId?: number
   consultingEngineerId: number | null
   projectManagerId: number | null
   archivedAt: string | null
@@ -186,12 +198,19 @@ export interface SampleRecord {
   locationName: string | null
   boreholeId: number | null
   boreholeReference: string | null
+  originFieldTestId?: number | null
+  originFieldTestRef?: string | null
   sampleType: SampleType
   depthFromM: number | null
   depthToM: number | null
   dateSampled: string | null
   sampledById: number | null
   sampledByName: string | null
+  receivedAt?: string | null
+  receivedById?: number | null
+  receivedByName?: string | null
+  assignedLabUserId?: number | null
+  assignedLabUserName?: string | null
   description: string
   storageLocation: string
   status: SampleStatus

@@ -10,10 +10,12 @@ import { Alert, Field, Modal, Spinner, useToast } from '../../components/ui'
 
 export function FieldTestCreateModal({
   fixedProjectId,
+  initialTestTypeCode,
   onClose,
   onCreated
 }: {
   fixedProjectId?: number
+  initialTestTypeCode?: FieldTestTypeCode
   onClose: () => void
   onCreated: (detail: FieldTestDetail) => void
 }) {
@@ -48,7 +50,7 @@ export function FieldTestCreateModal({
 
   const [locationId, setLocationId] = useState('')
   const [boreholeId, setBoreholeId] = useState('')
-  const [testTypeCode, setTestTypeCode] = useState<FieldTestTypeCode>('SPT')
+  const [testTypeCode, setTestTypeCode] = useState<FieldTestTypeCode>(initialTestTypeCode ?? 'SPT')
   const [standardEditionId, setStandardEditionId] = useState('')
   const [testReference, setTestReference] = useState('')
   const [testDate, setTestDate] = useState(new Date().toISOString().slice(0, 10))

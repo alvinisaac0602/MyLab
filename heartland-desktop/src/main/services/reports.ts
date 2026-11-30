@@ -19,6 +19,9 @@ import { getLabTest, listLabTests } from './labTests'
 import { getFieldTest, listFieldTests } from './fieldTests'
 import { getProjectAnalysis } from './analysis'
 import { getApprovalHistory } from './qa'
+import { listAttachments } from './attachments'
+import { syncWorkflowOnReportChangeInTx } from './workflow'
+import { enqueueSyncEvent } from './sync'
 import {
   renderConsolidatedProjectPdf,
   renderIndividualFieldPdf,
@@ -254,11 +257,33 @@ export async function generateReport(
     const locations = listLocations(db, actor, { projectId: d.projectId })
     const boreholes = listBoreholes(db, actor, { projectId: d.projectId })
     const samples = listSamples(db, actor, { projectId: d.projectId })
-    const analysis = getProjectAnalysis(db, actor, d.projectId)
-    const labSummaries = listLabTests(db, actor, { projectId: d.projectId }).filter((t) => t.hasCurrentResult)
-    const fieldSummaries = listFieldTests(db, actor, { projectId: d.projectId }).filter((t) => t.hasCurrentResult)
+    const analysis = getProjectAnalysis(db, actor, d.projectId, { approvedOnly: d.approvedOnly })
+    const isApproved = (s: string) => s === 'APPROVED' || s === 'RELEASED'
+    const labSummaries = listLabTests(db, actor, { projectId: d.projectId }).filter(
+      (t) => t.hasCurrentResult && (!d.approvedOnly || isApproved(t.status))
+    )
+    const fieldSummaries = listFieldTests(db, actor, { projectId: d.projectId }).filter(
+      (t) => t.hasCurrentResult && (!d.approvedOnly || isApproved(t.status))
+    )
     const labTests = labSummaries.map((t) => getLabTest(db, actor, t.id))
     const fieldTests = fieldSummaries.map((t) => getFieldTest(db, actor, t.id))
+    const attachments = listAttachments(db, actor, { projectId: d.projectId })
+    const approvalRows = db
+      .prepare(
+        `SELECT a.test_category, a.test_id, a.action, a.to_status, a.comments, u.full_name AS acted_by_name, a.acted_at
+         FROM approvals a JOIN users u ON u.id = a.acted_by
+         WHERE a.project_id = ?
+         ORDER BY a.id DESC LIMIT 100`
+      )
+      .all(d.projectId) as unknown as {
+        test_category: string
+        test_id: number
+        action: string
+        to_status: string
+        comments: string
+        acted_by_name: string
+        acted_at: string
+      }[]
 
     pdfBuffer = await renderConsolidatedProjectPdf({
       settings,
@@ -270,6 +295,17 @@ export async function generateReport(
       analysis,
       labTests,
       fieldTests,
+      attachments,
+      qaApprovals: approvalRows.map((a) => ({
+        testCategory: a.test_category,
+        testId: a.test_id,
+        action: a.action,
+        toStatus: a.to_status,
+        comments: a.comments,
+        actedByName: a.acted_by_name,
+        actedAt: a.acted_at
+      })),
+      approvedOnly: d.approvedOnly,
       signOff
     })
   }
@@ -317,7 +353,20 @@ export async function generateReport(
         entityType: 'report_revisions',
         entityId: revId,
         projectId: d.projectId,
-        newValue: { reportReference: reportRef, revisionNo: nextRev, reportKind: d.reportKind, fileName, sha256: sha }
+        newValue: { reportReference: reportRef, revisionNo: nextRev, reportKind: d.reportKind, approvedOnly: d.approvedOnly, fileName, sha256: sha }
+      })
+      if (d.reportKind === 'CONSOLIDATED_PROJECT') {
+        syncWorkflowOnReportChangeInTx(db, actor, d.projectId, rid, false)
+      }
+      enqueueSyncEvent(db, {
+        organizationId: actor.organizationId ?? 1,
+        laboratoryId: actor.laboratoryId ?? 1,
+        projectId: d.projectId,
+        entityType: 'reports',
+        entityId: rid,
+        operation: 'CREATE',
+        payload: { reportReference: reportRef, revisionNo: nextRev, reportKind: d.reportKind },
+        userId: actor.id
       })
       return rid
     })
@@ -340,7 +389,7 @@ export function issueReportRevision(
 
   const row = db
     .prepare(
-      `SELECT rr.id, rr.report_id, rr.revision_no, rr.status, rr.stored_name, rr.sha256, r.project_id, r.report_reference
+      `SELECT rr.id, rr.report_id, rr.revision_no, rr.status, rr.stored_name, rr.sha256, r.project_id, r.report_reference, r.report_kind
        FROM report_revisions rr JOIN reports r ON r.id = rr.report_id
        WHERE rr.id = ?`
     )
@@ -354,6 +403,7 @@ export function issueReportRevision(
         sha256: string
         project_id: number
         report_reference: string
+        report_kind: ReportKind
       }
     | undefined
 
@@ -392,6 +442,19 @@ export function issueReportRevision(
       projectId: row.project_id,
       newValue: { reportReference: row.report_reference, revisionNo: row.revision_no, status: 'ISSUED' },
       reason: d.notes || undefined
+    })
+    if (row.report_kind === 'CONSOLIDATED_PROJECT') {
+      syncWorkflowOnReportChangeInTx(db, actor, row.project_id, row.report_id, true)
+    }
+    enqueueSyncEvent(db, {
+      organizationId: actor.organizationId ?? 1,
+      laboratoryId: actor.laboratoryId ?? 1,
+      projectId: row.project_id,
+      entityType: 'report_revisions',
+      entityId: row.id,
+      operation: 'TRANSITION',
+      payload: { reportReference: row.report_reference, revisionNo: row.revision_no, status: 'ISSUED' },
+      userId: actor.id
     })
   })
 
