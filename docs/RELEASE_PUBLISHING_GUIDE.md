@@ -30,7 +30,7 @@ Heartland Desktop (`heartland-desktop`) uses **`electron-vite`** + **`electron-b
 
 ## 3. Publishing a New Release (Recommended: GitHub Actions)
 
-The workflow `.github/workflows/release-desktop.yml` verifies TypeScript + all Vitest tests before building Windows & macOS installers and publishing to GitHub Releases.
+The workflow `.github/workflows/release-desktop.yml` verifies TypeScript + all Vitest tests, builds the Windows and macOS installers separately, then publishes their assets together to one GitHub Release. Publishing once avoids splitting `latest.yml` and installer files between duplicate releases.
 
 ### First-Time Update Feed Setup
 
@@ -59,26 +59,16 @@ repository must remain private, publish the update files to a public HTTPS serve
    git tag v0.2.0
    git push origin main --tags
    ```
-4. **Publish Release Notes:**
-   Once `.github/workflows/release-desktop.yml` finishes building Windows & macOS artifacts and uploads `latest*.yml` / `beta*.yml` + `.exe` / `.dmg` / `.zip` + `.blockmap` to the GitHub Release, review/publish the release notes on GitHub. Installed clients polling GitHub Releases automatically detect the new version, display release notes, download in the background, and let users click **Install and Restart**.
+4. **Verify the Published Release:**
+   Confirm the workflow completes and the single GitHub Release contains `latest.yml` / `beta.yml`, `latest-mac.yml` / `beta-mac.yml`, and the corresponding `.exe` / `.dmg` / `.zip` / `.blockmap` files. Installed clients polling GitHub Releases detect the new version, display release notes, download in the background, and let users click **Install and Restart**.
 
 ---
 
-## 4. Publishing Locally (Manual Fallback)
+## 4. Manually Running the Release Workflow
 
-Set a GitHub Personal Access Token (`repo` scope) in `GH_TOKEN` and run:
+To retry a release without pushing another tag, open **Actions → Build & Publish Heartland Desktop Release → Run workflow** and select the existing version tag. The workflow builds each platform without publishing, then uploads all assets to one release. Do not run `electron-builder --publish` separately for Windows and macOS.
 
-```powershell
-$env:GH_TOKEN = "<your-github-token>"
-npm --prefix heartland-desktop run dist:win:publish
-```
-
-Or on macOS:
-
-```bash
-export GH_TOKEN="<your-github-token>"
-npm --prefix heartland-desktop run dist:mac:publish
-```
+The workflow uses the repository-provided `GITHUB_TOKEN`; no personal access token is required.
 
 ---
 

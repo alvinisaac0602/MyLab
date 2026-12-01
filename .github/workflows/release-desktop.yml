@@ -5,15 +5,6 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
-    inputs:
-      channel:
-        description: 'Release channel (stable or beta)'
-        required: true
-        default: 'stable'
-        type: choice
-        options:
-          - stable
-          - beta
 
 permissions:
   contents: write
@@ -60,27 +51,22 @@ jobs:
       - name: Install dependencies
         run: npm --prefix heartland-desktop ci
 
-      - name: Determine release channel
-        id: meta
-        shell: pwsh
-        run: |
-          $refName = "${{ github.ref_name }}"
-          $inputChannel = "${{ github.event.inputs.channel }}"
-          if ($inputChannel -eq "beta" -or $refName -match "-(beta|alpha|rc)") {
-            "channel=beta" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          } else {
-            "channel=latest" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          }
+      - name: Build Windows NSIS installer
+        run: npm --prefix heartland-desktop run dist:win
 
-      - name: Build & publish Windows NSIS release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: npm --prefix heartland-desktop run dist:win:publish
+      - name: Upload Windows release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-release-windows
+          path: |
+            heartland-desktop/release/*.exe
+            heartland-desktop/release/*.blockmap
+            heartland-desktop/release/latest.yml
+            heartland-desktop/release/beta.yml
+          if-no-files-found: error
 
   release-macos:
-    name: Build & Publish macOS Release
+    name: Build macOS Installers
     needs: verify
     runs-on: macos-latest
     steps:
@@ -97,12 +83,73 @@ jobs:
       - name: Install dependencies
         run: npm --prefix heartland-desktop ci
 
-      - name: Build & publish macOS DMG + ZIP release
+      - name: Build unsigned macOS DMG and ZIP
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm --prefix heartland-desktop run dist:mac
+
+      - name: Upload macOS release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-release-macos
+          path: |
+            heartland-desktop/release/*.dmg
+            heartland-desktop/release/*.zip
+            heartland-desktop/release/*.blockmap
+            heartland-desktop/release/latest-mac.yml
+            heartland-desktop/release/beta-mac.yml
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - release-windows
+      - release-macos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download platform release files
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish all files to one release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm --prefix heartland-desktop run dist:mac:publish
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            echo "Publish from a version tag (for example, v0.1.3)." >&2
+            exit 1
+          fi
+
+          if ! compgen -G "release-assets/*.exe" > /dev/null || [[ ! -f release-assets/latest.yml ]]; then
+            echo "Windows installer or latest.yml is missing from the release artifacts." >&2
+            exit 1
+          fi
+
+          version="$(node -p "require('./heartland-desktop/package.json').version")"
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match package version $version." >&2
+            exit 1
+          fi
+
+          files=(release-assets/*)
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+              --verify-tag \
+              --title "Heartland Desktop ${GITHUB_REF_NAME#v}" \
+              --notes "Heartland Desktop ${GITHUB_REF_NAME#v}" \
+              "${flags[@]}"
+          fi
