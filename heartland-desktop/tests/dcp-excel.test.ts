@@ -134,6 +134,8 @@ describe('DCP Excel-Format Engineering Math', () => {
     expect(rows[2].readingMm).toBe(2173)
     expect(rows[2].depthCorrectedMm).toBe(2073)
     expect(rows[2].incrementalRateMmPerBlow).toBe(24)
+    expect(result.totalPenetrationMm).toBe(73)
+    expect(result.averageDpiMmPerBlow).toBe(36.5)
   })
 
   it('hydrates legacy readings into Excel rows and converts back seamlessly', () => {
