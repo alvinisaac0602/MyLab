@@ -32,6 +32,14 @@ Heartland Desktop (`heartland-desktop`) uses **`electron-vite`** + **`electron-b
 
 The workflow `.github/workflows/release-desktop.yml` verifies TypeScript + all Vitest tests before building Windows & macOS installers and publishing to GitHub Releases.
 
+### First-Time Update Feed Setup
+
+The GitHub updater checks the public release feed without an embedded GitHub token. The repository must therefore be
+public and have at least one published GitHub Release containing the generated update metadata and installer assets.
+A private repository, or a repository with no published releases, returns 404 from `releases.atom`. If the source
+repository must remain private, publish the update files to a public HTTPS server and configure that URL in
+**Settings → Application Updates → Custom HTTPS Update Server** instead. Never put a GitHub token in the desktop app.
+
 ### Step-by-Step Checklist
 1. **Verify Database Migrations & Tests:**
    - Append any new SQL schema changes to `migrations` in `heartland-desktop/src/main/db/migrations.ts` (never edit previously released migrations).

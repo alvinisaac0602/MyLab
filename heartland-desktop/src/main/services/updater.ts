@@ -91,6 +91,17 @@ export function sanitizeReleaseNotes(
   return ''
 }
 
+function formatUpdaterError(message: string): string {
+  const conciseMessage = message.replace(/\s+Headers:\s*\{[\s\S]*$/i, '').trim()
+  if (
+    /\b404\b/.test(conciseMessage) &&
+    /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/releases\.atom/i.test(conciseMessage)
+  ) {
+    return 'GitHub returned 404 for its release feed. The repository may be private, have no published releases, or have an incorrect owner/repository setting. Publish a release from a public repository or configure a public HTTPS update server.'
+  }
+  return conciseMessage || 'Update check failed.'
+}
+
 function getElectronApp(): { getVersion?: () => string; isPackaged?: boolean } | null {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -158,7 +169,7 @@ export function listUpdateHistory(db: Db, limit = 50): UpdateHistoryRecord[] {
     channel: r.channel,
     releaseNotes: r.release_notes,
     status: r.status,
-    errorMessage: r.error_message,
+    errorMessage: r.error_message ? formatUpdaterError(r.error_message) : null,
     actedBy: r.acted_by,
     createdAt: r.created_at
   }))
@@ -649,10 +660,11 @@ export class UpdateManager {
       this.markOfflineQueued()
       return
     }
+    const safeMessage = formatUpdaterError(msg)
     this.state = {
       ...this.state,
       status: 'ERROR',
-      error: msg,
+      error: safeMessage,
       canInstallNow: false
     }
     this.emit()
@@ -664,7 +676,7 @@ export class UpdateManager {
       channel: this.state.channel,
       releaseNotes: '',
       status: 'FAILED',
-      errorMessage: msg,
+      errorMessage: safeMessage,
       actedBy: actor
     })
   }

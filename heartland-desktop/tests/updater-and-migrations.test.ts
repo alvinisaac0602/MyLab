@@ -219,6 +219,48 @@ describe('Remote auto-updater, offline support, security, and pre-update backups
     mgr.dispose()
   })
 
+  it('explains GitHub release-feed 404s without exposing response headers in update history', async () => {
+    const t = makeCtx()
+    cleanups.push(t.cleanup)
+    const driver = new MockUpdaterDriver()
+    driver.nextCheckBehavior = async () => {
+      driver.emit(
+        'error',
+        new Error(
+          '404 "method: GET url: https://github.com/alvinisaac0602/MyLab/releases.atom\n\nPlease double check that your authentication token is correct. Headers: { "set-cookie": ["_gh_sess=sensitive-value"] }'
+        )
+      )
+    }
+
+    const mgr = new UpdateManager(t.ctx, {
+      driver,
+      currentVersion: '0.1.0',
+      isPackaged: () => true,
+      isOnline: () => true
+    })
+
+    const state = await mgr.checkForUpdates(null)
+    t.ctx.db
+      .prepare(
+        `INSERT INTO update_history
+         (event_type, from_version, to_version, channel, release_notes, status, error_message, acted_by)
+         VALUES ('UPDATE_ERROR', '0.1.0', NULL, 'stable', '', 'FAILED', ?, 'system')`
+      )
+      .run(
+        '404 "method: GET url: https://github.com/alvinisaac0602/MyLab/releases.atom Headers: { "set-cookie": ["_gh_sess=old-sensitive-value"] }'
+      )
+    const history = listUpdateHistory(t.ctx.db)
+    const errorMessage = history[0].errorMessage ?? ''
+    expect(state.status).toBe('ERROR')
+    expect(state.error).toContain('repository may be private')
+    expect(state.error).toContain('public HTTPS update server')
+    expect(state.error).not.toContain('sensitive-value')
+    expect(errorMessage).toBe(state.error)
+    expect(errorMessage).not.toContain('Headers:')
+    expect(history.every((entry) => !entry.errorMessage?.includes('sensitive-value'))).toBe(true)
+    mgr.dispose()
+  })
+
   it('handles release notes sanitization, beta vs stable channels, HTTPS validation, interrupted download recovery, and pre-update backup install', async () => {
     const t = makeCtx()
     cleanups.push(t.cleanup)
