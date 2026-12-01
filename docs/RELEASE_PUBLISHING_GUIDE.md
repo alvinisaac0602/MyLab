@@ -30,7 +30,7 @@ Heartland Desktop (`heartland-desktop`) uses **`electron-vite`** + **`electron-b
 
 ## 3. Publishing a New Release (Recommended: GitHub Actions)
 
-The workflow `.github/workflows/release-desktop.yml` verifies TypeScript + all Vitest tests, builds the Windows and macOS installers separately, then publishes their assets together to one GitHub Release. Publishing once avoids splitting `latest.yml` and installer files between duplicate releases.
+The workflow `.github/workflows/release-desktop.yml` verifies TypeScript + all Vitest tests, builds the Windows installer, publishes its installer and update metadata to one GitHub Release, then adds macOS assets to that same release. The sequential publishing avoids splitting `latest.yml` and installer files between duplicate releases, and makes the Windows update available without waiting for the macOS build.
 
 ### First-Time Update Feed Setup
 
@@ -60,7 +60,7 @@ repository must remain private, publish the update files to a public HTTPS serve
    git push origin main --tags
    ```
 4. **Verify the Published Release:**
-   Confirm the workflow completes and the single GitHub Release contains `latest.yml` / `beta.yml`, `latest-mac.yml` / `beta-mac.yml`, and the corresponding `.exe` / `.dmg` / `.zip` / `.blockmap` files. Installed clients polling GitHub Releases detect the new version, display release notes, download in the background, and let users click **Install and Restart**.
+   Confirm the Windows publish job completes and the single GitHub Release contains `latest.yml` / `beta.yml`, the `.exe`, and `.blockmap` files. The macOS job then adds `latest-mac.yml` / `beta-mac.yml`, `.dmg`, `.zip`, and `.blockmap` files. Installed clients polling GitHub Releases detect the new version, display release notes, download in the background, and let users click **Install and Restart**.
 
 ---
 

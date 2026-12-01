@@ -66,8 +66,8 @@ jobs:
           if-no-files-found: error
 
   release-macos:
-    name: Build macOS Installers
-    needs: verify
+    name: Add macOS Installers
+    needs: publish-release
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -88,23 +88,32 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm --prefix heartland-desktop run dist:mac
 
-      - name: Upload macOS release files
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-release-macos
-          path: |
-            heartland-desktop/release/*.dmg
-            heartland-desktop/release/*.zip
-            heartland-desktop/release/*.blockmap
-            heartland-desktop/release/latest-mac.yml
-            heartland-desktop/release/beta-mac.yml
-          if-no-files-found: error
+      - name: Upload macOS files to the existing release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          files=()
+          for file in heartland-desktop/release/*.dmg \
+            heartland-desktop/release/*.zip \
+            heartland-desktop/release/*.blockmap \
+            heartland-desktop/release/latest-mac.yml \
+            heartland-desktop/release/beta-mac.yml; do
+            if [[ -f "$file" ]]; then
+              files+=("$file")
+            fi
+          done
+
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "No macOS installer files were generated." >&2
+            exit 1
+          fi
+
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
 
   publish-release:
     name: Publish GitHub Release
-    needs:
-      - release-windows
-      - release-macos
+    needs: release-windows
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository

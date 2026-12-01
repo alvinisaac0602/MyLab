@@ -1,6 +1,6 @@
 {
   "name": "heartland-desktop",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Heartland Desktop - Civil Engineering Laboratory LIMS",
   "main": "./out/main/index.js",
   "scripts": {
