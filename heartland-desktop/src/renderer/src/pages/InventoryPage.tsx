@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
+import { useLaboratory } from '../labProfile'
 import {
   AlertTriangle,
   Archive,
   ArrowLeftRight,
+  CalendarCheck2,
   CheckCircle2,
-  ClipboardList,
+  ClipboardCheck,
   Download,
   FileSpreadsheet,
   History,
@@ -35,6 +37,7 @@ import {
 import { call } from '../api'
 import { useAuth } from '../auth'
 import { DataTable, type Column } from '../components/DataTable'
+import { MonthlyInventoryAuditPanel } from '../components/MonthlyInventoryAuditPanel'
 import {
   Alert,
   ConfirmDialog,
@@ -137,7 +140,7 @@ export function InventoryPage() {
   const canManage = can('inventory.manage')
 
   const [tab, setTab] = useState<RegisterTab>('EQUIPMENT')
-  const [viewMode, setViewMode] = useState<'excel' | 'table'>('excel')
+  const [viewMode, setViewMode] = useState<'excel' | 'table' | 'monthly'>('excel')
   const [statusFilter, setStatusFilter] = useState<'' | InventoryItemStatus>('')
   const [locationFilter, setLocationFilter] = useState('')
   const [attentionOnly, setAttentionOnly] = useState(false)
@@ -273,7 +276,10 @@ export function InventoryPage() {
           <div className="font-semibold text-slate-900">
             {r.current_qty} <span className="font-normal text-slate-500">{r.unit}</span>
           </div>
-          <div className="text-[11px] text-slate-400">Prev: {r.previous_qty}</div>
+          <div className="text-[11px] text-slate-400">
+            Prev: {r.previous_qty}
+            {r.last_counted_at ? ` · Checked ${r.last_counted_at.slice(0, 10)}` : ''}
+          </div>
         </div>
       )
     },
@@ -445,6 +451,66 @@ export function InventoryPage() {
       />
 
       {sum && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs ${
+            sum.monthlyCheck.status === 'COMPLETED'
+              ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+              : sum.monthlyCheck.status === 'IN_PROGRESS'
+                ? 'border-brand-200 bg-brand-50/70 text-brand-950'
+                : 'border-amber-200 bg-amber-50/80 text-amber-950'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <CalendarCheck2
+              className={`h-4 w-4 shrink-0 ${
+                sum.monthlyCheck.status === 'COMPLETED'
+                  ? 'text-emerald-700'
+                  : sum.monthlyCheck.status === 'IN_PROGRESS'
+                    ? 'text-brand-700'
+                    : 'text-amber-700'
+              }`}
+            />
+            <div>
+              {sum.monthlyCheck.status === 'COMPLETED' ? (
+                <span>
+                  <strong>{sum.monthlyCheck.currentPeriodLabel}</strong> monthly inventory check completed ({sum.monthlyCheck.checkedItems}/{sum.monthlyCheck.totalItems} items checked
+                  {sum.monthlyCheck.completedByUsername ? ` · signed off by ${sum.monthlyCheck.completedByUsername}` : ''}).
+                </span>
+              ) : sum.monthlyCheck.status === 'IN_PROGRESS' ? (
+                <span>
+                  <strong>{sum.monthlyCheck.currentPeriodLabel} Monthly Check in progress:</strong>{' '}
+                  <strong>{sum.monthlyCheck.checkedItems}</strong> of <strong>{sum.monthlyCheck.totalItems}</strong> items checked ({sum.monthlyCheck.remainingItems} remaining).
+                </span>
+              ) : (
+                <span>
+                  <strong>Monthly Check Due ({sum.monthlyCheck.currentPeriodLabel}):</strong> All {sum.monthlyCheck.totalItems} active inventory items must be checked and updated for this month.
+                  {sum.monthlyCheck.lastCompletedPeriodLabel && (
+                    <span className="ml-1 text-slate-600">
+                      Last completed: {sum.monthlyCheck.lastCompletedPeriodLabel}.
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setViewMode('monthly')}
+            className={`btn-sm ${
+              sum.monthlyCheck.status === 'COMPLETED' ? 'btn-secondary' : 'btn-primary'
+            }`}
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            {sum.monthlyCheck.status === 'COMPLETED'
+              ? 'View Monthly Log'
+              : sum.monthlyCheck.status === 'IN_PROGRESS'
+                ? `Continue Monthly Check (${sum.monthlyCheck.remainingItems} left)`
+                : 'Start Monthly Check'}
+          </button>
+        </div>
+      )}
+
+      {sum && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
           <div className="card p-3.5">
             <div className="flex items-center justify-between text-xs text-slate-500">
@@ -458,7 +524,7 @@ export function InventoryPage() {
           <div className="card p-3.5">
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>Total Units On Hand</span>
-              <ClipboardList className="h-4 w-4 text-slate-500" />
+              <ClipboardCheck className="h-4 w-4 text-slate-500" />
             </div>
             <div className="mt-1 text-2xl font-bold text-slate-900">{sum.totalUnitsOnHand}</div>
             <div className="text-[11px] text-slate-500">Across 3 registers</div>
@@ -572,12 +638,35 @@ export function InventoryPage() {
           >
             <List className="h-3.5 w-3.5" /> Card Table
           </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('monthly')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition-colors ${
+              viewMode === 'monthly' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            Monthly Check
+            {sum && (
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                  sum.monthlyCheck.status === 'COMPLETED'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {sum.monthlyCheck.status === 'COMPLETED' ? 'Done' : sum.monthlyCheck.remainingItems}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
       {itemsReq.error && <Alert>{itemsReq.error}</Alert>}
 
-      {viewMode === 'excel' ? (
+      {viewMode === 'monthly' ? (
+        <MonthlyInventoryAuditPanel canManage={canManage} onInventoryUpdated={refreshAll} />
+      ) : viewMode === 'excel' ? (
         <div className="space-y-3">
           <div className="card flex flex-wrap items-center gap-2 p-3">
             <input
@@ -1398,6 +1487,7 @@ function ExcelInventorySheet({
   onAddRow: () => void
 }) {
   const toast = useToast()
+  const { profile } = useLaboratory()
   const [editing, setEditing] = useState<{ rowId: number; col: EditableCol; val: string } | null>(null)
   const [savingKey, setSavingKey] = useState<string | null>(null)
 
@@ -1585,7 +1675,7 @@ function ExcelInventorySheet({
         </div>
         <div className="flex flex-col justify-center border-b border-slate-300 px-3 py-2 text-center lg:col-span-6 lg:border-b-0 lg:border-r">
           <div className="text-sm font-bold tracking-wide text-slate-900">
-            HEARTLAND ENGINEERING SERVICES — Laboratory
+            {(profile?.name || 'Laboratory').toUpperCase()}
           </div>
           <div className="text-xs font-semibold text-emerald-800">{sheetHeading}</div>
         </div>

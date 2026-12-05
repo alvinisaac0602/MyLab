@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, ipcMain, shell, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron'
@@ -17,6 +18,7 @@ import {
   setActiveSchema,
   resetPasswordSchema,
   setPermissionsSchema,
+  userSignatureUpdateSchema,
   auditQuerySchema,
   settingsSchema,
   backupIdSchema,
@@ -51,7 +53,14 @@ import * as inventory from './services/inventory'
 import * as environment from './services/environment'
 import * as balanceVerification from './services/balanceVerification'
 import * as equipVerification from './services/equipVerification'
+import * as demoEnv from './services/demoEnvironment'
+import * as labProfiles from './services/laboratoryProfiles'
 import * as updaterSvc from './services/updater'
+import {
+  labProfileCreateSchema,
+  labProfileIdSchema,
+  labProfileUpdateSchema
+} from '@shared/laboratoryProfile'
 import { QMS_FILE_EXTENSIONS } from '@shared/qms'
 import {
   equipVerifCreateSchema,
@@ -59,6 +68,7 @@ import {
   equipVerifGetSchema,
   equipVerifItemUpdateSchema,
   equipVerifListSchema,
+  equipVerifMouldsListSchema,
   equipVerifSheetUpdateSchema,
   equipVerifSignOffSchema
 } from '@shared/schemas-equipVerification'
@@ -71,6 +81,7 @@ import {
 } from '@shared/schemas-balance'
 import {
   envExportSchema,
+  envReadingBulkUpsertSchema,
   envReadingUpsertSchema,
   envSheetCreateSchema,
   envSheetGetSchema,
@@ -84,6 +95,12 @@ import {
   inventoryExportSchema,
   inventoryGetSchema,
   inventoryListSchema,
+  inventoryMonthlyAuditBulkCheckSchema,
+  inventoryMonthlyAuditCheckItemSchema,
+  inventoryMonthlyAuditCompleteSchema,
+  inventoryMonthlyAuditGetSchema,
+  inventoryMonthlyAuditReopenSchema,
+  inventoryMonthlyAuditStartSchema,
   inventorySyncQmsSchema,
   inventoryUpdateSchema
 } from '@shared/schemas-inventory'
@@ -346,6 +363,18 @@ export function registerIpc(
     schema: setPermissionsSchema,
     run: ({ ctx, user }, i) => users.setUserPermissions(ctx.db, user, i)
   })
+  define('users:getMySignature', {
+    run: ({ ctx, user }) => users.getUserSignature(ctx.db, user.id)
+  })
+  define('users:updateMySignature', {
+    schema: userSignatureUpdateSchema,
+    run: ({ ctx, user }, i) => users.updateUserSignature(ctx.db, user, user.id, i)
+  })
+  define('users:updateSignature', {
+    permission: 'users.manage',
+    schema: userSignatureUpdateSchema,
+    run: ({ ctx, user }, i) => users.updateUserSignature(ctx.db, user, i.userId ?? user.id, i)
+  })
 
   define('audit:list', {
     permission: 'audit.view',
@@ -363,6 +392,48 @@ export function registerIpc(
       updater?.applySettings()
       return updated
     }
+  })
+
+  define('app:envInfo', {
+    open: true,
+    run: ({ ctx }) => ({
+      productName: 'MyLab – Laboratory Management System',
+      shortProductName: 'MyLab',
+      appVersion: app.getVersion(),
+      isDemoMode: ctx.isDemoMode,
+      storageMode: ctx.storageMode,
+      dataDir: ctx.dataDir
+    })
+  })
+  define('labProfiles:getPublicIdentity', {
+    open: true,
+    run: ({ ctx }) => labProfiles.getPublicLaboratoryIdentity(ctx.db)
+  })
+  define('labProfiles:list', {
+    run: ({ ctx }) => labProfiles.listLaboratoryProfiles(ctx.db)
+  })
+  define('labProfiles:getActive', {
+    run: ({ ctx }) => labProfiles.getActiveLaboratoryProfile(ctx.db)
+  })
+  define('labProfiles:create', {
+    permission: 'settings.manage',
+    schema: labProfileCreateSchema,
+    run: ({ ctx, user }, i) => labProfiles.createLaboratoryProfile(ctx.db, user, i)
+  })
+  define('labProfiles:update', {
+    permission: 'settings.manage',
+    schema: labProfileUpdateSchema,
+    run: ({ ctx, user }, i) => labProfiles.updateLaboratoryProfile(ctx.db, user, i)
+  })
+  define('labProfiles:setActive', {
+    permission: 'settings.manage',
+    schema: labProfileIdSchema,
+    run: ({ ctx, user }, i) => labProfiles.setActiveLaboratoryProfile(ctx.db, user, i.id)
+  })
+  define('labProfiles:delete', {
+    permission: 'settings.manage',
+    schema: labProfileIdSchema,
+    run: ({ ctx, user }, i) => labProfiles.deleteLaboratoryProfile(ctx.db, user, i.id)
   })
 
   define('backup:list', { permission: 'backups.manage', run: ({ ctx }) => backups.listBackups(ctx.db) })
@@ -396,7 +467,7 @@ export function registerIpc(
     schema: backupIdSchema,
     run: async ({ ctx, user, event }, i) => {
       const rec = backups.listBackups(ctx.db).find((b) => b.id === i.id)
-      const defaultName = rec?.fileName ?? 'heartland-backup.sqlite'
+      const defaultName = rec?.fileName ?? 'mylab-backup.sqlite'
       const win = BrowserWindow.fromWebContents(event.sender)
       const opts: Electron.SaveDialogOptions = {
         title: 'Export Heartland Backup',
@@ -1092,6 +1163,40 @@ export function registerIpc(
       return { saved: true, ...out }
     }
   })
+  define('inventory:monthly:list', {
+    permission: 'inventory.view',
+    run: ({ ctx }) => inventory.listMonthlyAudits(ctx.db)
+  })
+  define('inventory:monthly:get', {
+    permission: 'inventory.view',
+    schema: inventoryMonthlyAuditGetSchema,
+    run: ({ ctx }, i) => inventory.getMonthlyAudit(ctx.db, i.auditId)
+  })
+  define('inventory:monthly:start', {
+    permission: 'inventory.manage',
+    schema: inventoryMonthlyAuditStartSchema,
+    run: ({ ctx, user }, i) => inventory.startOrGetMonthlyAudit(ctx.db, user, i)
+  })
+  define('inventory:monthly:checkItem', {
+    permission: 'inventory.manage',
+    schema: inventoryMonthlyAuditCheckItemSchema,
+    run: ({ ctx, user }, i) => inventory.checkMonthlyAuditItem(ctx.db, user, i)
+  })
+  define('inventory:monthly:bulkCheck', {
+    permission: 'inventory.manage',
+    schema: inventoryMonthlyAuditBulkCheckSchema,
+    run: ({ ctx, user }, i) => inventory.bulkCheckMonthlyAuditItems(ctx.db, user, i)
+  })
+  define('inventory:monthly:complete', {
+    permission: 'inventory.manage',
+    schema: inventoryMonthlyAuditCompleteSchema,
+    run: ({ ctx, user }, i) => inventory.completeMonthlyAudit(ctx.db, user, i)
+  })
+  define('inventory:monthly:reopen', {
+    permission: 'inventory.manage',
+    schema: inventoryMonthlyAuditReopenSchema,
+    run: ({ ctx, user }, i) => inventory.reopenMonthlyAudit(ctx.db, user, i)
+  })
 
   /* ----------------------------- Temperature & Humidity (HEL/F/20a) ----------------------------- */
   define('env:sheets:list', {
@@ -1122,6 +1227,11 @@ export function registerIpc(
     permission: 'environment.record',
     schema: envReadingUpsertSchema,
     run: ({ ctx, user }, i) => environment.upsertEnvReading(ctx.db, user, i)
+  })
+  define('env:reading:bulkUpsert', {
+    permission: 'environment.record',
+    schema: envReadingBulkUpsertSchema,
+    run: ({ ctx, user }, i) => environment.bulkUpsertEnvReadings(ctx.db, user, i)
   })
   define('env:exportXlsx', {
     permission: 'environment.view',
@@ -1248,6 +1358,11 @@ export function registerIpc(
     schema: equipVerifSignOffSchema,
     run: ({ ctx, user }, i) => equipVerification.signOffEquipVerifSheet(ctx.db, user, i)
   })
+  define('equipVerif:moulds:list', {
+    permission: 'equipverif.view',
+    schema: equipVerifMouldsListSchema,
+    run: ({ ctx }, i) => equipVerification.listVerifiedMoulds(ctx.db, i)
+  })
   define('equipVerif:item:update', {
     permission: 'equipverif.record',
     schema: equipVerifItemUpdateSchema,
@@ -1322,6 +1437,28 @@ export function registerIpc(
     run: ({ ctx }) => (updater ? updater.notifyOnline() : new updaterSvc.UpdateManager(ctx).getState())
   })
 
+  define('demo:launch', {
+    open: true,
+    run: () => {
+      const args = app.isPackaged ? ['--demo'] : [app.getAppPath(), '--demo']
+      const child = spawn(process.execPath, args, {
+        detached: true,
+        stdio: 'ignore',
+        env: { ...process.env, MYLAB_DEMO_MODE: '1' }
+      })
+      child.unref()
+      return { launched: true }
+    }
+  })
+
+  define('demo:reset', {
+    run: async ({ ctx }) => {
+      await demoEnv.resetDemoEnvironment(ctx)
+      tokens.clear()
+      return { reset: true }
+    }
+  })
+
   define('diagnostics:health', {
     run: ({ ctx }) => ({
       startupReport: reliability?.getStartupReport() ?? null,
@@ -1339,8 +1476,8 @@ export function registerIpc(
       const win = BrowserWindow.getFocusedWindow()
       const stamp = new Date().toISOString().slice(0, 10)
       const save = await dialog.showSaveDialog(win ?? undefined!, {
-        title: 'Export Heartland Diagnostic Logs',
-        defaultPath: join(reliability.logger.logsDir, `heartland-diagnostics-${stamp}.json`),
+        title: 'Export MyLab Diagnostic Logs',
+        defaultPath: join(reliability.logger.logsDir, `mylab-diagnostics-${stamp}.json`),
         filters: [{ name: 'Diagnostic Report (*.json)', extensions: ['json'] }]
       })
       if (save.canceled || !save.filePath) return { saved: false }

@@ -197,4 +197,81 @@ describe('HEL/F/20a Temperature & Humidity Monitoring & Migration v11', () => {
       cleanup()
     }
   })
+
+  it('supports Curing Tank water temperature sheets, bulk Excel paste upsert, and tank-specific exports', async () => {
+    const { ctx, cleanup } = makeCtx()
+    try {
+      const director = await seedDirector(ctx)
+      const tech = await seedUser(ctx, director, 'tech-ct', 'TECHNICIAN')
+
+      const tank1 = environment.createEnvSheet(ctx.db, tech, {
+        yearMonth: '2026-12',
+        locationName: 'CURING TANK 1',
+        monitorType: 'CURING_TANK',
+        equipmentCode: 'HEL/LAB/CT/001',
+        tempMinC: 18,
+        tempMaxC: 22,
+        populateDays: true
+      })
+      expect(tank1.sheet.monitor_type).toBe('CURING_TANK')
+      expect(tank1.sheet.doc_no).toBe('HEL/F/20b')
+      expect(tank1.readings.length).toBe(31)
+
+      // Bulk paste multi-day readings (one out of range < 18°C; humidity fields ignored for curing tanks)
+      const updated = environment.bulkUpsertEnvReadings(ctx.db, tech, {
+        sheetId: tank1.sheet.id,
+        readings: [
+          {
+            readingDate: '2026-12-01',
+            temp0900: 20.1,
+            humidity0900: null,
+            temp1530: 20.4,
+            humidity1530: null,
+            minTemp: 19.6,
+            maxTemp: 20.8,
+            remarks: 'Normal heater operation'
+          },
+          {
+            readingDate: '2026-12-02',
+            temp0900: 17.2, // out of 18–22 °C range
+            humidity0900: null,
+            temp1530: 19.8,
+            humidity1530: null,
+            minTemp: 17.0,
+            maxTemp: 20.1,
+            remarks: 'Thermostat adjusted'
+          }
+        ]
+      })
+      expect(updated.stats.temp0900.count).toBe(2)
+      expect(updated.stats.outOfRangeDays).toBe(1)
+
+      // Create second tank in same month to ensure multi-sheet XLSX tab deduplication works cleanly
+      environment.createEnvSheet(ctx.db, tech, {
+        yearMonth: '2026-12',
+        locationName: 'CURING TANK 2',
+        monitorType: 'CURING_TANK',
+        equipmentCode: 'HEL/LAB/CT/002',
+        tempMinC: 18,
+        tempMaxC: 22,
+        populateDays: true
+      })
+
+      const tankXlsx = environment.generateEnvXlsxBuffer(ctx.db, { sheetId: tank1.sheet.id })
+      expect(tankXlsx.sheetCount).toBe(1)
+      const entries = readZipEntries(tankXlsx.buffer)
+      const sheetXml = entries.get('xl/worksheets/sheet1.xml')!.toString('utf8')
+      expect(sheetXml).toContain('CURING TANK WATER TEMPERATURE MONITORING FORM')
+      expect(sheetXml).toContain('HEL/F/20b')
+
+      const allXlsx = environment.generateEnvXlsxBuffer(ctx.db, { allMonths: true })
+      expect(allXlsx.sheetCount).toBe(11)
+
+      const tankPdf = await environment.generateEnvPdfBuffer(ctx.db, { sheetId: tank1.sheet.id })
+      expect(tankPdf.sheetCount).toBe(1)
+      expect(tankPdf.buffer.subarray(0, 5).toString('ascii')).toBe('%PDF-')
+    } finally {
+      cleanup()
+    }
+  })
 })

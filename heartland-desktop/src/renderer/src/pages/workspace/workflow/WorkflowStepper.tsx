@@ -30,8 +30,10 @@ export function WorkflowStepper({
           View All Stages
         </button>
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-7">
-        {stages.map((s) => {
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
+        {stages
+          .filter((s) => s.stageKey !== 'ENGINEERING_ANALYSIS')
+          .map((s, idx) => {
           const isSelected = selectedStageNumber === s.stageNumber
           const isComplete = s.totalCount > 0 && s.completedCount === s.totalCount
           const hasReview = s.awaitingReviewCount > 0
@@ -64,7 +66,7 @@ export function WorkflowStepper({
                             : 'bg-slate-200 text-slate-700'
                     )}
                   >
-                    {s.stageNumber}
+                    {idx + 1}
                   </span>
                   {isComplete ? (
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />

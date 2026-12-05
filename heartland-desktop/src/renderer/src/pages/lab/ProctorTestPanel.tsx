@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
   CartesianGrid,
@@ -11,8 +11,10 @@ import {
   XAxis,
   YAxis
 } from 'recharts'
+import type { VerifiedMouldOption } from '@shared/equipVerification'
 import type { ProctorPointInput, ProctorRawInput, ProctorResult } from '@shared/lab'
 import { analyzeSmoothProctorCurve } from '@shared/proctorCurve'
+import { call } from '../../api'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, StatusBadge } from '../../components/ui'
 import { useDraftAutosave } from '../../utils/testDrafts'
@@ -57,6 +59,28 @@ export function ProctorTestPanel({
   const [mouldMassG, setMouldMassG] = useState(init.mouldMassG)
   const [specificGravityGs, setSpecificGravityGs] = useState(toStr(init.specificGravityGs))
   const [points, setPoints] = useState<ProctorPointInput[]>(init.points)
+  const [verifiedMoulds, setVerifiedMoulds] = useState<VerifiedMouldOption[]>([])
+  const [selectedMouldKey, setSelectedMouldKey] = useState('')
+
+  useEffect(() => {
+    let active = true
+    call<VerifiedMouldOption[]>('equipVerif:moulds:list', {})
+      .then((list) => {
+        if (active) setVerifiedMoulds(list)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const applyVerifiedMould = (sheetIdStr: string) => {
+    setSelectedMouldKey(sheetIdStr)
+    const found = verifiedMoulds.find((m) => String(m.id) === sheetIdStr)
+    if (!found) return
+    if (found.mouldWeightG != null) setMouldMassG(found.mouldWeightG)
+    if (found.mouldVolumeCm3 != null) setMouldVolumeCm3(found.mouldVolumeCm3)
+  }
 
   const updatePt = (idx: number, patch: Partial<ProctorPointInput>) =>
     setPoints((p) => p.map((pt, i) => (i === idx ? { ...pt, ...patch } : pt)))
@@ -189,6 +213,30 @@ export function ProctorTestPanel({
               <option value="MODIFIED">Modified Proctor (4.5 kg / AASHTO T 180)</option>
               <option value="STANDARD">Standard Proctor (2.5 kg / ASTM D698)</option>
             </select>
+            {canEdit && verifiedMoulds.length > 0 && (
+              <select
+                className="input h-8 py-1 text-xs"
+                title="Load verified mould weight & volume (excl. collar)"
+                value={selectedMouldKey}
+                onChange={(e) => applyVerifiedMould(e.target.value)}
+              >
+                <option value="">Load verified mould…</option>
+                {verifiedMoulds.map((m) => {
+                  const tag = m.mouldLabel ? `${m.mouldLabel} (${m.equipmentCode})` : m.equipmentCode
+                  const metrics = [
+                    m.mouldWeightG != null ? `${m.mouldWeightG}g` : null,
+                    m.mouldVolumeCm3 != null ? `${m.mouldVolumeCm3}cm³` : null
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                  return (
+                    <option key={m.id} value={String(m.id)}>
+                      {tag}{metrics ? ` — ${metrics}` : ''}
+                    </option>
+                  )
+                })}
+              </select>
+            )}
             <NumInput
               className="input h-8 w-28 py-1 text-xs"
               disabled={!canEdit}

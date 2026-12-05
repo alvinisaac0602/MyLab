@@ -1,7 +1,7 @@
 appId: com.heartland.desktop
-productName: Heartland Desktop
+productName: MyLab
 asar: true
-artifactName: Heartland-Desktop-${version}-${os}-${arch}.${ext}
+artifactName: MyLab-${version}-${os}-${arch}.${ext}
 directories:
   output: release
 files:

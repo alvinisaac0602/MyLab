@@ -65,7 +65,31 @@ export const settingsSchema = z.object({
     .trim()
     .max(300)
     .default('')
-    .refine((u) => u === '' || /^https:\/\/[^\s]+$/i.test(u), 'Custom update server URL must use HTTPS (https://...)')
+    .refine((u) => u === '' || /^https:\/\/[^\s]+$/i.test(u), 'Custom update server URL must use HTTPS (https://...)'),
+  laboratoryStampDataUrl: z
+    .string()
+    .max(600_000)
+    .default('')
+    .refine(
+      (s) => s === '' || /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(s),
+      'Laboratory stamp must be a valid PNG, JPEG, or WebP image'
+    ),
+  activeLaboratoryId: z.number().int().positive().optional()
+})
+const optSignatureImage = z
+  .string()
+  .max(600_000)
+  .nullable()
+  .optional()
+  .default(null)
+  .refine(
+    (s) => s === null || s === '' || /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(s),
+    'Signature / stamp must be a valid PNG, JPEG, or WebP image'
+  )
+export const userSignatureUpdateSchema = z.object({
+  userId: z.number().int().positive().optional(),
+  signatureDataUrl: optSignatureImage,
+  stampDataUrl: optSignatureImage
 })
 export const backupIdSchema = z.object({ id: z.number().int().positive() })
 export const restoreSchema = z.object({ id: z.number().int().positive(), confirm: z.literal(true) })

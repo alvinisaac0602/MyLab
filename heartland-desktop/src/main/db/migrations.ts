@@ -1368,11 +1368,135 @@ DROP TABLE reports;
 ALTER TABLE reports_new RENAME TO reports;
 CREATE INDEX idx_reports_project ON reports(project_id);
 `
+  },
+  {
+    version: 18,
+    name: 'monthly_inventory_audits_and_curing_tanks',
+    sql: `
+CREATE TABLE inventory_monthly_audits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  period_ym TEXT NOT NULL UNIQUE,
+  period_label TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'IN_PROGRESS' CHECK (status IN ('IN_PROGRESS', 'COMPLETED')),
+  started_by INTEGER NOT NULL REFERENCES users(id),
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  completed_by INTEGER REFERENCES users(id),
+  completed_at TEXT,
+  notes TEXT,
+  total_items INTEGER NOT NULL DEFAULT 0,
+  checked_items INTEGER NOT NULL DEFAULT 0,
+  discrepancy_items INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX idx_inv_audit_period ON inventory_monthly_audits(period_ym);
+
+CREATE TABLE inventory_monthly_audit_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  audit_id INTEGER NOT NULL REFERENCES inventory_monthly_audits(id) ON DELETE CASCADE,
+  inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE CASCADE,
+  register_type TEXT NOT NULL CHECK (register_type IN ('EQUIPMENT','STATIONERY','OFFICE_EQUIPMENT')),
+  item_no TEXT NOT NULL,
+  item_name TEXT NOT NULL,
+  code TEXT,
+  unit TEXT NOT NULL,
+  expected_qty REAL NOT NULL DEFAULT 0,
+  counted_qty REAL NOT NULL DEFAULT 0,
+  previous_location TEXT,
+  verified_location TEXT,
+  previous_condition TEXT,
+  verified_condition TEXT,
+  previous_status TEXT NOT NULL,
+  verified_status TEXT NOT NULL,
+  remarks TEXT,
+  checked INTEGER NOT NULL DEFAULT 0 CHECK (checked IN (0, 1)),
+  checked_by INTEGER REFERENCES users(id),
+  checked_at TEXT,
+  UNIQUE (audit_id, inventory_item_id)
+);
+CREATE INDEX idx_inv_audit_lines_audit ON inventory_monthly_audit_lines(audit_id, checked);
+CREATE INDEX idx_inv_audit_lines_item ON inventory_monthly_audit_lines(inventory_item_id);
+
+ALTER TABLE env_monitoring_sheets
+  ADD COLUMN monitor_type TEXT NOT NULL DEFAULT 'ROOM_TEMP_HUMIDITY'
+  CHECK (monitor_type IN ('ROOM_TEMP_HUMIDITY', 'CURING_TANK'));
+`
+  },
+  {
+    version: 19,
+    name: 'mould_metadata_and_approval_signatures',
+    sql: `
+ALTER TABLE equip_verification_sheets ADD COLUMN mould_label TEXT NOT NULL DEFAULT '';
+ALTER TABLE equip_verification_sheets ADD COLUMN mould_weight_g REAL;
+ALTER TABLE equip_verification_sheets ADD COLUMN mould_volume_cm3 REAL;
+ALTER TABLE users ADD COLUMN signature_data_url TEXT;
+ALTER TABLE users ADD COLUMN stamp_data_url TEXT;
+`
+  },
+  {
+    version: 20,
+    name: 'laboratory_profiles_and_mylab_branding',
+    sql: `
+ALTER TABLE laboratories ADD COLUMN tagline TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN logo_data_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN address TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN physical_location TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN country TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN telephone TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN email TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN website TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN registration_number TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN accreditation_info TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN report_header TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN report_footer TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN report_id_prefix TEXT NOT NULL DEFAULT 'LAB';
+ALTER TABLE laboratories ADD COLUMN report_disclaimer_1 TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN report_disclaimer_2 TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN show_signatures INTEGER NOT NULL DEFAULT 1 CHECK (show_signatures IN (0,1));
+ALTER TABLE laboratories ADD COLUMN show_stamp INTEGER NOT NULL DEFAULT 1 CHECK (show_stamp IN (0,1));
+ALTER TABLE laboratories ADD COLUMN stamp_data_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE laboratories ADD COLUMN use_legacy_crest INTEGER NOT NULL DEFAULT 0 CHECK (use_legacy_crest IN (0,1));
+ALTER TABLE laboratories ADD COLUMN default_units_system TEXT NOT NULL DEFAULT 'SI' CHECK (default_units_system IN ('SI','IMPERIAL'));
+ALTER TABLE laboratories ADD COLUMN enabled_modules_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE laboratories ADD COLUMN applicable_standards_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE laboratories ADD COLUMN date_format TEXT NOT NULL DEFAULT 'YYYY-MM-DD';
+ALTER TABLE laboratories ADD COLUMN decimal_places INTEGER NOT NULL DEFAULT 2 CHECK (decimal_places >= 0 AND decimal_places <= 6);
+ALTER TABLE laboratories ADD COLUMN report_preferences_json TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE laboratories ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';
+
+UPDATE laboratories
+SET updated_at = COALESCE(NULLIF(updated_at, ''), strftime('%Y-%m-%dT%H:%M:%fZ','now'));
+
+UPDATE laboratories
+SET
+  name = 'Heartland Engineering Services Laboratory',
+  tagline = 'All technical solutions in the engineering disciplines',
+  address = 'P.O. Box 104109 Kampala - Uganda',
+  physical_location = 'Located in Mbalwa, Namugongo Adjacent to Spartan Security, 60m off Kigundu Road.',
+  country = 'Uganda',
+  telephone = '+256(0)772380024/0770770694',
+  email = 'info@heartlandengineeringltd.com',
+  website = 'www.heartlandengineeringltd.com',
+  accreditation_info = 'UNBS/LRS/0046',
+  report_header = 'HEARTLAND ENGINEERING SERVICES LABORATORY',
+  report_footer = 'Heartland Engineering Services Laboratory',
+  report_id_prefix = 'HEL',
+  report_disclaimer_1 = '1 DISCLAIMER - The results provided herein apply only to the samples tested at Heartland Engineering Services Ltd located in Mbalwa Namugongo.',
+  report_disclaimer_2 = '2 This test report shall not be reproduced except in full, and with written approval of Heartland Engineering Services Ltd located in Mbalwa, Namugongo.',
+  use_legacy_crest = 1,
+  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+WHERE id = 1 AND code = 'HEL-MAIN';
+
+INSERT OR IGNORE INTO application_settings (key, value) VALUES ('app.activeLaboratoryId', '1');
+`
   }
 ]
 
+export interface SeedReferenceOptions {
+  skipHeartlandOperationalSeeds?: boolean
+}
+
 /** Idempotent reference data. Existing role grants are never removed. */
-export function seedReferenceData(db: Db): void {
+export function seedReferenceData(db: Db, options: SeedReferenceOptions = {}): void {
   db.exec('BEGIN IMMEDIATE')
   try {
     const insRole = db.prepare('INSERT OR IGNORE INTO roles (name, label) VALUES (?, ?)')
@@ -1593,11 +1717,13 @@ export function seedReferenceData(db: Db): void {
         insCv.run('uscs-classifier', '1.0.0', 'ASTM D2487 combined Sieve Analysis + Atterberg Limits USCS classification')
       }
     }
-    seedQmsReferenceData(db)
-    seedHelInventoryData(db)
-    seedEnvMonitoringData(db)
-    seedBalanceVerificationData(db)
-    seedEquipVerificationData(db)
+    if (!options.skipHeartlandOperationalSeeds) {
+      seedQmsReferenceData(db)
+      seedHelInventoryData(db)
+      seedEnvMonitoringData(db)
+      seedBalanceVerificationData(db)
+      seedEquipVerificationData(db)
+    }
     db.exec('COMMIT')
   } catch (e) {
     db.exec('ROLLBACK')

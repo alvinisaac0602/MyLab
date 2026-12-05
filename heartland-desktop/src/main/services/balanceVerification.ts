@@ -22,6 +22,7 @@ import { transaction, type Db } from '../db/database'
 import { mapDbError } from './access'
 import { audit } from './audit'
 import { AppError } from './errors'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { buildXlsxWorkbook, colLetter, type XlsxCell, type XlsxSheet, type XlsxStyleId } from './xlsxWriter'
 
 const SHORT_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -470,7 +471,7 @@ function slotValue(r: BalanceVerificationReadingRecord, mass: number): number | 
   return null
 }
 
-function buildBalanceDataSheet(detail: BalanceSheetDetail): XlsxSheet {
+function buildBalanceDataSheet(detail: BalanceSheetDetail, labHeading: string): XlsxSheet {
   const { sheet, readings, stats } = detail
   const active = sheet.active_masses
   const colCount = 6 + active.length // DATE, TIME, TEMP, INITIAL, ...activeMasses, TOTAL, REMARKS
@@ -481,7 +482,7 @@ function buildBalanceDataSheet(detail: BalanceSheetDetail): XlsxSheet {
   const padRow = (style: XlsxStyleId = 2): XlsxCell[] => Array.from({ length: colCount }, () => ({ value: '', style }))
 
   const r1 = padRow(2)
-  r1[0] = { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY — PROCEDURES MANUAL', style: 1 }
+  r1[0] = { value: `${labHeading} — PROCEDURES MANUAL`, style: 1 }
   r1[colCount - 2] = { value: `Doc No: ${sheet.doc_no}`, style: 2 }
   r1[colCount - 1] = { value: `Issue ${sheet.issue_no} / Rev ${sheet.rev_no}`, style: 2 }
 
@@ -583,13 +584,13 @@ function buildBalanceDataSheet(detail: BalanceSheetDetail): XlsxSheet {
   }
 }
 
-function buildBalanceControlCardSheet(detail: BalanceSheetDetail): XlsxSheet {
+function buildBalanceControlCardSheet(detail: BalanceSheetDetail, labHeading: string): XlsxSheet {
   const { sheet, readings, stats } = detail
   const tabName = `${shortBalTag(sheet.balance_name)} ${formatShortMon(sheet.year_month)} CARD`
 
   const rows: XlsxCell[][] = [
     [
-      { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY — PROCEDURES MANUAL', style: 1 },
+      { value: `${labHeading} — PROCEDURES MANUAL`, style: 1 },
       ...Array.from({ length: 5 }, () => ({ value: '', style: 2 as XlsxStyleId })),
       { value: `Doc No: ${sheet.doc_no}`, style: 2 },
       { value: `Issue ${sheet.issue_no}`, style: 2 }
@@ -724,12 +725,13 @@ export function generateBalanceXlsxBuffer(
     throw new AppError('NOT_FOUND', 'No balance verification sheets found to export')
   }
 
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
   const xlsxSheets: XlsxSheet[] = []
   let totalRows = 0
   for (const raw of rawSheets) {
     const detail = getBalanceSheet(db, raw.id)
     totalRows += detail.readings.length
-    xlsxSheets.push(buildBalanceDataSheet(detail), buildBalanceControlCardSheet(detail))
+    xlsxSheets.push(buildBalanceDataSheet(detail, labHeading), buildBalanceControlCardSheet(detail, labHeading))
   }
 
   return {
@@ -794,6 +796,7 @@ export async function generateBalancePdfBuffer(
   const scale = pageWidth / cols.reduce((acc, c) => acc + c.w, 0)
   for (const c of cols) c.w *= scale
 
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
   const drawHeader = () => {
     const y0 = 26
     doc.lineWidth(0.75).strokeColor('#334155').rect(28, y0, pageWidth, 50).stroke()
@@ -801,7 +804,7 @@ export async function generateBalancePdfBuffer(
     const metaX = 28 + pageWidth - metaW
     doc.moveTo(metaX, y0).lineTo(metaX, y0 + 50).stroke()
     doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#0f172a')
-    doc.text('HEARTLAND ENGINEERING SERVICES LABORATORY — PROCEDURES MANUAL', 36, y0 + 6, { width: metaX - 44 })
+    doc.text(`${labHeading} — PROCEDURES MANUAL`, 36, y0 + 6, { width: metaX - 44 })
     doc.font('Helvetica').fontSize(8.5).fillColor('#334155')
     doc.text(
       `BALANCE VERIFICATION CONTROL CARD  |  ${sheet.balance_name} (${sheet.equipment_code ?? '—'})  |  Month: ${sheet.year_month}`,

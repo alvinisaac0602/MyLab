@@ -4,27 +4,32 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
-  HeartPulse,
   KeyRound,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  RotateCcw,
   Search
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useAuth } from '../auth'
+import { useLaboratory } from '../labProfile'
 import { useUpdates } from '../updates'
 import { useExcelTableNavigation } from '../utils/excelGridNav'
 import { NAV, NAV_SECTIONS, type NavModule } from '../nav'
 import { ROLE_LABELS } from '@shared/permissions'
 import { call } from '../api'
-import { Alert, Field, Modal, PasswordInput, useToast } from './ui'
+import { Alert, ConfirmDialog, Field, Modal, PasswordInput, useToast } from './ui'
 import { CommandPalette } from './CommandPalette'
+import { MyLabLogo } from './MyLabLogo'
 
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { can } = useAuth()
+  const { profile, publicIdentity } = useLaboratory()
   const { state: updateState } = useUpdates()
+  const activeLabName = profile?.name || publicIdentity?.name || 'Laboratory Management System'
+  const activeLogo = profile?.logoDataUrl || publicIdentity?.logoDataUrl || ''
   const location = useLocation()
   const isOnline = updateState?.isOnline ?? true
   const [hoveredItem, setHoveredItem] = useState<{ item: NavModule; top: number } | null>(null)
@@ -51,17 +56,25 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         )}
       >
         <div className="flex items-center gap-3 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-brand-600 to-sky-400 text-white shadow-xs">
-            <HeartPulse className="h-5 w-5" />
-          </div>
+          {activeLogo ? (
+            <img
+              src={activeLogo}
+              alt={activeLabName}
+              className="h-9 w-9 shrink-0 rounded-xl border border-navy-700 bg-white object-contain p-0.5 shadow-xs"
+            />
+          ) : (
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-brand-600 to-sky-400 text-white shadow-xs">
+              <MyLabLogo className="h-5 w-5" />
+            </div>
+          )}
           {!collapsed && (
             <div className="min-w-0">
               <div className="truncate text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
-                Heartland LIMS
-                <span className="rounded bg-sky-500/20 px-1.5 py-0.2 text-[9px] font-semibold text-sky-300">2.0</span>
+                MyLab
+                <span className="rounded bg-sky-500/20 px-1.5 py-0.2 text-[9px] font-semibold text-sky-300">LIMS</span>
               </div>
-              <div className="truncate text-[10px] font-medium uppercase tracking-widest text-slate-400">
-                Civil Engineering Lab
+              <div className="truncate text-[10px] font-medium tracking-wide text-slate-400" title={activeLabName}>
+                {activeLabName}
               </div>
             </div>
           )}
@@ -276,23 +289,43 @@ export function ExcelTitleBar({
   onOpenCommand: () => void
   activeSection: string
 }) {
+  const { envInfo, profile, publicIdentity, reload } = useLaboratory()
+  const { logout } = useAuth()
+  const toast = useToast()
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
+  const labName = profile?.name || publicIdentity?.name || ''
+
   return (
     <div className="titlebar-drag flex h-[36px] shrink-0 items-center justify-between border-b border-navy-800 bg-navy-900 pl-3.5 pr-[144px] text-slate-200 select-none">
-      {/* Left: Brand mark + document/workspace title (Excel-style) */}
+      {/* Left: Brand mark + document/workspace title */}
       <div className="flex items-center gap-2 min-w-0">
         <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-brand-600 text-white shadow-xs">
-          <HeartPulse className="h-3.5 w-3.5" />
+          <MyLabLogo className="h-3.5 w-3.5" />
         </div>
         <span className="text-[12px] font-semibold tracking-normal text-white whitespace-nowrap">
-          Heartland LIMS
+          MyLab
         </span>
+        {envInfo?.isDemoMode && (
+          <span className="rounded border border-amber-400/40 bg-amber-500/20 px-1.5 py-0 text-[10px] font-bold tracking-wide text-amber-300 whitespace-nowrap">
+            DEMO ENVIRONMENT
+          </span>
+        )}
+        {labName && (
+          <>
+            <span className="hidden md:inline text-[12px] text-slate-500">·</span>
+            <span className="hidden md:inline max-w-[200px] truncate text-[11.5px] font-medium text-sky-300/90" title={labName}>
+              {labName}
+            </span>
+          </>
+        )}
         <span className="hidden sm:inline text-[12px] text-slate-400">—</span>
         <span className="hidden sm:inline truncate text-[12px] font-normal text-slate-300">
           {activeSection}
         </span>
       </div>
 
-      {/* Center: Excel-style Search / Command trigger */}
+      {/* Center: Search / Command trigger */}
       <div className="flex flex-1 justify-center px-4 max-w-md">
         <button
           type="button"
@@ -309,10 +342,46 @@ export function ExcelTitleBar({
         </button>
       </div>
 
-      {/* Right spacer balances native Windows Minimize / Maximize / Close overlay via pr-[144px] */}
+      {/* Right indicator & optional demo reset */}
       <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-400 whitespace-nowrap">
-        <span>Offline-Ready</span>
+        {envInfo?.isDemoMode ? (
+          <button
+            type="button"
+            onClick={() => setConfirmReset(true)}
+            disabled={resetBusy}
+            className="titlebar-no-drag inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-semibold text-amber-300 hover:bg-amber-500/20"
+            title="Reset demo database to fresh fictional sample dataset"
+          >
+            <RotateCcw className="h-3 w-3" /> Reset Demo Data
+          </button>
+        ) : (
+          <span>Offline-Ready</span>
+        )}
       </div>
+
+      {confirmReset && (
+        <ConfirmDialog
+          title="Reset Demo Environment"
+          danger
+          confirmLabel="Reset Demo Data"
+          message="This resets ONLY the isolated demonstration database to fresh fictional sample laboratory data. Production laboratory data is untouched."
+          onCancel={() => setConfirmReset(false)}
+          onConfirm={async () => {
+            setResetBusy(true)
+            try {
+              await call('demo:reset')
+              setConfirmReset(false)
+              toast('success', 'Demo environment reset to clean synthetic state')
+              await logout()
+              await reload()
+            } catch (e) {
+              toast('error', (e as Error).message)
+            } finally {
+              setResetBusy(false)
+            }
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -325,6 +394,8 @@ export function TopBar({
   onToggle: () => void
 }) {
   const { user, logout } = useAuth()
+  const { profile, publicIdentity } = useLaboratory()
+  const activeLabLabel = profile?.name || publicIdentity?.name || 'MyLab'
   const { state: updateState } = useUpdates()
   const location = useLocation()
   const navigate = useNavigate()
@@ -360,7 +431,9 @@ export function TopBar({
         </button>
 
         <div className="flex items-center gap-1.5 text-[13px] text-slate-500">
-          <span className="font-medium text-slate-600">Heartland</span>
+          <span className="max-w-[220px] truncate font-medium text-slate-600" title={activeLabLabel}>
+            {activeLabLabel}
+          </span>
           <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
           <span className={clsx('font-semibold', subPath ? 'text-slate-700' : 'text-slate-900')}>
             {activeNav?.label || 'Projects'}
@@ -430,7 +503,7 @@ export function TopBar({
         <button
           className="btn-secondary btn-sm"
           onClick={() => void logout()}
-          title="Sign out of Heartland workstation"
+          title="Sign out of MyLab workstation"
         >
           <LogOut className="h-3.5 w-3.5 text-slate-500" />
           <span className="hidden sm:inline">Sign out</span>

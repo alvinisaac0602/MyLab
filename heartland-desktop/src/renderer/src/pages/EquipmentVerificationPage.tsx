@@ -11,6 +11,7 @@ import {
   Ruler
 } from 'lucide-react'
 import {
+  computeMouldVolumeCm3,
   EQUIP_VERIF_APPARATUS_LABELS,
   EQUIP_VERIF_APPARATUS_TYPES,
   EQUIP_VERIF_DOC_META,
@@ -22,6 +23,7 @@ import {
 } from '@shared/equipVerification'
 import { call } from '../api'
 import { useAuth } from '../auth'
+import { useLaboratory } from '../labProfile'
 import { Alert, Field, Modal, PageHeader, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
 import { useAsync } from '../hooks'
 
@@ -41,6 +43,7 @@ type EditableItemField = 'measured_value' | 'secondary_measured' | 'remarks'
 
 export function EquipmentVerificationPage() {
   const { can } = useAuth()
+  const { profile } = useLaboratory()
   const toast = useToast()
   const canRecord = can('equipverif.record')
   const canApprove = can('equipverif.approve')
@@ -57,6 +60,9 @@ export function EquipmentVerificationPage() {
   const [verifiedByName, setVerifiedByName] = useState('')
   const [verifDate, setVerifDate] = useState('')
   const [sheetRemarks, setSheetRemarks] = useState('')
+  const [mouldLabel, setMouldLabel] = useState('')
+  const [mouldWeightG, setMouldWeightG] = useState('')
+  const [mouldVolumeCm3, setMouldVolumeCm3] = useState('')
   const [metaBusy, setMetaBusy] = useState(false)
 
   const sheetsReq = useAsync(
@@ -96,6 +102,9 @@ export function EquipmentVerificationPage() {
     setVerifiedByName(s.verified_by_name ?? '')
     setVerifDate(s.verification_date ?? '')
     setSheetRemarks(s.remarks ?? '')
+    setMouldLabel(s.mould_label ?? '')
+    setMouldWeightG(s.mould_weight_g != null ? String(s.mould_weight_g) : '')
+    setMouldVolumeCm3(s.mould_volume_cm3 != null ? String(s.mould_volume_cm3) : '')
   }, [detailReq.data?.sheet])
 
   const reloadAll = () => {
@@ -187,10 +196,20 @@ export function EquipmentVerificationPage() {
 
   const handleSaveMeta = async () => {
     if (!sheet) return
+    const isMouldSheet = sheet.apparatus_type === 'MDD_MOULD' || sheet.apparatus_type === 'CBR_MOULD'
+    const parsedWeight = mouldWeightG.trim() === '' ? null : Number(mouldWeightG)
+    const parsedVolume = mouldVolumeCm3.trim() === '' ? null : Number(mouldVolumeCm3)
+    if (isMouldSheet && ((parsedWeight !== null && (!Number.isFinite(parsedWeight) || parsedWeight <= 0)) || (parsedVolume !== null && (!Number.isFinite(parsedVolume) || parsedVolume <= 0)))) {
+      toast('error', 'Mould weight and volume (excl. collar) must be positive numbers')
+      return
+    }
     setMetaBusy(true)
     try {
       await call('equipVerif:sheets:update', {
         sheetId: sheet.id,
+        mouldLabel: isMouldSheet ? mouldLabel.trim() : undefined,
+        mouldWeightG: isMouldSheet ? parsedWeight : undefined,
+        mouldVolumeCm3: isMouldSheet ? parsedVolume : undefined,
         verifiedByName: verifiedByName.trim() || null,
         verificationDate: verifDate || undefined,
         remarks: sheetRemarks.trim()
@@ -202,6 +221,18 @@ export function EquipmentVerificationPage() {
     } finally {
       setMetaBusy(false)
     }
+  }
+
+  const handleComputeMouldVolume = () => {
+    const diaItem = items.find((it) => it.component_name.toLowerCase().includes('mould diameter'))
+    const hgtItem = items.find((it) => it.component_name.toLowerCase().includes('mould height'))
+    const vol = computeMouldVolumeCm3(diaItem?.measured_value ?? null, hgtItem?.measured_value ?? null)
+    if (vol == null) {
+      toast('error', 'Enter measured Mould Diameter (mm) and Mould Height (mm) first to compute volume')
+      return
+    }
+    setMouldVolumeCm3(String(vol))
+    toast('success', `Calculated cylinder volume: ${vol.toFixed(1)} cm³ (excl. collar)`)
   }
 
   const handleSignOff = async (stage: 'APPROVE' | 'REOPEN') => {
@@ -420,7 +451,14 @@ export function EquipmentVerificationPage() {
           {/* HEL/F/15d Controlled Header */}
           <div className="grid grid-cols-1 border-b border-slate-300 bg-slate-50 text-xs lg:grid-cols-12">
             <div className="border-b border-slate-300 px-3 py-2 lg:col-span-4 lg:border-b-0 lg:border-r">
-              <div className="font-semibold text-slate-800">Identification No.: {sheet.equipment_code}</div>
+              <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-800">
+                <span>Identification No.: {sheet.equipment_code}</span>
+                {sheet.mould_label && (
+                  <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-800">
+                    Label: {sheet.mould_label}
+                  </span>
+                )}
+              </div>
               <div className="text-slate-600">Workbook Sheet: {sheet.sheet_group}</div>
               <div className="text-slate-500">
                 Verified By: {sheet.verified_by_name || '—'} · Date: {sheet.verification_date}
@@ -428,7 +466,7 @@ export function EquipmentVerificationPage() {
             </div>
             <div className="flex flex-col justify-center border-b border-slate-300 px-3 py-2 text-center lg:col-span-5 lg:border-b-0 lg:border-r">
               <div className="text-sm font-bold tracking-wide text-slate-900">
-                HEARTLAND ENGINEERING SERVICES LABORATORY
+                {(profile?.name || 'Laboratory').toUpperCase()}
               </div>
               <div className="text-xs font-semibold text-emerald-800">
                 DOC.TITLE: EQUIPMENT VERIFICATION — {EQUIP_VERIF_APPARATUS_LABELS[sheet.apparatus_type].toUpperCase()}
@@ -447,6 +485,66 @@ export function EquipmentVerificationPage() {
               </span>
             </div>
           </div>
+
+          {(sheet.apparatus_type === 'MDD_MOULD' || sheet.apparatus_type === 'CBR_MOULD') && (
+            <div className="border-b border-slate-300 bg-indigo-50/40 px-3 py-2.5 text-xs">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-indigo-950">
+                  Mould Identification &amp; Properties — Exclusive of Collar (available in Proctor &amp; CBR tests)
+                </div>
+                <div className="flex items-center gap-2">
+                  {canRecord && !locked && (
+                    <>
+                      <button type="button" className="btn-secondary btn-sm py-1 text-[11px]" onClick={handleComputeMouldVolume}>
+                        Calc Volume from D &amp; H
+                      </button>
+                      <button type="button" className="btn-primary btn-sm py-1 text-[11px]" disabled={metaBusy} onClick={() => void handleSaveMeta()}>
+                        Save Mould Details
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <label className="block">
+                  <span className="mb-0.5 block text-[11px] font-medium text-slate-600">Primary / Stamped Label (e.g. XM)</span>
+                  <input
+                    className="input h-8 py-1 font-mono text-xs"
+                    placeholder="e.g. XM"
+                    disabled={!canRecord || locked}
+                    value={mouldLabel}
+                    onChange={(e) => setMouldLabel(e.target.value)}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-0.5 block text-[11px] font-medium text-slate-600">Weight of Mould excl. Collar (g)</span>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    className="input h-8 py-1 font-mono text-xs"
+                    placeholder="e.g. 4250"
+                    disabled={!canRecord || locked}
+                    value={mouldWeightG}
+                    onChange={(e) => setMouldWeightG(e.target.value)}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-0.5 block text-[11px] font-medium text-slate-600">Volume of Mould excl. Collar (cm³)</span>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    className="input h-8 py-1 font-mono text-xs"
+                    placeholder="e.g. 2305.2"
+                    disabled={!canRecord || locked}
+                    value={mouldVolumeCm3}
+                    onChange={(e) => setMouldVolumeCm3(e.target.value)}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
 
           {/* Excel Measurement Grid */}
           <div className="overflow-x-auto">
@@ -566,6 +664,7 @@ export function EquipmentVerificationPage() {
                     }`}
                   >
                     {s.equipment_code}
+                    {s.mould_label && <span className="ml-1 rounded bg-indigo-100 px-1 text-[10px] text-indigo-800">{s.mould_label}</span>}
                     {(s.fail_count ?? 0) > 0 && <span className="ml-1 text-red-600">•</span>}
                   </button>
                 )
@@ -645,6 +744,24 @@ export function EquipmentVerificationPage() {
               <div className="font-semibold text-slate-600">Approved by: Technical Manager</div>
               <div className="mt-1 font-medium text-slate-900">{sheet.approved_by_name ?? 'Pending Approval'}</div>
               <div className="text-[11px] text-slate-500">{fmtDate(sheet.approved_at)}</div>
+              {(sheet.approved_by_signature || sheet.approved_by_stamp || sheet.laboratory_stamp) && (
+                <div className="mt-2 flex items-center gap-2">
+                  {sheet.approved_by_signature && (
+                    <img
+                      src={sheet.approved_by_signature}
+                      alt="Approver signature"
+                      className="h-9 max-w-[120px] rounded border border-slate-200 bg-white object-contain p-0.5"
+                    />
+                  )}
+                  {(sheet.approved_by_stamp || sheet.laboratory_stamp) && (
+                    <img
+                      src={sheet.approved_by_stamp || sheet.laboratory_stamp || ''}
+                      alt="Official laboratory stamp"
+                      className="h-11 w-11 rounded object-contain"
+                    />
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -678,11 +795,16 @@ function NewEquipVerifModal({
   const toast = useToast()
   const [apparatusType, setApparatusType] = useState<EquipVerifApparatusType>(defaultApparatus)
   const [equipmentCode, setEquipmentCode] = useState('')
+  const [mouldLabel, setMouldLabel] = useState('')
+  const [mouldWeightG, setMouldWeightG] = useState('')
+  const [mouldVolumeCm3, setMouldVolumeCm3] = useState('')
   const [verifiedByName, setVerifiedByName] = useState('')
   const [verificationDate, setVerificationDate] = useState(new Date().toISOString().slice(0, 10))
   const [variant, setVariant] = useState<'152MM' | '105MM_1L'>('152MM')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+
+  const isMould = apparatusType === 'MDD_MOULD' || apparatusType === 'CBR_MOULD'
 
   const submit = async () => {
     setErr(null)
@@ -691,6 +813,9 @@ function NewEquipVerifModal({
       const created = await call<EquipVerifSheetDetail>('equipVerif:sheets:create', {
         apparatusType,
         equipmentCode: equipmentCode.trim(),
+        mouldLabel: isMould ? mouldLabel.trim() : undefined,
+        mouldWeightG: isMould && mouldWeightG.trim() !== '' ? Number(mouldWeightG) : null,
+        mouldVolumeCm3: isMould && mouldVolumeCm3.trim() !== '' ? Number(mouldVolumeCm3) : null,
         verifiedByName: verifiedByName.trim(),
         verificationDate,
         variant
@@ -762,6 +887,19 @@ function NewEquipVerifModal({
         <Field label="Verified By (optional — defaults to your name)">
           <input className="input" value={verifiedByName} onChange={(e) => setVerifiedByName(e.target.value)} />
         </Field>
+        {isMould && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="Primary Label (e.g. XM)">
+              <input className="input font-mono" placeholder="e.g. XM" value={mouldLabel} onChange={(e) => setMouldLabel(e.target.value)} />
+            </Field>
+            <Field label="Weight excl. Collar (g)">
+              <input type="number" step="any" min="0" className="input font-mono" value={mouldWeightG} onChange={(e) => setMouldWeightG(e.target.value)} />
+            </Field>
+            <Field label="Volume excl. Collar (cm³)">
+              <input type="number" step="any" min="0" className="input font-mono" value={mouldVolumeCm3} onChange={(e) => setMouldVolumeCm3(e.target.value)} />
+            </Field>
+          </div>
+        )}
       </div>
     </Modal>
   )

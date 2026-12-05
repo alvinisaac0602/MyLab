@@ -32,6 +32,7 @@ import {
   roundSpt
 } from '@shared/sptMath'
 import { call } from '../../api'
+import { useLaboratory } from '../../labProfile'
 import { NumInput, EmptyState, useToast } from '../../components/ui'
 import { useDraftAutosave } from '../../utils/testDrafts'
 
@@ -93,6 +94,8 @@ export function SptTestPanel({
   onSave: (input: SptRawInput) => Promise<void>
 }) {
   const toast = useToast()
+  const { profile } = useLaboratory()
+  const labHeading = (profile?.name || 'Laboratory').toUpperCase()
   const init = initialInput ?? DEFAULT_SPT_INPUT
 
   // Active Tab state
@@ -336,7 +339,7 @@ export function SptTestPanel({
             <div>
               <div className="flex items-center gap-2">
                 <FileSpreadsheet className="h-5 w-5 text-sky-400" />
-                <span className="font-bold tracking-tight text-white">HEARTLAND ENGINEERING SERVICES LABORATORY</span>
+                <span className="font-bold tracking-tight text-white">{labHeading}</span>
                 <span className="rounded bg-sky-500/20 px-2 py-0.5 text-xs font-semibold text-sky-300">
                   {SPT_DOC_META.docNo}
                 </span>

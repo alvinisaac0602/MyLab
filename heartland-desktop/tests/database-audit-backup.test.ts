@@ -74,9 +74,21 @@ describe('audit trail', () => {
 })
 
 describe('settings', () => {
-  it('returns defaults, persists updates and audits them', async () => {
+  it('returns defaults synced with active laboratory profile, persists updates and audits them', async () => {
     const d = await seedDirector(t.ctx)
-    expect(getSettings(t.ctx.db)).toEqual(DEFAULT_SETTINGS)
+    const initial = getSettings(t.ctx.db)
+    expect(initial).toMatchObject({
+      sessionTimeoutMinutes: DEFAULT_SETTINGS.sessionTimeoutMinutes,
+      autoBackupEnabled: DEFAULT_SETTINGS.autoBackupEnabled,
+      autoBackupIntervalHours: DEFAULT_SETTINGS.autoBackupIntervalHours,
+      backupRetentionCount: DEFAULT_SETTINGS.backupRetentionCount,
+      autoUpdateEnabled: DEFAULT_SETTINGS.autoUpdateEnabled,
+      autoDownloadUpdates: DEFAULT_SETTINGS.autoDownloadUpdates,
+      updateChannel: DEFAULT_SETTINGS.updateChannel,
+      activeLaboratoryId: 1,
+      laboratoryName: 'Heartland Engineering Services Laboratory',
+      laboratoryAddress: 'P.O. Box 104109 Kampala - Uganda'
+    })
     updateSettings(t.ctx.db, d, { ...DEFAULT_SETTINGS, laboratoryName: 'Acme Geotech', sessionTimeoutMinutes: 15 })
     expect(getSettings(t.ctx.db).laboratoryName).toBe('Acme Geotech')
     expect(listAudit(t.ctx.db, { limit: 5, offset: 0 }).some((a) => a.action === 'SETTINGS_UPDATED')).toBe(true)

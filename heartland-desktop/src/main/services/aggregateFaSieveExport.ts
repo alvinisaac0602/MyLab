@@ -7,6 +7,7 @@ import type { SessionUser } from '@shared/types'
 import { AppError } from './errors'
 import { assertReadProject } from './access'
 import { audit } from './audit'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { buildXlsxWorkbook, colLetter, type XlsxCell, type XlsxSheet } from './xlsxWriter'
 
 export interface AggFaSieveDbRow {
@@ -147,7 +148,8 @@ export function buildFaSieveSheet(
   raw: AggregateSieveRawInput,
   res: AggregateSieveResult,
   sheetIndex: number,
-  totalCount: number
+  totalCount: number,
+  labHeading = 'LABORATORY'
 ): { sheet: XlsxSheet; meta: BuiltDetailMeta } {
   const sheetName = getDetailSheetName(row, sheetIndex, totalCount)
   const rows: (XlsxCell | string | number | null | undefined)[][] = []
@@ -157,7 +159,7 @@ export function buildFaSieveSheet(
   // Rows 1-4: Controlled Document Banner (HEL/TF/3-A)
   rows.push([
     null,
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     null,
@@ -459,7 +461,8 @@ export function buildFaSieveSheet(
 }
 
 export function buildFaSieveSummarySheet(
-  records: { row: AggFaSieveDbRow; raw: AggregateSieveRawInput; res: AggregateSieveResult; meta: BuiltDetailMeta }[]
+  records: { row: AggFaSieveDbRow; raw: AggregateSieveRawInput; res: AggregateSieveResult; meta: BuiltDetailMeta }[],
+  labHeading = 'LABORATORY'
 ): XlsxSheet {
   const rows: (XlsxCell | string | number | null | undefined)[][] = []
   const merges: string[] = []
@@ -469,7 +472,7 @@ export function buildFaSieveSummarySheet(
 
   const first = records[0]
   rows.push([
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     null,
@@ -639,13 +642,14 @@ export function buildFaSieveSummarySheet(
 }
 
 export function generateAggFaSieveXlsxBuffer(
-  records: { row: AggFaSieveDbRow; raw: AggregateSieveRawInput; res: AggregateSieveResult }[]
+  records: { row: AggFaSieveDbRow; raw: AggregateSieveRawInput; res: AggregateSieveResult }[],
+  labHeading = 'LABORATORY'
 ): Buffer {
   const built = records.map((rec, idx) => {
-    const { sheet, meta } = buildFaSieveSheet(rec.row, rec.raw, rec.res, idx, records.length)
+    const { sheet, meta } = buildFaSieveSheet(rec.row, rec.raw, rec.res, idx, records.length, labHeading)
     return { ...rec, sheet, meta }
   })
-  const summarySheet = buildFaSieveSummarySheet(built)
+  const summarySheet = buildFaSieveSummarySheet(built, labHeading)
   return buildXlsxWorkbook([summarySheet, ...built.map((b) => b.sheet)])
 }
 
@@ -661,7 +665,8 @@ export function exportAggFaSieveXlsx(
     return { row: r, raw, res }
   })
 
-  const buf = generateAggFaSieveXlsxBuffer(records)
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
+  const buf = generateAggFaSieveXlsxBuffer(records, labHeading)
   writeFileSync(targetPath, buf)
 
   const sheetsCount = 1 + records.length

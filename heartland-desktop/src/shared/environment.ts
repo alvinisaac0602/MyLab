@@ -1,5 +1,14 @@
+export const ENV_MONITOR_TYPES = ['ROOM_TEMP_HUMIDITY', 'CURING_TANK'] as const
+export type EnvMonitorType = (typeof ENV_MONITOR_TYPES)[number]
+
+export const ENV_MONITOR_LABELS: Record<EnvMonitorType, string> = {
+  ROOM_TEMP_HUMIDITY: 'Laboratory Room (Temp & Humidity)',
+  CURING_TANK: 'Curing Tanks (Water Temperature)'
+}
+
 export const ENV_DOC_META = {
   docNo: 'HEL/F/20a',
+  curingTankDocNo: 'HEL/F/20b',
   secondaryDocNo: 'HEL/F/03 a',
   issueNo: '3',
   revNo: '2',
@@ -8,7 +17,9 @@ export const ENV_DOC_META = {
   defaultTempMinC: 18,
   defaultTempMaxC: 30,
   defaultHumidityMinPct: 40,
-  defaultHumidityMaxPct: 85
+  defaultHumidityMaxPct: 85,
+  defaultCuringTempMinC: 18,
+  defaultCuringTempMaxC: 22
 } as const
 
 export const ENV_SHEET_STATUSES = ['OPEN', 'REVIEWED', 'APPROVED'] as const
@@ -24,6 +35,7 @@ export interface EnvMonitoringSheetRecord {
   id: number
   year_month: string
   location_name: string
+  monitor_type: EnvMonitorType
   equipment_code: string | null
   doc_no: string
   issue_no: string

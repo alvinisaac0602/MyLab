@@ -86,6 +86,46 @@ export const inventoryExportSchema = z
   .optional()
   .default({ includeArchived: false })
 
+const periodYmStr = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM')
+
+export const inventoryMonthlyAuditStartSchema = z
+  .object({
+    periodYm: periodYmStr.optional(),
+    notes: optText(1000)
+  })
+  .optional()
+  .default({ notes: null })
+
+export const inventoryMonthlyAuditGetSchema = z.object({
+  auditId: id
+})
+
+export const inventoryMonthlyAuditCheckItemSchema = z.object({
+  auditId: id,
+  inventoryItemId: id,
+  countedQty: z.number().min(0).max(1_000_000),
+  verifiedLocation: optText(200),
+  verifiedCondition: optText(300),
+  verifiedStatus: z.enum(INVENTORY_ITEM_STATUSES).optional(),
+  remarks: optText(1000)
+})
+
+export const inventoryMonthlyAuditBulkCheckSchema = z.object({
+  auditId: id,
+  inventoryItemIds: z.array(id).min(1).max(1000),
+  remarks: optText(500)
+})
+
+export const inventoryMonthlyAuditCompleteSchema = z.object({
+  auditId: id,
+  notes: optText(1000)
+})
+
+export const inventoryMonthlyAuditReopenSchema = z.object({
+  auditId: id,
+  reason: z.string().trim().min(5, 'Reason (at least 5 characters) is required').max(500)
+})
+
 export type InventoryListInput = z.infer<typeof inventoryListSchema>
 export type InventoryCreateInput = z.infer<typeof inventoryCreateSchema>
 export type InventoryUpdateInput = z.infer<typeof inventoryUpdateSchema>
@@ -93,3 +133,8 @@ export type InventoryAdjustStockInput = z.infer<typeof inventoryAdjustStockSchem
 export type InventoryArchiveInput = z.infer<typeof inventoryArchiveSchema>
 export type InventorySyncQmsInput = z.infer<typeof inventorySyncQmsSchema>
 export type InventoryExportInput = z.infer<typeof inventoryExportSchema>
+export type InventoryMonthlyAuditStartInput = z.infer<typeof inventoryMonthlyAuditStartSchema>
+export type InventoryMonthlyAuditCheckItemInput = z.infer<typeof inventoryMonthlyAuditCheckItemSchema>
+export type InventoryMonthlyAuditBulkCheckInput = z.infer<typeof inventoryMonthlyAuditBulkCheckSchema>
+export type InventoryMonthlyAuditCompleteInput = z.infer<typeof inventoryMonthlyAuditCompleteSchema>
+export type InventoryMonthlyAuditReopenInput = z.infer<typeof inventoryMonthlyAuditReopenSchema>

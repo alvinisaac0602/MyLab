@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { join, normalize, resolve } from 'node:path'
 
 export interface StorageLayout {
-  mode: 'packaged' | 'dev' | 'override'
+  mode: 'packaged' | 'dev' | 'override' | 'demo'
   userDataDir: string
   sessionDataDir: string
   configDir: string
@@ -38,33 +38,42 @@ export interface DiskSpaceResult {
  * - Chromium `sessionData` caches move to `%LOCALAPPDATA%\Heartland Desktop\SessionCache`.
  * - Development runs (`!isPackaged`) are isolated into `heartland-desktop-dev`
  *   so dev sessions never lock or upgrade the installed app's live database.
+ * - Demonstration runs (`demoMode: true`) use `%APPDATA%\mylab-demo\db\mylab-demo.sqlite`
+ *   so synthetic demo records never touch or expose production laboratory data.
  */
 export function resolveStorageLayout(opts: {
   isPackaged: boolean
   appDataDir: string
   localAppDataDir: string
   overrideUserDataDir?: string
+  demoMode?: boolean
 }): StorageLayout {
   const mode: StorageLayout['mode'] = opts.overrideUserDataDir
     ? 'override'
-    : opts.isPackaged
-      ? 'packaged'
-      : 'dev'
+    : opts.demoMode
+      ? 'demo'
+      : opts.isPackaged
+        ? 'packaged'
+        : 'dev'
 
   const userDataDir = resolve(
     opts.overrideUserDataDir
       ? opts.overrideUserDataDir
-      : opts.isPackaged
-        ? join(opts.appDataDir, 'heartland-desktop')
-        : join(opts.appDataDir, 'heartland-desktop-dev')
+      : opts.demoMode
+        ? join(opts.appDataDir, 'mylab-demo')
+        : opts.isPackaged
+          ? join(opts.appDataDir, 'heartland-desktop')
+          : join(opts.appDataDir, 'heartland-desktop-dev')
   )
 
   const sessionDataDir = resolve(
     opts.overrideUserDataDir
       ? join(userDataDir, 'session-cache')
-      : opts.isPackaged
-        ? join(opts.localAppDataDir, 'Heartland Desktop', 'SessionCache')
-        : join(opts.localAppDataDir, 'Heartland Desktop', 'SessionCache-Dev')
+      : opts.demoMode
+        ? join(opts.localAppDataDir, 'MyLab', 'SessionCache-Demo')
+        : opts.isPackaged
+          ? join(opts.localAppDataDir, 'Heartland Desktop', 'SessionCache')
+          : join(opts.localAppDataDir, 'Heartland Desktop', 'SessionCache-Dev')
   )
 
   const dbDir = join(userDataDir, 'db')
@@ -74,7 +83,7 @@ export function resolveStorageLayout(opts: {
     sessionDataDir,
     configDir: join(userDataDir, 'config'),
     dbDir,
-    dbPath: join(dbDir, 'heartland.sqlite'),
+    dbPath: join(dbDir, opts.demoMode && !opts.overrideUserDataDir ? 'mylab-demo.sqlite' : 'heartland.sqlite'),
     backupDir: join(userDataDir, 'backups'),
     attachmentsDir: join(userDataDir, 'attachments'),
     reportsDir: join(userDataDir, 'reports'),
@@ -83,7 +92,9 @@ export function resolveStorageLayout(opts: {
     updatesDir: resolve(
       opts.overrideUserDataDir
         ? join(userDataDir, 'updates-cache')
-        : join(opts.localAppDataDir, 'heartland-desktop-updater')
+        : opts.demoMode
+          ? join(opts.localAppDataDir, 'mylab-demo-updater')
+          : join(opts.localAppDataDir, 'heartland-desktop-updater')
     ),
     cleanShutdownMarkerPath: join(userDataDir, '.clean-shutdown')
   }

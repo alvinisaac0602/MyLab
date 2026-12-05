@@ -17,6 +17,8 @@ const api = {
   platform: process.platform
 }
 
+contextBridge.exposeInMainWorld('mylab', api)
 contextBridge.exposeInMainWorld('heartland', api)
 
-export type HeartlandApi = typeof api
+export type MyLabApi = typeof api
+export type HeartlandApi = MyLabApi

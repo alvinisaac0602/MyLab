@@ -658,6 +658,6 @@ export function getQmsDashboard(
       dueOrExpiredRecords: evTotals.due_exp ?? 0
     },
     disclaimer:
-      'Heartland LIMS helps organize compliance evidence, records and internal assessments. Using Heartland does not confer ISO/IEC 17025 accreditation, UGANAS accreditation, or UNBS Laboratory Recognition Scheme (LRS) recognition. Official accreditation or recognition is granted solely by competent authorities following formal assessment.'
+      'MyLab helps organize compliance evidence, records and internal assessments. Using MyLab does not confer ISO/IEC 17025 accreditation or official laboratory recognition. Official accreditation or recognition is granted solely by competent authorities following formal assessment.'
   }
 }

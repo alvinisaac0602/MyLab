@@ -11,6 +11,7 @@ import type { SessionUser } from '@shared/types'
 import { AppError } from './errors'
 import { assertReadProject } from './access'
 import { audit } from './audit'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { buildXlsxWorkbook, colLetter, type XlsxCell, type XlsxSheet } from './xlsxWriter'
 
 interface AggSgDbRow {
@@ -167,7 +168,8 @@ export function buildCoarseSgSheet(
   row: AggSgDbRow,
   raw: CoarseAggSgRawInput,
   res: AggregateSgResult,
-  sheetIndex: number
+  sheetIndex: number,
+  labHeading = 'LABORATORY'
 ): XlsxSheet {
   const isVessel = raw.method === 'VESSEL'
   const sheetName = `${sheetIndex + 1}. SG CA ${row.sample_reference.replace(/[\\/*?:[\]]/g, '').slice(0, 15)}`
@@ -191,7 +193,7 @@ export function buildCoarseSgSheet(
 
   // Row 1: Header Banner
   rows.push([
-    { value: 'HEARTLAND ENGINEERING LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     null,
@@ -484,7 +486,8 @@ export function buildFineSgSheet(
   raw: FineAggSgRawInput,
   res: AggregateSgResult,
   sheetIndex: number,
-  totalCount: number
+  totalCount: number,
+  labHeading = 'LABORATORY'
 ): XlsxSheet {
   const sheetName =
     totalCount === 1
@@ -512,7 +515,7 @@ export function buildFineSgSheet(
 
   // Rows 1-4: Controlled Document Banner (HEL/TF/3-B)
   rows.push([
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     null,
@@ -779,7 +782,8 @@ export function buildFineSgSheet(
 }
 
 export function buildGeneralSummarySheet(
-  records: { row: AggSgDbRow; raw: CoarseAggSgRawInput | FineAggSgRawInput; res: AggregateSgResult }[]
+  records: { row: AggSgDbRow; raw: CoarseAggSgRawInput | FineAggSgRawInput; res: AggregateSgResult }[],
+  labHeading = 'LABORATORY'
 ): XlsxSheet {
   const rows: (XlsxCell | string | number | null | undefined)[][] = []
 
@@ -793,7 +797,7 @@ export function buildGeneralSummarySheet(
 
   // Row 1: Header Banner
   rows.push([
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     null,
@@ -867,19 +871,20 @@ export function buildGeneralSummarySheet(
 }
 
 export function generateAggSgXlsxBuffer(
-  records: { row: AggSgDbRow; raw: CoarseAggSgRawInput | FineAggSgRawInput; res: AggregateSgResult }[]
+  records: { row: AggSgDbRow; raw: CoarseAggSgRawInput | FineAggSgRawInput; res: AggregateSgResult }[],
+  labHeading = 'LABORATORY'
 ): Buffer {
   const sheets: XlsxSheet[] = []
 
   // Always include General Summary as first sheet
-  sheets.push(buildGeneralSummarySheet(records))
+  sheets.push(buildGeneralSummarySheet(records, labHeading))
 
   // Add individual sheets for each test (both Fine HEL/TF/3-B and Coarse HEL/TF/2-B)
   records.forEach((rec, idx) => {
     if (rec.res.kind === 'FINE') {
-      sheets.push(buildFineSgSheet(rec.row, rec.raw as FineAggSgRawInput, rec.res, idx, records.length))
+      sheets.push(buildFineSgSheet(rec.row, rec.raw as FineAggSgRawInput, rec.res, idx, records.length, labHeading))
     } else {
-      sheets.push(buildCoarseSgSheet(rec.row, rec.raw as CoarseAggSgRawInput, rec.res, idx))
+      sheets.push(buildCoarseSgSheet(rec.row, rec.raw as CoarseAggSgRawInput, rec.res, idx, labHeading))
     }
   })
 
@@ -898,7 +903,8 @@ export function exportAggSgXlsx(
     return { row: r, raw, res }
   })
 
-  const buf = generateAggSgXlsxBuffer(records)
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
+  const buf = generateAggSgXlsxBuffer(records, labHeading)
   writeFileSync(targetPath, buf)
 
   const sheetsCount = 1 + records.length

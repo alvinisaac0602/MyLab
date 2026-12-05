@@ -203,7 +203,7 @@ export function CommandPalette({
           </div>
           <div className="flex items-center gap-1 text-slate-500">
             <Sparkles className="h-3 w-3 text-brand-500" />
-            <span>Heartland Fast Access</span>
+            <span>MyLab Fast Access</span>
           </div>
         </div>
       </div>

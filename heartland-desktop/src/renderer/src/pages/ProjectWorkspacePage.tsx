@@ -4,7 +4,6 @@ import {
   Archive,
   ArrowLeft,
   ArrowRight,
-  Calculator,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -34,7 +33,6 @@ import { ProjectFormModal } from './workspace/ProjectFormModal'
 import { ProjectTestsTab } from './workspace/ProjectTestsTab'
 import { ProjectEquipmentTab } from './workspace/ProjectEquipmentTab'
 import { AddProjectTestModal, type SelectedTestChoice } from './workspace/AddProjectTestModal'
-import { AnalysisTab } from './workspace/AnalysisTab'
 import { ReportsTab } from './workspace/ReportsTab'
 import { LocationsTab } from './workspace/LocationsTab'
 import { BoreholesTab } from './workspace/BoreholesTab'
@@ -48,7 +46,7 @@ import { ActivityDetailModal } from './workspace/workflow/ActivityDetailModal'
 import { FieldTestCreateModal } from './field/FieldTestCreateModal'
 import { LabTestCreateModal } from './lab/LabTestCreateModal'
 
-type PrimarySectionId = 'tests' | 'analysis' | 'equipment' | 'reports'
+type PrimarySectionId = 'tests' | 'equipment' | 'reports'
 type AdvancedToolId = 'locations' | 'boreholes' | 'samples' | 'documents' | 'workflow7' | 'activity'
 
 const ADVANCED_TOOL_LABELS: Record<AdvancedToolId, string> = {
@@ -56,7 +54,7 @@ const ADVANCED_TOOL_LABELS: Record<AdvancedToolId, string> = {
   boreholes: 'Boreholes',
   samples: 'Sample Register',
   documents: 'Project Documents',
-  workflow7: '7-Stage Engineering Workflow',
+  workflow7: 'Project Execution Workflow',
   activity: 'Full Activity & Audit History'
 }
 
@@ -70,7 +68,7 @@ export function ProjectWorkspacePage() {
 
   const initialTabParam = searchParams.get('tab')
   const [activeSection, setActiveSection] = useState<PrimarySectionId>(
-    initialTabParam === 'analysis' || initialTabParam === 'equipment' || initialTabParam === 'reports'
+    initialTabParam === 'equipment' || initialTabParam === 'reports'
       ? initialTabParam
       : 'tests'
   )
@@ -204,7 +202,7 @@ export function ProjectWorkspacePage() {
     }
     return {
       tone: 'green' as const,
-      text: `All ${completedTests} project test${completedTests === 1 ? ' is' : 's are'} approved. ${canGenerateReport ? 'You can review Engineering Analysis or generate a PDF Report.' : 'Project testing is complete.'}`,
+      text: `All ${completedTests} project test${completedTests === 1 ? ' is' : 's are'} approved. ${canGenerateReport ? 'You can now generate a PDF Report.' : 'Project testing is complete.'}`,
       ctaLabel: canGenerateReport ? 'Open Reports' : undefined,
       onCta: canGenerateReport ? () => selectSection('reports') : undefined
     }
@@ -233,7 +231,6 @@ export function ProjectWorkspacePage() {
 
   const primaryTabs: { id: PrimarySectionId; label: string; count?: number; icon: typeof FlaskConical }[] = [
     { id: 'tests', label: 'Tests', count: totalTests, icon: FlaskConical },
-    { id: 'analysis', label: 'Engineering Analysis', icon: Calculator },
     { id: 'equipment', label: 'Equipment', icon: Wrench },
     { id: 'reports', label: 'Reports', icon: FileText }
   ]
@@ -489,7 +486,6 @@ export function ProjectWorkspacePage() {
               onDeleted={reload}
             />
           )}
-          {activeSection === 'analysis' && <AnalysisTab projectId={project.id} readOnly={isArchived} defaultApprovedOnly />}
           {activeSection === 'equipment' && <ProjectEquipmentTab labTests={labTests} />}
           {activeSection === 'reports' && (
             <ReportsTab

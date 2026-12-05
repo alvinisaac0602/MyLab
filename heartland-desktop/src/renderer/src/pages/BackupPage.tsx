@@ -96,7 +96,7 @@ export function BackupPage() {
       )}
       <div className="mb-4">
         <Alert kind="info">
-          Heartland is a standalone workstation database. Do not place the data folder on a network share or open it from several computers. Copy verified backups to external media regularly.
+          MyLab stores its database locally on this workstation. Do not place the data folder on a network share or open it from several computers. Copy verified backups to external media regularly.
         </Alert>
       </div>
       <DataTable
@@ -251,7 +251,7 @@ export function BackupPage() {
               </div>
             </div>
             <div className="text-xs text-slate-400">
-              Checked {fmtDate(diag.checkedAt)} · Heartland v{diag.runtime.appVersion} · Node {diag.runtime.nodeVersion} ·{' '}
+              Checked {fmtDate(diag.checkedAt)} · MyLab v{diag.runtime.appVersion} · Node {diag.runtime.nodeVersion} ·{' '}
               {diag.runtime.platform}
             </div>
           </div>
@@ -282,7 +282,7 @@ export function BackupPage() {
           title="Import and restore external backup"
           danger
           confirmLabel="Choose .sqlite file"
-          message="You will select an external .sqlite backup file. Heartland will verify its integrity, automatically take a pre-restore safety snapshot of your current data, replace the live database, and sign you out."
+          message="You will select an external .sqlite backup file. MyLab will verify its integrity, automatically take a pre-restore safety snapshot of your current data, replace the live database, and sign you out."
           onCancel={() => setConfirmImport(false)}
           onConfirm={async () => {
             const res = await call<{ restored: boolean }>('backup:importRestore')

@@ -556,7 +556,7 @@ describe('Reliability, storage separation, cache recovery & diagnostics', () => 
 
     expect(report.ok).toBe(false)
     expect(report.highestSeverity).toBe('USER_INTERVENTION')
-    expect(report.checks.find((c) => c.id === 'database')?.detail).toContain('newer than this version of Heartland supports')
+    expect(report.checks.find((c) => c.id === 'database')?.detail).toContain('newer than this version of MyLab supports')
   })
 
   it('16. rotates log files at size threshold and redacts secrets in diagnostic exports', () => {

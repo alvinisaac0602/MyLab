@@ -33,6 +33,7 @@ import {
 } from '@shared/field'
 import { computeDcpWorkbook, excelRowsToReadings, hydrateDcpPoints } from '@shared/dcpMath'
 import { call } from '../../api'
+import { useLaboratory } from '../../labProfile'
 import { useAsync } from '../../hooks'
 import { NumInput, Alert, EmptyState, useToast } from '../../components/ui'
 import { useDraftAutosave } from '../../utils/testDrafts'
@@ -200,6 +201,8 @@ export function DcpTestPanel({
   onSave
 }: DcpTestPanelProps) {
   const toast = useToast()
+  const { profile } = useLaboratory()
+  const labHeading = (profile?.name || 'Laboratory').toUpperCase()
   const gridRef = useRef<HTMLTableElement>(null)
   const init = initialInput ?? DEFAULT_DCP_INPUT
   const hydratedPoints = useMemo(
@@ -591,12 +594,12 @@ export function DcpTestPanel({
 
   return (
     <div className="space-y-4">
-      {/* Controlled Heartland Excel Header Banner */}
+      {/* Controlled Laboratory Excel Header Banner */}
       <div className="overflow-hidden rounded-lg border border-slate-400 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 bg-slate-100 px-3 py-2">
           <div>
             <div className="text-xs font-bold tracking-wide text-slate-900">
-              HEARTLAND ENGINEERING SERVICES LABORATORY
+              {labHeading}
             </div>
             <div className="text-[11px] font-semibold text-brand-800">{DCP_DOC_META.title}</div>
           </div>
@@ -907,7 +910,7 @@ export function DcpTestPanel({
                       value={activePoint.cbrCorrelation ?? 'HEARTLAND_TRL'}
                       onChange={(e) => updateActivePoint({ cbrCorrelation: e.target.value as DcpCbrCorrelation })}
                     >
-                      <option value="HEARTLAND_TRL">Heartland / TRL (2.48 - 1.057 log DN)</option>
+                      <option value="HEARTLAND_TRL">TRL / Road Note 8 (2.48 - 1.057 log DN)</option>
                       <option value="ASTM_USACE">ASTM D6951 (2.465 - 1.12 log DN)</option>
                     </select>
                   </td>

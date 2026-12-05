@@ -23,6 +23,9 @@ export const equipVerifCreateSchema = z.object({
   apparatusType: z.enum(EQUIP_VERIF_APPARATUS_TYPES),
   equipmentCode: z.string().trim().min(2).max(120),
   sheetGroup: z.string().trim().max(120).optional(),
+  mouldLabel: z.string().trim().max(60).optional().default(''),
+  mouldWeightG: z.number().min(0).max(100000).nullable().optional().default(null),
+  mouldVolumeCm3: z.number().min(0).max(100000).nullable().optional().default(null),
   verifiedByName: z.string().trim().max(120).optional().default(''),
   verificationDate: dateStr,
   variant: z.enum(['152MM', '105MM_1L']).optional().default('152MM')
@@ -30,10 +33,20 @@ export const equipVerifCreateSchema = z.object({
 
 export const equipVerifSheetUpdateSchema = z.object({
   sheetId: id,
+  mouldLabel: z.string().trim().max(60).optional(),
+  mouldWeightG: z.number().min(0).max(100000).nullable().optional(),
+  mouldVolumeCm3: z.number().min(0).max(100000).nullable().optional(),
   verifiedByName: z.string().trim().max(120).nullable().optional().default(null),
   verificationDate: dateStr.optional(),
   remarks: z.string().trim().max(1000).default('')
 })
+
+export const equipVerifMouldsListSchema = z
+  .object({
+    apparatusType: z.enum(['MDD_MOULD', 'CBR_MOULD']).optional()
+  })
+  .optional()
+  .default({})
 
 export const equipVerifItemUpdateSchema = z.object({
   itemId: id,

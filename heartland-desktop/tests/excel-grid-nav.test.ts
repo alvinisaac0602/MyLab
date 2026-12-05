@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  computeSelectionRect,
   findExcelGridTarget,
+  formatClipboardGrid,
+  parseClipboardGrid,
+  sanitizeNumericCellValue,
   shouldNavigateHorizontally,
   type CellBox
 } from '../src/renderer/src/utils/excelGridNav'
@@ -111,5 +115,28 @@ describe('Excel-style worksheet keyboard navigation', () => {
     // Up / Shift+Enter from Table 1 (id 8) returns to the aligned cell in Table 0 (id 6)
     expect(findExcelGridTarget(boxes[8], boxes, 'up')?.id).toBe(6)
     expect(findExcelGridTarget(boxes[8], boxes, 'shift-enter')?.id).toBe(6)
+  })
+
+  it('parses & formats Excel TSV clipboards, computes selection rectangles, and sanitizes pasted numbers', () => {
+    const grid = parseClipboardGrid('21.5\t62\r\n22.0\t"note\twith tab"\r\n')
+    expect(grid).toEqual([
+      ['21.5', '62'],
+      ['22.0', 'note\twith tab']
+    ])
+
+    const roundTrip = formatClipboardGrid(grid)
+    expect(parseClipboardGrid(roundTrip)).toEqual(grid)
+
+    expect(sanitizeNumericCellValue(' 1,245.67 ', false)).toBe('1245.67')
+    expect(sanitizeNumericCellValue('46.5%', false)).toBe('46.5')
+    expect(sanitizeNumericCellValue('-12.3', true)).toBe('-12.3')
+    expect(sanitizeNumericCellValue('abc', false)).toBe('')
+
+    expect(computeSelectionRect({ row: 4, col: 5 }, { row: 1, col: 2 })).toEqual({
+      minRow: 1,
+      maxRow: 4,
+      minCol: 2,
+      maxCol: 5
+    })
   })
 })

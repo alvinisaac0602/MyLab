@@ -120,6 +120,73 @@ export interface InventoryRegisterBreakdown {
   linked_to_qms: number
 }
 
+export const INVENTORY_MONTHLY_AUDIT_STATUSES = ['IN_PROGRESS', 'COMPLETED'] as const
+export type InventoryMonthlyAuditStatus = (typeof INVENTORY_MONTHLY_AUDIT_STATUSES)[number]
+
+export interface InventoryMonthlyAuditRecord {
+  id: number
+  period_ym: string
+  period_label: string
+  status: InventoryMonthlyAuditStatus
+  started_by: number
+  started_by_username: string
+  started_at: string
+  completed_by: number | null
+  completed_by_username: string | null
+  completed_at: string | null
+  notes: string | null
+  total_items: number
+  checked_items: number
+  discrepancy_items: number
+  updated_at: string
+}
+
+export interface InventoryMonthlyAuditLineRecord {
+  id: number
+  audit_id: number
+  inventory_item_id: number
+  register_type: InventoryRegisterType
+  item_no: string
+  item_name: string
+  code: string | null
+  unit: string
+  expected_qty: number
+  counted_qty: number
+  previous_location: string | null
+  verified_location: string | null
+  previous_condition: string | null
+  verified_condition: string | null
+  previous_status: InventoryItemStatus
+  verified_status: InventoryItemStatus
+  remarks: string | null
+  checked: number
+  checked_by: number | null
+  checked_by_username: string | null
+  checked_at: string | null
+}
+
+export interface InventoryMonthlyAuditDetail {
+  audit: InventoryMonthlyAuditRecord
+  lines: InventoryMonthlyAuditLineRecord[]
+}
+
+export interface InventoryMonthlyCheckOverview {
+  currentPeriodYm: string
+  currentPeriodLabel: string
+  status: 'NOT_STARTED' | InventoryMonthlyAuditStatus
+  auditId: number | null
+  totalItems: number
+  checkedItems: number
+  remainingItems: number
+  discrepancyItems: number
+  startedAt: string | null
+  completedAt: string | null
+  completedByUsername: string | null
+  lastCompletedPeriodYm: string | null
+  lastCompletedPeriodLabel: string | null
+  lastCompletedAt: string | null
+}
+
 export interface InventorySummary {
   totalActiveItems: number
   totalArchivedItems: number
@@ -132,4 +199,5 @@ export interface InventorySummary {
   linkedToQmsCount: number
   locations: string[]
   byRegister: InventoryRegisterBreakdown[]
+  monthlyCheck: InventoryMonthlyCheckOverview
 }

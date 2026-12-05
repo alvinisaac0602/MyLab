@@ -14,7 +14,7 @@ export function ModuleNotAvailablePage() {
         <Hammer className="h-6 w-6 text-slate-400" />
         <StatusBadge tone="amber">Scheduled for Phase {m?.phase}</StatusBadge>
         <p className="text-sm text-slate-600">{m?.description}</p>
-        <p className="text-xs text-slate-500">This module is not implemented yet. Heartland does not display placeholder or sample engineering data.</p>
+        <p className="text-xs text-slate-500">This module is not implemented yet. MyLab does not display placeholder or sample engineering data.</p>
       </div>
     </>
   )

@@ -83,7 +83,7 @@ export function DashboardPage() {
   }, [])
 
   if (err) return <Alert kind="error">{err}</Alert>
-  if (!d) return <Spinner label="Loading Heartland laboratory metrics..." />
+  if (!d) return <Spinner label="Loading laboratory metrics..." />
 
   const backupAge = d.lastBackupAt ? (Date.now() - new Date(d.lastBackupAt).getTime()) / 3_600_000 : null
 

@@ -55,7 +55,7 @@ export function verifyDatabaseFile(path: string): { ok: boolean; detail: string 
     const fk = probe.prepare('PRAGMA foreign_key_check').all()
     if (fk.length) return { ok: false, detail: `foreign_key_check reported ${fk.length} violation(s)` }
     const t = probe.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('users','audit_logs','roles')").all()
-    if (t.length !== 3) return { ok: false, detail: 'Not a Heartland database (core tables missing)' }
+    if (t.length !== 3) return { ok: false, detail: 'Not a valid MyLab / LIMS database (core tables missing)' }
     return { ok: true, detail: 'integrity_check ok' }
   } catch (e) {
     return { ok: false, detail: (e as Error).message }
@@ -203,7 +203,7 @@ export async function importAndRestoreBackup(ctx: AppContext, actor: SessionUser
     throw new AppError('VALIDATION', 'Selected backup file does not exist')
   }
   const v = verifyDatabaseFile(sourcePath)
-  if (!v.ok) throw new AppError('VALIDATION', `Selected file is not a valid Heartland backup: ${v.detail}`)
+  if (!v.ok) throw new AppError('VALIDATION', `Selected file is not a valid MyLab database backup: ${v.detail}`)
 
   const sha = sha256File(sourcePath)
   const size = statSync(sourcePath).size

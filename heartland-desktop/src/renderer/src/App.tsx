@@ -1,5 +1,6 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
+import { LaboratoryProvider } from './labProfile'
 import { UpdatesProvider } from './updates'
 import { AppLayout } from './components/Layout'
 import { Spinner, ToastProvider } from './components/ui'
@@ -16,7 +17,6 @@ import { LaboratoryTestsPage } from './pages/LaboratoryTestsPage'
 import { LabTestDetailPage } from './pages/LabTestDetailPage'
 import { FieldInvestigationsPage } from './pages/FieldInvestigationsPage'
 import { FieldTestDetailPage } from './pages/FieldTestDetailPage'
-import { EngineeringAnalysisPage } from './pages/EngineeringAnalysisPage'
 import { QualityAssurancePage } from './pages/QualityAssurancePage'
 import { QualityCompliancePage } from './pages/QualityCompliancePage'
 import { InventoryPage } from './pages/InventoryPage'
@@ -51,7 +51,6 @@ function Root() {
         <Route path="laboratory/:id" element={<LabTestDetailPage />} />
         <Route path="field" element={<FieldInvestigationsPage />} />
         <Route path="field/:id" element={<FieldTestDetailPage />} />
-        <Route path="analysis" element={<EngineeringAnalysisPage />} />
         <Route path="qa" element={<QualityAssurancePage />} />
         <Route path="quality" element={<Guard anyOf={['qms.view']}><QualityCompliancePage /></Guard>} />
         <Route path="inventory" element={<Guard anyOf={['inventory.view']}><InventoryPage /></Guard>} />
@@ -75,11 +74,13 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <UpdatesProvider>
-          <HashRouter>
-            <Root />
-          </HashRouter>
-        </UpdatesProvider>
+        <LaboratoryProvider>
+          <UpdatesProvider>
+            <HashRouter>
+              <Root />
+            </HashRouter>
+          </UpdatesProvider>
+        </LaboratoryProvider>
       </ToastProvider>
     </AuthProvider>
   )

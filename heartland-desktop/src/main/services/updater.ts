@@ -558,7 +558,7 @@ export class UpdateManager {
         ...this.state,
         status: 'UPDATE_AVAILABLE',
         latestVersion: info?.version ?? null,
-        releaseName: info?.releaseName ?? (info?.version ? `Heartland Desktop v${info.version}` : null),
+        releaseName: info?.releaseName ?? (info?.version ? `MyLab v${info.version}` : null),
         releaseDate: info?.releaseDate ?? null,
         releaseNotes: notes,
         lastCheckedAt: now,

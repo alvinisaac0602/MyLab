@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { inflateSync } from 'node:zlib'
 import { DatabaseSync } from 'node:sqlite'
 import { makeCtx, seedDirector, seedUser } from './helpers'
 import { createClient } from '../src/main/services/clients'
@@ -18,6 +19,9 @@ import {
 } from '../src/main/services/labTests'
 import { calculateFieldTest, createFieldTest, listFieldStandards, saveFieldMeasurements } from '../src/main/services/fieldTests'
 import { approveTest } from '../src/main/services/qa'
+import { createLaboratoryProfile, setActiveLaboratoryProfile } from '../src/main/services/laboratoryProfiles'
+import { getSettings, updateSettings } from '../src/main/services/settings'
+import { updateUserSignature } from '../src/main/services/users'
 import { buildCoarseAggregateCertificateData } from '../src/main/reports/coarseAggregateCertificate'
 import { buildFineAggregateCertificateData } from '../src/main/reports/fineAggregateCertificate'
 import { buildSoilSummaryData } from '../src/main/reports/soilSummary'
@@ -688,5 +692,140 @@ describe('migration from Phase 6 and v14 databases', () => {
     expect(cubeCat.sub_category).toBe('CONCRETE')
     expect(soilCat.sub_category).toBe('SOIL')
     old.close()
+  })
+
+  it('embeds preparer/approver signatures and official lab stamp cleanly when generating & issuing reports', async () => {
+    const TINY_PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    updateUserSignature(t.ctx.db, dir, tech.id, { signatureDataUrl: TINY_PNG, stampDataUrl: null })
+    updateUserSignature(t.ctx.db, dir, eng.id, { signatureDataUrl: TINY_PNG, stampDataUrl: TINY_PNG })
+    const cur = getSettings(t.ctx.db)
+    updateSettings(t.ctx.db, dir, { ...cur, laboratoryStampDataUrl: TINY_PNG })
+
+    const gen = await generateReport(t.ctx, eng, { projectId, reportKind: 'INDIVIDUAL_LAB', targetId: labId })
+    const issued = await issueReportRevision(t.ctx, dir, { revisionId: gen.revisions[0].id })
+    expect(issued.revisions[0].status).toBe('ISSUED')
+    const file = resolveReportFile(t.ctx, dir, gen.revisions[0].id)
+    expect(readFileSync(file.path).subarray(0, 5).toString('ascii')).toBe('%PDF-')
+  })
+
+  it('dynamically brands PDF reports and certificates using at least two distinct laboratory profiles without Heartland leakage', async () => {
+    const TINY_PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+    // 1) Report generated under Profile 1: Heartland Engineering Services Laboratory
+    setActiveLaboratoryProfile(t.ctx.db, dir, 1)
+    const helRep = await generateReport(t.ctx, eng, { projectId, reportKind: 'INDIVIDUAL_LAB', targetId: labId })
+    const extractPdfText = (buf: Buffer): string => {
+      const raw = buf.toString('latin1')
+      const out: string[] = [raw]
+      let pos = 0
+      while ((pos = raw.indexOf('stream', pos)) !== -1) {
+        const nl = raw.indexOf('\n', pos)
+        const end = raw.indexOf('endstream', nl)
+        if (nl < 0 || end < 0) break
+        const s = buf.subarray(nl + 1, end)
+        for (const cand of [s, s.subarray(0, Math.max(0, s.length - 1))]) {
+          try {
+            const inflated = inflateSync(cand).toString('latin1')
+            out.push(inflated)
+            const decodedLines = inflated
+              .split('\n')
+              .map((line) =>
+                [...line.matchAll(/<([0-9a-fA-F]+)>/g)].map((m) => Buffer.from(m[1], 'hex').toString('latin1')).join('')
+              )
+              .filter(Boolean)
+            out.push(decodedLines.join('\n'))
+            break
+          } catch {
+            /* skip non-zlib streams */
+          }
+        }
+        pos = end + 9
+      }
+      return out.join('\n')
+    }
+
+    const helPdf = extractPdfText(readFileSync(resolveReportFile(t.ctx, dir, helRep.revisions[0].id).path))
+    expect(helPdf).toContain('Heartland Engineering Services Laboratory')
+    expect(helPdf).toContain('MyLab')
+
+    // 2) Switch to Profile 2: Independent Laboratory (Meridian Civil Materials Lab)
+    const meridian = createLaboratoryProfile(t.ctx.db, dir, {
+      code: 'MERIDIAN-LAB',
+      name: 'Meridian Civil Materials Lab',
+      tagline: 'Independent Geotechnics & Concrete Testing',
+      logoDataUrl: TINY_PNG,
+      address: '84 Innovation Parkway',
+      physicalLocation: 'Nairobi Industrial Zone',
+      country: 'Kenya',
+      telephone: '+254 700 888 123',
+      email: 'reports@meridian-materials.example',
+      website: 'https://meridian-materials.example',
+      registrationNumber: 'REG-MCL-2026',
+      accreditationInfo: 'KENAS/TEST/882',
+      reportHeader: 'MERIDIAN CIVIL MATERIALS LAB',
+      reportFooter: 'Meridian Civil Materials Lab',
+      reportIdPrefix: 'MCL',
+      reportDisclaimer1: '1 DISCLAIMER - Valid only for specimens tested at Meridian Civil Materials Lab.',
+      reportDisclaimer2: '2 Reproduction prohibited without written consent from Meridian Civil Materials Lab.',
+      showSignatures: true,
+      showStamp: true,
+      stampDataUrl: TINY_PNG,
+      useLegacyCrest: false,
+      defaultUnitsSystem: 'SI',
+      enabledModules: [],
+      applicableStandards: [],
+      dateFormat: 'YYYY-MM-DD',
+      decimalPlaces: 2,
+      reportPreferences: {},
+      activateImmediately: true
+    })
+    expect(meridian.isSelectedActive).toBe(true)
+
+    const merRep = await generateReport(t.ctx, eng, { projectId, reportKind: 'INDIVIDUAL_LAB', targetId: labId })
+    const merPdf = extractPdfText(readFileSync(resolveReportFile(t.ctx, dir, merRep.revisions[0].id).path))
+    expect(merPdf).toContain('Meridian Civil Materials Lab')
+    expect(merPdf).toContain('MyLab')
+    expect(merPdf).not.toMatch(/Heartland/i)
+
+    // Also test landscape certificate (FDT) with zero Heartland leakage
+    const fdtStd = listFieldStandards(t.ctx.db, { testTypeCode: 'FDT' })[0].id
+    const ft = createFieldTest(t.ctx.db, tech, { projectId, locationId, testTypeCode: 'FDT', standardEditionId: fdtStd })
+    saveFieldMeasurements(t.ctx.db, tech, {
+      id: ft.id,
+      rawInput: {
+        sandBulkDensityMgM3: 1.35,
+        coneCorrectionMassG: 826.2,
+        initialSandPlusCylinderMassG: 7500,
+        finalSandPlusCylinderMassG: 3585,
+        wetExcavatedSoilMassG: 4830,
+        moistureMode: 'OVEN_DRY',
+        directMoisturePct: null,
+        containerMassG: 13.5,
+        wetSoilPlusContainerG: 266.5,
+        drySoilPlusContainerG: 240.7,
+        mddMgM3: 1.8568,
+        points: [
+          {
+            pointId: 'TP1',
+            trayNumber: 'TRAY 1',
+            massOfSandG: 7500,
+            massOfResidueG: 3585,
+            coneCorrectionMassG: 826.2,
+            sandBulkDensityMgM3: 1.35,
+            wetExcavatedSoilMassG: 4830,
+            mddMgM3: 1.8568,
+            containers: [{ containerNo: 'A1', wetPlusContainerG: 266.5, dryPlusContainerG: 240.7, containerMassG: 13.5 }]
+          }
+        ]
+      }
+    })
+    calculateFieldTest(t.ctx.db, tech, { id: ft.id })
+    const fdtCert = await previewFdtCertificatePdf(t.ctx.db, eng, ft.id)
+    const fdtPdfText = extractPdfText(Buffer.from(fdtCert.base64, 'base64'))
+    expect(fdtPdfText).toContain('MERIDIAN CIVIL MATERIALS LAB')
+    expect(fdtPdfText).toContain('KENAS/TEST/882')
+    expect(fdtPdfText).not.toMatch(/Heartland|Namugongo|UNBS\/LRS\/0046/i)
   })
 })

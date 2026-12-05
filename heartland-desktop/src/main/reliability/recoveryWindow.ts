@@ -13,7 +13,7 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Self-contained offline recovery window shown whenever Heartland encounters a
+ * Self-contained offline recovery window shown whenever MyLab encounters a
  * user-intervention or critical startup error, or an unrecoverable renderer crash.
  * Does not depend on Vite or the main React bundle.
  */
@@ -32,7 +32,7 @@ export function showRecoveryWindow(opts: {
     minWidth: 600,
     minHeight: 480,
     resizable: true,
-    title: 'Heartland Desktop — Startup Recovery',
+    title: 'MyLab — Startup Recovery',
     backgroundColor: '#f8fafc',
     webPreferences: {
       preload: opts.preloadPath,
@@ -57,8 +57,8 @@ export function showRecoveryWindow(opts: {
     if (action === 'exportLogs') {
       const stamp = new Date().toISOString().slice(0, 10)
       const save = await dialog.showSaveDialog(win, {
-        title: 'Export Heartland Diagnostic Logs',
-        defaultPath: join(report.logsDir, `heartland-diagnostics-${stamp}.json`),
+        title: 'Export MyLab Diagnostic Logs',
+        defaultPath: join(report.logsDir, `mylab-diagnostics-${stamp}.json`),
         filters: [{ name: 'Diagnostic Report (*.json)', extensions: ['json'] }]
       })
       if (save.canceled || !save.filePath) return { ok: true, data: { saved: false } }
@@ -102,7 +102,7 @@ export function showRecoveryWindow(opts: {
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
-<title>Heartland Desktop — Startup Recovery</title>
+<title>MyLab — Startup Recovery</title>
 <style>
   body { font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; padding: 28px; line-height: 1.5; }
   .card { max-width: 660px; margin: 0 auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; box-shadow: 0 4px 16px rgba(15,23,42,.06); }
@@ -134,13 +134,13 @@ export function showRecoveryWindow(opts: {
     <span class="badge ${report.dataSafe ? 'safe' : 'warn'}">
       ${report.dataSafe ? 'Your laboratory database and projects are SAFE' : 'Database check needs attention — backups preserved'}
     </span>
-    <h1>Heartland Desktop needed help starting</h1>
+    <h1>MyLab needed help starting</h1>
     <p>${escapeHtml(report.userSummary)}</p>
 
     <h2>Recommended Next Step</h2>
     <div class="box"><p style="margin:0;font-weight:600;">${escapeHtml(report.recommendedAction)}</p></div>
 
-    <h2>What Heartland Attempted</h2>
+    <h2>What MyLab Attempted</h2>
     <div class="box">${attemptedHtml}</div>
 
     <h2>Startup Diagnostics</h2>
@@ -158,7 +158,8 @@ export function showRecoveryWindow(opts: {
     const msg = document.getElementById('msg');
     msg.textContent = 'Working...';
     try {
-      const res = await window.heartland.invoke('recovery:action', { action });
+      const bridge = window.mylab || window.heartland;
+      const res = await bridge.invoke('recovery:action', { action });
       if (action === 'exportLogs' && res?.data?.saved) {
         msg.textContent = 'Saved diagnostic report to: ' + res.data.path;
       } else if (!res?.ok) {

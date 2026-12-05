@@ -11,6 +11,7 @@ import type { SessionUser } from '@shared/types'
 import { AppError } from './errors'
 import { assertReadProject } from './access'
 import { audit } from './audit'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { buildXlsxWorkbook, type XlsxCell, type XlsxSheet } from './xlsxWriter'
 
 interface SptTestDbRow {
@@ -128,13 +129,14 @@ function resolveSptData(row: SptTestDbRow): {
 function buildSptMainSheet(
   primaryRow: SptTestDbRow,
   allRows: SptExcelRowResult[],
-  rawInput: SptRawInput
+  rawInput: SptRawInput,
+  labHeading: string
 ): XlsxSheet {
   const sheetRows: (XlsxCell | string | number | null | undefined)[][] = []
 
   // Document Control Header
   sheetRows.push([
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     '', '', '', '', '', '', '', '', '', '', '', '',
     { value: 'Document No.', style: 2 },
     { value: SPT_DOC_META.docNo, style: 2 }
@@ -414,8 +416,9 @@ export function generateSptXlsxBuffer(
     })
   }
 
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
   const sheets: XlsxSheet[] = [
-    buildSptMainSheet(primary, allRows, raw),
+    buildSptMainSheet(primary, allRows, raw, labHeading),
     buildSptKdSheet(allRows)
   ]
 

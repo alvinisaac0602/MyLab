@@ -13,6 +13,7 @@ import type { SessionUser } from '@shared/types'
 import { AppError } from './errors'
 import { assertReadProject } from './access'
 import { audit } from './audit'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { buildXlsxWorkbook, type XlsxCell, type XlsxSheet, type XlsxStyleId } from './xlsxWriter'
 
 interface DcpTestDbRow {
@@ -233,7 +234,8 @@ function buildDcpPointSheets(
   input: DcpRawInput,
   result: DcpResult,
   dcpTabName: string,
-  bcTabName: string
+  bcTabName: string,
+  labHeading: string
 ): { dcpSheet: XlsxSheet; bcSheet: XlsxSheet; bcFirstRow: number; bcRowCount: number } {
   const { zeroReadingMm, testStartDepthM, rodExtensionOffsetMm } = hydrateDcpExcelRows(input)
   const excelRows: DcpExcelRowResult[] = result.excelRows ?? []
@@ -255,7 +257,7 @@ function buildDcpPointSheets(
   dcpRows.push(
     padCells(
       [
-        { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+        { value: labHeading, style: 1 },
         ...Array(7).fill({ value: '', style: 1 }),
         { value: `Document No.: ${DCP_DOC_META.docNo}`, style: 2 },
         { value: '', style: 2 },
@@ -358,7 +360,7 @@ function buildDcpPointSheets(
         { value: 'Test Started at (m):', style: 2 },
         { value: testStartDepthM, style: 6 },
         { value: 'CBR Model:', style: 2 },
-        { value: correlation === 'HEARTLAND_TRL' ? 'Heartland / TRL' : 'ASTM D6951', style: 5 }
+        { value: correlation === 'HEARTLAND_TRL' ? 'TRL / Road Note 8' : 'ASTM D6951', style: 5 }
       ],
       12
     )
@@ -551,7 +553,7 @@ function buildDcpPointSheets(
   bcRows.push(
     padCells(
       [
-        { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+        { value: labHeading, style: 1 },
         ...Array(5).fill({ value: '', style: 1 }),
         { value: `Document No.: ${DCP_DOC_META.bcDocNo}`, style: 2 },
         { value: DCP_DOC_META.docNo, style: 2 }
@@ -749,7 +751,8 @@ function buildPlotSummarySheet(
     bcTabName: string
     bcFirstRow: number
     bcRowCount: number
-  }[]
+  }[],
+  labHeading: string
 ): XlsxSheet {
   const cols = [20, 11, 18, 15, 18, 16, 18, 18, 15, 15]
   const rows: XlsxCell[][] = []
@@ -757,7 +760,7 @@ function buildPlotSummarySheet(
   rows.push(
     padCells(
       [
-        { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+        { value: labHeading, style: 1 },
         ...Array(7).fill({ value: '', style: 1 }),
         { value: `Document No.: ${DCP_DOC_META.plotDocNo}`, style: 2 },
         { value: `Issue: 1`, style: 2 }
@@ -887,6 +890,7 @@ export function generateDcpXlsxBuffer(
   actor: SessionUser,
   opts: { id?: number; projectId?: number }
 ): { buffer: Buffer; sheetCount: number; rowCount: number } {
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
   const dbRows = loadDcpTests(db, actor, opts)
   const usedNames = new Set<string>()
   const sheets: XlsxSheet[] = []
@@ -909,7 +913,7 @@ export function generateDcpXlsxBuffer(
       const dcpTabName = allocateUniqueTabName(baseLabel, usedNames)
       const bcTabName = allocateUniqueTabName(`BC_${baseLabel}`, usedNames)
 
-      const built = buildDcpPointSheets(row, input, result, dcpTabName, bcTabName)
+      const built = buildDcpPointSheets(row, input, result, dcpTabName, bcTabName, labHeading)
       sheets.push(built.dcpSheet, built.bcSheet)
       totalDataRows += Math.max(0, (result.excelRows?.length ?? 1) - 1)
       plotEntries.push({
@@ -928,7 +932,7 @@ export function generateDcpXlsxBuffer(
   }
 
   // Reserve 'Plot' tab name (already avoided collisions since entries were allocated in order)
-  const plotSheet = buildPlotSummarySheet(dbRows[0], plotEntries)
+  const plotSheet = buildPlotSummarySheet(dbRows[0], plotEntries, labHeading)
   plotSheet.name = allocateUniqueTabName('Plot', usedNames)
   sheets.push(plotSheet)
 

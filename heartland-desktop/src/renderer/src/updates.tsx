@@ -42,12 +42,13 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       return
     }
     void refresh()
-    const unsub = window.heartland?.onUpdateState?.((raw) => {
+    const bridge = window.mylab ?? window.heartland
+    const unsub = bridge?.onUpdateState?.((raw) => {
       const next = raw as UpdateStateSnapshot
       setState(next)
       if (next.status === 'UPDATE_AVAILABLE' && next.latestVersion && lastNotifiedRef.current !== `avail:${next.latestVersion}`) {
         lastNotifiedRef.current = `avail:${next.latestVersion}`
-        toast('success', `Heartland update v${next.latestVersion} is available.`)
+        toast('success', `MyLab update v${next.latestVersion} is available.`)
       } else if (next.status === 'DOWNLOADED' && next.latestVersion && lastNotifiedRef.current !== `dl:${next.latestVersion}`) {
         lastNotifiedRef.current = `dl:${next.latestVersion}`
         toast('success', `Update v${next.latestVersion} downloaded and ready to install in Settings.`)
@@ -84,7 +85,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       const next = await call<UpdateStateSnapshot>('updates:check')
       setState(next)
       if (next.status === 'UP_TO_DATE') {
-        toast('success', `Heartland v${next.currentVersion} is up to date.`)
+        toast('success', `MyLab v${next.currentVersion} is up to date.`)
       } else if (next.status === 'OFFLINE') {
         toast('error', 'Currently offline. Update check queued until internet returns.')
       } else if (next.status === 'DISABLED_IN_DEV') {

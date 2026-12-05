@@ -89,7 +89,7 @@ export function runStartupHealthChecks(opts: {
       label: 'Single Instance Lock',
       severity: 'USER_INTERVENTION',
       ok: false,
-      detail: 'Another copy of Heartland Desktop is already running.'
+      detail: 'Another copy of MyLab is already running.'
     })
   } else {
     record({
@@ -318,21 +318,21 @@ export function runStartupHealthChecks(opts: {
   }
 
   // Build plain-English summary & recommended next action
-  let userSummary = 'All Heartland startup checks passed.'
-  let recommendedAction = 'Proceed normally into Heartland Desktop.'
+  let userSummary = 'All MyLab startup checks passed.'
+  let recommendedAction = 'Proceed normally into MyLab.'
 
   const failingChecks = checks.filter((c) => !c.ok)
   if (failingChecks.length > 0) {
     const first = failingChecks[0]
     userSummary = first.detail
     if (first.id === 'single-instance' || cacheRecovery.status === 'BLOCKED_OTHER_INSTANCE') {
-      recommendedAction = 'Close all open or background Heartland Desktop windows (check Windows Task Manager if needed), then click Retry Startup.'
+      recommendedAction = 'Close all open or background MyLab windows (check Windows Task Manager if needed), then click Retry Startup.'
     } else if (first.id === 'database' && dbProbe.incompatibleSchema) {
-      recommendedAction = 'Install and open the newest Heartland Desktop release compatible with your laboratory database, then click Retry Startup.'
+      recommendedAction = 'Install and open the newest MyLab release compatible with your laboratory database, then click Retry Startup.'
     } else if (first.id === 'database' && !dbProbe.integrityOk) {
       recommendedAction = 'Do NOT overwrite your database. Export Diagnostic Logs for support or restore from your latest verified backup in the backups folder.'
     } else if (first.id === 'resources') {
-      recommendedAction = 'Reinstall Heartland Desktop using the latest Windows installer to restore missing program files (your database and reports will stay intact).'
+      recommendedAction = 'Reinstall MyLab using the latest Windows installer to restore missing program files (your database and reports will stay intact).'
     } else if (first.id === 'disk-space') {
       recommendedAction = 'Free up at least 100 MB on the Windows system drive, then click Retry Startup.'
     } else if (first.id === 'directories' || first.id === 'cache') {
@@ -341,7 +341,7 @@ export function runStartupHealthChecks(opts: {
       recommendedAction = 'Export Diagnostic Logs and contact technical support before modifying any files.'
     }
   } else if (uncleanPreviousShutdown || cacheRecovery.status === 'RECOVERED') {
-    userSummary = 'Heartland automatically recovered temporary files and verified your laboratory database.'
+    userSummary = 'MyLab automatically recovered temporary files and verified your laboratory database.'
   }
 
   logger.info('startup', 'health_check_completed', `Startup health check finished: ${highest}`, {

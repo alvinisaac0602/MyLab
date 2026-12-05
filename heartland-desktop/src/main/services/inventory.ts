@@ -9,6 +9,10 @@ import {
   INVENTORY_STATUS_LABELS,
   type InventoryItemRecord,
   type InventoryItemStatus,
+  type InventoryMonthlyAuditDetail,
+  type InventoryMonthlyAuditLineRecord,
+  type InventoryMonthlyAuditRecord,
+  type InventoryMonthlyCheckOverview,
   type InventoryRegisterBreakdown,
   type InventoryRegisterType,
   type InventoryStockMovementRecord,
@@ -20,6 +24,11 @@ import {
   inventoryCreateSchema,
   inventoryExportSchema,
   inventoryListSchema,
+  inventoryMonthlyAuditBulkCheckSchema,
+  inventoryMonthlyAuditCheckItemSchema,
+  inventoryMonthlyAuditCompleteSchema,
+  inventoryMonthlyAuditReopenSchema,
+  inventoryMonthlyAuditStartSchema,
   inventorySyncQmsSchema,
   inventoryUpdateSchema
 } from '@shared/schemas-inventory'
@@ -28,6 +37,7 @@ import { transaction, type Db } from '../db/database'
 import { mapDbError } from './access'
 import { audit } from './audit'
 import { AppError } from './errors'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { createEquipment } from './qmsEquipment'
 import { buildXlsxWorkbook, type XlsxCell, type XlsxSheet, type XlsxStyleId } from './xlsxWriter'
 
@@ -220,7 +230,8 @@ export function getInventorySummary(db: Db): InventorySummary {
     damagedOrMaintenanceCount,
     linkedToQmsCount,
     locations: Array.from(locSet).sort((a, b) => a.localeCompare(b)),
-    byRegister: INVENTORY_REGISTER_TYPES.map((rt) => byMap.get(rt)!)
+    byRegister: INVENTORY_REGISTER_TYPES.map((rt) => byMap.get(rt)!),
+    monthlyCheck: getMonthlyCheckOverview(db, active.length)
   }
 }
 
@@ -875,6 +886,7 @@ export async function generateInventoryPdfBuffer(
   const scale = pageWidth / totalW
   for (const c of cols) c.w = c.w * scale
 
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
   const drawFormHeader = (sectionTitle: string) => {
     const startY = 26
     doc.lineWidth(0.75).strokeColor('#334155')
@@ -885,7 +897,7 @@ export async function generateInventoryPdfBuffer(
     doc.moveTo(metaX, startY).lineTo(metaX, startY + 50).stroke()
 
     doc.font('Helvetica-Bold').fontSize(11).fillColor('#0f172a')
-    doc.text('HEARTLAND ENGINEERING SERVICES — LABORATORY', 36, startY + 7, { width: metaX - 44 })
+    doc.text(labHeading, 36, startY + 7, { width: metaX - 44 })
     doc.font('Helvetica').fontSize(8.5).fillColor('#334155')
     doc.text('Section: FORMS  |  Inventory Control Register', 36, startY + 22, { width: metaX - 44 })
     doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0f172a')
@@ -1110,8 +1122,9 @@ export function generateInventoryXlsxBuffer(
 
     const colHeaderRow: XlsxCell[] = headers.map((h) => ({ value: h, style: 4 }))
 
+    const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
     const rows: XlsxCell[][] = [
-      headerMetaRow('', 'HEARTLAND ENGINEERING SERVICES — Laboratory', 'Document No:', INVENTORY_DOC_META.docNo),
+      headerMetaRow('', labHeading, 'Document No:', INVENTORY_DOC_META.docNo),
       headerMetaRow('Section: FORMS', '', 'ISSUE NO.:', INVENTORY_DOC_META.issueNo),
       headerMetaRow(`Effective Date: ${INVENTORY_DOC_META.effectiveDate}`, '', 'Revision Date:', INVENTORY_DOC_META.revisionDate),
       headerMetaRow('Register Scope:', INVENTORY_REGISTER_LABELS[reg], 'Records:', String(subset.length)),
@@ -1203,4 +1216,560 @@ export function exportInventoryXlsx(
     newValue: { targetPath, rowCount, registerType: f.registerType ?? 'ALL' }
   })
   return { path: targetPath, rowCount }
+}
+
+/* ----------------------------- Monthly Inventory Check & Update ----------------------------- */
+
+const AUDIT_MONTH_NAMES = [
+  'JANUARY',
+  'FEBRUARY',
+  'MARCH',
+  'APRIL',
+  'MAY',
+  'JUNE',
+  'JULY',
+  'AUGUST',
+  'SEPTEMBER',
+  'OCTOBER',
+  'NOVEMBER',
+  'DECEMBER'
+]
+
+function formatPeriodLabel(periodYm: string): string {
+  const [y, m] = periodYm.split('-').map(Number)
+  return `${AUDIT_MONTH_NAMES[(m || 1) - 1] ?? periodYm} ${y || ''}`.trim()
+}
+
+function getMonthlyCheckOverview(db: Db, activeCount: number): InventoryMonthlyCheckOverview {
+  const currentPeriodYm = new Date().toISOString().slice(0, 7)
+  const currentPeriodLabel = formatPeriodLabel(currentPeriodYm)
+
+  const cur = db
+    .prepare(
+      `SELECT a.*, u.username AS completed_by_username
+       FROM inventory_monthly_audits a
+       LEFT JOIN users u ON u.id = a.completed_by
+       WHERE a.period_ym = ?`
+    )
+    .get(currentPeriodYm) as
+    | (InventoryMonthlyAuditRecord & { completed_by_username: string | null })
+    | undefined
+
+  const lastCompleted = db
+    .prepare(
+      `SELECT period_ym, period_label, completed_at
+       FROM inventory_monthly_audits
+       WHERE status = 'COMPLETED'
+       ORDER BY period_ym DESC
+       LIMIT 1`
+    )
+    .get() as { period_ym: string; period_label: string; completed_at: string | null } | undefined
+
+  if (!cur) {
+    return {
+      currentPeriodYm,
+      currentPeriodLabel,
+      status: 'NOT_STARTED',
+      auditId: null,
+      totalItems: activeCount,
+      checkedItems: 0,
+      remainingItems: activeCount,
+      discrepancyItems: 0,
+      startedAt: null,
+      completedAt: null,
+      completedByUsername: null,
+      lastCompletedPeriodYm: lastCompleted?.period_ym ?? null,
+      lastCompletedPeriodLabel: lastCompleted?.period_label ?? null,
+      lastCompletedAt: lastCompleted?.completed_at ?? null
+    }
+  }
+
+  return {
+    currentPeriodYm,
+    currentPeriodLabel,
+    status: cur.status,
+    auditId: cur.id,
+    totalItems: cur.total_items,
+    checkedItems: cur.checked_items,
+    remainingItems: Math.max(0, cur.total_items - cur.checked_items),
+    discrepancyItems: cur.discrepancy_items,
+    startedAt: cur.started_at,
+    completedAt: cur.completed_at,
+    completedByUsername: cur.completed_by_username,
+    lastCompletedPeriodYm: lastCompleted?.period_ym ?? null,
+    lastCompletedPeriodLabel: lastCompleted?.period_label ?? null,
+    lastCompletedAt: lastCompleted?.completed_at ?? null
+  }
+}
+
+const AUDIT_SELECT = `
+SELECT a.*,
+       u_sb.username AS started_by_username,
+       u_cb.username AS completed_by_username
+FROM inventory_monthly_audits a
+JOIN users u_sb ON u_sb.id = a.started_by
+LEFT JOIN users u_cb ON u_cb.id = a.completed_by
+`
+
+function syncActiveItemsIntoAudit(db: Db, auditId: number): void {
+  const activeItems = db
+    .prepare('SELECT * FROM inventory_items WHERE archived = 0')
+    .all() as unknown as InventoryItemRecord[]
+
+  const ins = db.prepare(
+    `INSERT OR IGNORE INTO inventory_monthly_audit_lines (
+      audit_id, inventory_item_id, register_type, item_no, item_name, code, unit,
+      expected_qty, counted_qty, previous_location, verified_location,
+      previous_condition, verified_condition, previous_status, verified_status,
+      remarks, checked
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
+  )
+
+  for (const item of activeItems) {
+    ins.run(
+      auditId,
+      item.id,
+      item.register_type,
+      item.item_no,
+      item.item_name,
+      item.code,
+      item.unit,
+      item.current_qty,
+      item.current_qty,
+      item.location,
+      item.location,
+      item.condition,
+      item.condition,
+      item.status,
+      item.status,
+      item.remarks
+    )
+  }
+
+  recomputeMonthlyAuditCounts(db, auditId)
+}
+
+function recomputeMonthlyAuditCounts(db: Db, auditId: number): void {
+  const stats = db
+    .prepare(
+      `SELECT COUNT(*) AS total_items,
+              COALESCE(SUM(CASE WHEN checked = 1 THEN 1 ELSE 0 END), 0) AS checked_items,
+              COALESCE(SUM(CASE
+                WHEN checked = 1 AND (
+                  ABS(counted_qty - expected_qty) > 1e-6
+                  OR COALESCE(verified_location, '') <> COALESCE(previous_location, '')
+                  OR COALESCE(verified_condition, '') <> COALESCE(previous_condition, '')
+                  OR verified_status <> previous_status
+                ) THEN 1 ELSE 0 END), 0) AS discrepancy_items
+       FROM inventory_monthly_audit_lines
+       WHERE audit_id = ?`
+    )
+    .get(auditId) as { total_items: number; checked_items: number; discrepancy_items: number }
+
+  db.prepare(
+    `UPDATE inventory_monthly_audits
+     SET total_items = ?, checked_items = ?, discrepancy_items = ?, updated_at = datetime('now')
+     WHERE id = ?`
+  ).run(stats.total_items, stats.checked_items, stats.discrepancy_items, auditId)
+}
+
+export function listMonthlyAudits(db: Db): InventoryMonthlyAuditRecord[] {
+  return db
+    .prepare(`${AUDIT_SELECT} ORDER BY a.period_ym DESC`)
+    .all() as unknown as InventoryMonthlyAuditRecord[]
+}
+
+export function getMonthlyAudit(db: Db, auditId: number): InventoryMonthlyAuditDetail {
+  const auditRow = db
+    .prepare(`${AUDIT_SELECT} WHERE a.id = ?`)
+    .get(auditId) as unknown as InventoryMonthlyAuditRecord | undefined
+  if (!auditRow) throw new AppError('NOT_FOUND', 'Monthly inventory check not found')
+
+  if (auditRow.status === 'IN_PROGRESS') {
+    transaction(db, () => syncActiveItemsIntoAudit(db, auditId))
+  }
+
+  const refreshed = db
+    .prepare(`${AUDIT_SELECT} WHERE a.id = ?`)
+    .get(auditId) as unknown as InventoryMonthlyAuditRecord
+
+  const lines = db
+    .prepare(
+      `SELECT l.*, u.username AS checked_by_username
+       FROM inventory_monthly_audit_lines l
+       LEFT JOIN users u ON u.id = l.checked_by
+       WHERE l.audit_id = ?
+       ORDER BY
+         CASE l.register_type WHEN 'EQUIPMENT' THEN 1 WHEN 'STATIONERY' THEN 2 ELSE 3 END,
+         CASE WHEN l.item_no GLOB '[0-9]*' THEN CAST(l.item_no AS INTEGER) ELSE 999999 END,
+         l.item_no,
+         l.id`
+    )
+    .all(auditId) as unknown as InventoryMonthlyAuditLineRecord[]
+
+  return { audit: refreshed, lines }
+}
+
+export function startOrGetMonthlyAudit(
+  db: Db,
+  actor: SessionUser,
+  input: z.input<typeof inventoryMonthlyAuditStartSchema> = {}
+): InventoryMonthlyAuditDetail {
+  const d = inventoryMonthlyAuditStartSchema.parse(input)
+  const periodYm = d.periodYm ?? new Date().toISOString().slice(0, 7)
+
+  const existing = db
+    .prepare('SELECT id FROM inventory_monthly_audits WHERE period_ym = ?')
+    .get(periodYm) as { id: number } | undefined
+
+  if (existing) {
+    return getMonthlyAudit(db, existing.id)
+  }
+
+  const auditId = transaction(db, () => {
+    const label = formatPeriodLabel(periodYm)
+    const res = db
+      .prepare(
+        `INSERT INTO inventory_monthly_audits (period_ym, period_label, status, started_by, notes)
+         VALUES (?, ?, 'IN_PROGRESS', ?, ?)`
+      )
+      .run(periodYm, label, actor.id, d.notes ?? null)
+    const id = Number(res.lastInsertRowid)
+    syncActiveItemsIntoAudit(db, id)
+
+    audit(db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'INVENTORY_MONTHLY_AUDIT_STARTED',
+      entityType: 'inventory_monthly_audit',
+      entityId: id,
+      newValue: { periodYm, periodLabel: label }
+    })
+    return id
+  })
+
+  return getMonthlyAudit(db, auditId)
+}
+
+export function checkMonthlyAuditItem(
+  db: Db,
+  actor: SessionUser,
+  input: z.input<typeof inventoryMonthlyAuditCheckItemSchema>
+): InventoryMonthlyAuditDetail {
+  const d = inventoryMonthlyAuditCheckItemSchema.parse(input)
+
+  transaction(db, () => {
+    const auditRow = db
+      .prepare('SELECT * FROM inventory_monthly_audits WHERE id = ?')
+      .get(d.auditId) as unknown as InventoryMonthlyAuditRecord | undefined
+    if (!auditRow) throw new AppError('NOT_FOUND', 'Monthly inventory check not found')
+    if (auditRow.status === 'COMPLETED') {
+      throw new AppError('CONFLICT', 'This monthly inventory check is completed and locked. Reopen it to edit.')
+    }
+
+    const line = db
+      .prepare('SELECT * FROM inventory_monthly_audit_lines WHERE audit_id = ? AND inventory_item_id = ?')
+      .get(d.auditId, d.inventoryItemId) as unknown as InventoryMonthlyAuditLineRecord | undefined
+    if (!line) throw new AppError('NOT_FOUND', 'Item is not in this monthly inventory checklist')
+
+    const liveItem = db
+      .prepare('SELECT * FROM inventory_items WHERE id = ?')
+      .get(d.inventoryItemId) as unknown as InventoryItemRecord | undefined
+    if (!liveItem) throw new AppError('NOT_FOUND', 'Inventory item no longer exists')
+
+    const nextLoc = d.verifiedLocation !== undefined && d.verifiedLocation !== null ? d.verifiedLocation : liveItem.location
+    const nextCond = d.verifiedCondition !== undefined && d.verifiedCondition !== null ? d.verifiedCondition : liveItem.condition
+    const nextStatus = inferAutomaticStatus(
+      liveItem.register_type,
+      d.countedQty,
+      liveItem.reorder_level,
+      nextCond,
+      liveItem.next_calibration_date,
+      d.verifiedStatus
+    )
+    const nowIso = new Date().toISOString()
+
+    db.prepare(
+      `UPDATE inventory_monthly_audit_lines
+       SET counted_qty = ?,
+           verified_location = ?,
+           verified_condition = ?,
+           verified_status = ?,
+           remarks = ?,
+           checked = 1,
+           checked_by = ?,
+           checked_at = ?
+       WHERE id = ?`
+    ).run(d.countedQty, nextLoc, nextCond, nextStatus, d.remarks ?? null, actor.id, nowIso, line.id)
+
+    db.prepare(
+      `UPDATE inventory_items
+       SET previous_qty = ?,
+           current_qty = ?,
+           location = ?,
+           condition = ?,
+           status = ?,
+           remarks = COALESCE(?, remarks),
+           last_counted_at = ?,
+           last_counted_by = ?,
+           updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(
+      liveItem.current_qty,
+      d.countedQty,
+      nextLoc,
+      nextCond,
+      nextStatus,
+      d.remarks,
+      nowIso,
+      actor.id,
+      liveItem.id
+    )
+
+    const delta = d.countedQty - liveItem.current_qty
+    db.prepare(
+      `INSERT INTO inventory_stock_movements (
+        inventory_item_id, movement_type, delta_qty, previous_qty, new_qty,
+        reference_no, location_to, reason, performed_by
+      ) VALUES (?,?,?,?,?,?,?,?,?)`
+    ).run(
+      liveItem.id,
+      'AUDIT_ADJUSTMENT',
+      delta,
+      liveItem.current_qty,
+      d.countedQty,
+      `MONTHLY-${auditRow.period_ym}`,
+      nextLoc,
+      d.remarks ? `Monthly check (${auditRow.period_label}): ${d.remarks}` : `Monthly check (${auditRow.period_label})`,
+      actor.id
+    )
+
+    recomputeMonthlyAuditCounts(db, d.auditId)
+
+    audit(db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'INVENTORY_MONTHLY_ITEM_CHECKED',
+      entityType: 'inventory_monthly_audit_line',
+      entityId: line.id,
+      previousValue: {
+        qty: liveItem.current_qty,
+        location: liveItem.location,
+        condition: liveItem.condition,
+        status: liveItem.status
+      },
+      newValue: {
+        periodYm: auditRow.period_ym,
+        countedQty: d.countedQty,
+        location: nextLoc,
+        condition: nextCond,
+        status: nextStatus
+      }
+    })
+  })
+
+  return getMonthlyAudit(db, d.auditId)
+}
+
+export function bulkCheckMonthlyAuditItems(
+  db: Db,
+  actor: SessionUser,
+  input: z.input<typeof inventoryMonthlyAuditBulkCheckSchema>
+): InventoryMonthlyAuditDetail {
+  const d = inventoryMonthlyAuditBulkCheckSchema.parse(input)
+
+  transaction(db, () => {
+    const auditRow = db
+      .prepare('SELECT * FROM inventory_monthly_audits WHERE id = ?')
+      .get(d.auditId) as unknown as InventoryMonthlyAuditRecord | undefined
+    if (!auditRow) throw new AppError('NOT_FOUND', 'Monthly inventory check not found')
+    if (auditRow.status === 'COMPLETED') {
+      throw new AppError('CONFLICT', 'This monthly inventory check is completed and locked. Reopen it to edit.')
+    }
+
+    const nowIso = new Date().toISOString()
+    let checkedCount = 0
+
+    for (const itemId of d.inventoryItemIds) {
+      const line = db
+        .prepare('SELECT * FROM inventory_monthly_audit_lines WHERE audit_id = ? AND inventory_item_id = ?')
+        .get(d.auditId, itemId) as unknown as InventoryMonthlyAuditLineRecord | undefined
+      if (!line || line.checked === 1) continue
+
+      const liveItem = db
+        .prepare('SELECT * FROM inventory_items WHERE id = ?')
+        .get(itemId) as unknown as InventoryItemRecord | undefined
+      if (!liveItem) continue
+
+      const nextStatus = inferAutomaticStatus(
+        liveItem.register_type,
+        liveItem.current_qty,
+        liveItem.reorder_level,
+        liveItem.condition,
+        liveItem.next_calibration_date,
+        liveItem.status
+      )
+
+      db.prepare(
+        `UPDATE inventory_monthly_audit_lines
+         SET counted_qty = ?,
+             verified_location = ?,
+             verified_condition = ?,
+             verified_status = ?,
+             remarks = COALESCE(?, remarks),
+             checked = 1,
+             checked_by = ?,
+             checked_at = ?
+         WHERE id = ?`
+      ).run(
+        liveItem.current_qty,
+        liveItem.location,
+        liveItem.condition,
+        nextStatus,
+        d.remarks ?? null,
+        actor.id,
+        nowIso,
+        line.id
+      )
+
+      db.prepare(
+        `UPDATE inventory_items
+         SET status = ?, last_counted_at = ?, last_counted_by = ?, updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(nextStatus, nowIso, actor.id, liveItem.id)
+
+      db.prepare(
+        `INSERT INTO inventory_stock_movements (
+          inventory_item_id, movement_type, delta_qty, previous_qty, new_qty,
+          reference_no, location_to, reason, performed_by
+        ) VALUES (?,?,?,?,?,?,?,?,?)`
+      ).run(
+        liveItem.id,
+        'AUDIT_ADJUSTMENT',
+        0,
+        liveItem.current_qty,
+        liveItem.current_qty,
+        `MONTHLY-${auditRow.period_ym}`,
+        liveItem.location,
+        d.remarks
+          ? `Monthly check verified (${auditRow.period_label}): ${d.remarks}`
+          : `Monthly check verified (${auditRow.period_label}) — no change`,
+        actor.id
+      )
+
+      checkedCount += 1
+    }
+
+    recomputeMonthlyAuditCounts(db, d.auditId)
+
+    audit(db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'INVENTORY_MONTHLY_BULK_CHECKED',
+      entityType: 'inventory_monthly_audit',
+      entityId: d.auditId,
+      newValue: { periodYm: auditRow.period_ym, itemsVerified: checkedCount }
+    })
+  })
+
+  return getMonthlyAudit(db, d.auditId)
+}
+
+export function completeMonthlyAudit(
+  db: Db,
+  actor: SessionUser,
+  input: z.input<typeof inventoryMonthlyAuditCompleteSchema>
+): InventoryMonthlyAuditDetail {
+  const d = inventoryMonthlyAuditCompleteSchema.parse(input)
+
+  transaction(db, () => {
+    const auditRow = db
+      .prepare('SELECT * FROM inventory_monthly_audits WHERE id = ?')
+      .get(d.auditId) as unknown as InventoryMonthlyAuditRecord | undefined
+    if (!auditRow) throw new AppError('NOT_FOUND', 'Monthly inventory check not found')
+    if (auditRow.status === 'COMPLETED') {
+      throw new AppError('CONFLICT', 'Monthly inventory check is already completed')
+    }
+
+    syncActiveItemsIntoAudit(db, d.auditId)
+    const remaining = (
+      db
+        .prepare('SELECT COUNT(*) AS n FROM inventory_monthly_audit_lines WHERE audit_id = ? AND checked = 0')
+        .get(d.auditId) as { n: number }
+    ).n
+    if (remaining > 0) {
+      throw new AppError(
+        'VALIDATION',
+        `Cannot complete monthly inventory check: ${remaining} item(s) still unchecked. All active inventory items must be checked and updated first.`
+      )
+    }
+
+    const todayIso = new Date().toISOString().slice(0, 10)
+    db.prepare(
+      `UPDATE inventory_monthly_audits
+       SET status = 'COMPLETED',
+           completed_by = ?,
+           completed_at = datetime('now'),
+           notes = COALESCE(?, notes),
+           updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(actor.id, d.notes ?? null, d.auditId)
+
+    db.prepare(
+      `UPDATE inventory_items
+       SET revision_date = ?, updated_at = datetime('now')
+       WHERE archived = 0`
+    ).run(todayIso)
+
+    audit(db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'INVENTORY_MONTHLY_AUDIT_COMPLETED',
+      entityType: 'inventory_monthly_audit',
+      entityId: d.auditId,
+      newValue: { periodYm: auditRow.period_ym, revisionDate: todayIso }
+    })
+  })
+
+  return getMonthlyAudit(db, d.auditId)
+}
+
+export function reopenMonthlyAudit(
+  db: Db,
+  actor: SessionUser,
+  input: z.input<typeof inventoryMonthlyAuditReopenSchema>
+): InventoryMonthlyAuditDetail {
+  const d = inventoryMonthlyAuditReopenSchema.parse(input)
+
+  transaction(db, () => {
+    const auditRow = db
+      .prepare('SELECT * FROM inventory_monthly_audits WHERE id = ?')
+      .get(d.auditId) as unknown as InventoryMonthlyAuditRecord | undefined
+    if (!auditRow) throw new AppError('NOT_FOUND', 'Monthly inventory check not found')
+    if (auditRow.status !== 'COMPLETED') {
+      throw new AppError('CONFLICT', 'Monthly inventory check is already open')
+    }
+
+    db.prepare(
+      `UPDATE inventory_monthly_audits
+       SET status = 'IN_PROGRESS',
+           completed_by = NULL,
+           completed_at = NULL,
+           updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(d.auditId)
+
+    syncActiveItemsIntoAudit(db, d.auditId)
+
+    audit(db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'INVENTORY_MONTHLY_AUDIT_REOPENED',
+      entityType: 'inventory_monthly_audit',
+      entityId: d.auditId,
+      reason: d.reason
+    })
+  })
+
+  return getMonthlyAudit(db, d.auditId)
 }

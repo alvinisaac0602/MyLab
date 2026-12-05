@@ -9,21 +9,28 @@ import {
   type EquipVerifItemCompliance,
   type EquipVerifItemRecord,
   type EquipVerifSheetDetail,
-  type EquipVerifSheetRecord
+  type EquipVerifSheetRecord,
+  type VerifiedMouldOption
 } from '@shared/equipVerification'
 import {
   equipVerifCreateSchema,
   equipVerifExportSchema,
   equipVerifItemUpdateSchema,
   equipVerifListSchema,
+  equipVerifMouldsListSchema,
   equipVerifSheetUpdateSchema,
   equipVerifSignOffSchema
 } from '@shared/schemas-equipVerification'
 import type { SessionUser } from '@shared/types'
 import { transaction, type Db } from '../db/database'
+import { ensureMouldVerificationComponents } from '../db/equipVerificationSeed'
+import { drawDataUrlImage } from '../reports/pdfEngine'
 import { mapDbError } from './access'
 import { audit } from './audit'
 import { AppError } from './errors'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
+import { getSettings } from './settings'
+import { lookupUserSignature } from './users'
 import { buildXlsxWorkbook, type XlsxCell, type XlsxSheet, type XlsxStyleId } from './xlsxWriter'
 
 export function evaluateItemCompliance(
@@ -118,14 +125,28 @@ export function getEquipVerifSheet(db: Db, sheetId: number): EquipVerifSheetDeta
     .get(sheetId) as unknown as EquipVerifSheetRecord | undefined
   if (!sheet) throw new AppError('NOT_FOUND', 'Equipment verification sheet not found')
 
+  if (sheet.apparatus_type === 'CBR_MOULD' || sheet.apparatus_type === 'MDD_MOULD') {
+    ensureMouldVerificationComponents(db, sheetId)
+  }
+
   const rawItems = db
     .prepare('SELECT * FROM equip_verification_items WHERE sheet_id = ? ORDER BY sort_order ASC, id ASC')
     .all(sheetId) as unknown as EquipVerifItemRecord[]
   const items = hydrateItems(rawItems)
 
+  const approverProfile =
+    sheet.status === 'APPROVED'
+      ? lookupUserSignature(db, { userId: sheet.approved_by, fullName: sheet.approved_by_name })
+      : { signatureDataUrl: null, stampDataUrl: null }
+  const labStamp = sheet.status === 'APPROVED' ? getSettings(db).laboratoryStampDataUrl || null : null
+
   return {
     sheet: {
       ...sheet,
+      mould_label: sheet.mould_label ?? '',
+      approved_by_signature: approverProfile.signatureDataUrl,
+      approved_by_stamp: approverProfile.stampDataUrl,
+      laboratory_stamp: labStamp,
       total_items: items.length,
       measured_items: items.filter((i) => i.measured_value !== null || i.secondary_measured !== null).length,
       pass_count: items.filter((i) => i.compliance === 'PASS').length,
@@ -134,6 +155,47 @@ export function getEquipVerifSheet(db: Db, sheetId: number): EquipVerifSheetDeta
     },
     items
   }
+}
+
+export function listVerifiedMoulds(
+  db: Db,
+  input: z.input<typeof equipVerifMouldsListSchema> = {}
+): VerifiedMouldOption[] {
+  const f = equipVerifMouldsListSchema.parse(input)
+  const rows = db
+    .prepare(
+      `SELECT id, apparatus_type, equipment_code, mould_label, mould_weight_g, mould_volume_cm3, status, verification_date
+       FROM equip_verification_sheets
+       WHERE apparatus_type IN ('MDD_MOULD', 'CBR_MOULD')
+         AND (?1 IS NULL OR apparatus_type = ?1)
+       ORDER BY
+         CASE WHEN status = 'APPROVED' THEN 0 ELSE 1 END,
+         CASE WHEN mould_weight_g IS NOT NULL AND mould_volume_cm3 IS NOT NULL THEN 0 ELSE 1 END,
+         CASE WHEN TRIM(COALESCE(mould_label, '')) <> '' THEN 0 ELSE 1 END,
+         apparatus_type ASC,
+         equipment_code ASC`
+    )
+    .all(f.apparatusType ?? null) as unknown as {
+    id: number
+    apparatus_type: 'MDD_MOULD' | 'CBR_MOULD'
+    equipment_code: string
+    mould_label: string | null
+    mould_weight_g: number | null
+    mould_volume_cm3: number | null
+    status: EquipVerifSheetRecord['status']
+    verification_date: string
+  }[]
+
+  return rows.map((r) => ({
+    id: r.id,
+    apparatusType: r.apparatus_type,
+    equipmentCode: r.equipment_code,
+    mouldLabel: r.mould_label ?? '',
+    mouldWeightG: r.mould_weight_g ?? null,
+    mouldVolumeCm3: r.mould_volume_cm3 ?? null,
+    status: r.status,
+    verificationDate: r.verification_date
+  }))
 }
 
 export function createEquipVerifSheet(
@@ -154,14 +216,18 @@ export function createEquipVerifSheet(
       const res = db
         .prepare(
           `INSERT INTO equip_verification_sheets (
-            apparatus_type, sheet_group, equipment_code, verification_date, verified_by_name,
+            apparatus_type, sheet_group, equipment_code, mould_label, mould_weight_g, mould_volume_cm3,
+            verification_date, verified_by_name,
             doc_no, issue_no, rev_no, effective_date, revision_date, status, created_by
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)`
         )
         .run(
           d.apparatusType,
           groupName,
           d.equipmentCode,
+          d.mouldLabel ?? '',
+          d.mouldWeightG ?? null,
+          d.mouldVolumeCm3 ?? null,
           d.verificationDate,
           d.verifiedByName || actor.fullName,
           EQUIP_VERIF_DOC_META.docNo,
@@ -227,19 +293,39 @@ export function updateEquipVerifSheet(
     }
     db.prepare(
       `UPDATE equip_verification_sheets
-       SET verified_by_name = COALESCE(?, verified_by_name),
+       SET mould_label = COALESCE(?, mould_label),
+           mould_weight_g = CASE WHEN ? = 1 THEN ? ELSE mould_weight_g END,
+           mould_volume_cm3 = CASE WHEN ? = 1 THEN ? ELSE mould_volume_cm3 END,
+           verified_by_name = COALESCE(?, verified_by_name),
            verification_date = COALESCE(?, verification_date),
            remarks = ?,
            updated_at = datetime('now')
        WHERE id = ?`
-    ).run(d.verifiedByName, d.verificationDate ?? null, d.remarks, d.sheetId)
+    ).run(
+      d.mouldLabel ?? null,
+      d.mouldWeightG !== undefined ? 1 : 0,
+      d.mouldWeightG ?? null,
+      d.mouldVolumeCm3 !== undefined ? 1 : 0,
+      d.mouldVolumeCm3 ?? null,
+      d.verifiedByName,
+      d.verificationDate ?? null,
+      d.remarks,
+      d.sheetId
+    )
     audit(db, {
       userId: actor.id,
       username: actor.username,
       action: 'EQUIP_VERIF_SHEET_UPDATED',
       entityType: 'equip_verification_sheet',
       entityId: d.sheetId,
-      newValue: { verifiedByName: d.verifiedByName, verificationDate: d.verificationDate, remarks: d.remarks }
+      newValue: {
+        mouldLabel: d.mouldLabel,
+        mouldWeightG: d.mouldWeightG,
+        mouldVolumeCm3: d.mouldVolumeCm3,
+        verifiedByName: d.verifiedByName,
+        verificationDate: d.verificationDate,
+        remarks: d.remarks
+      }
     })
   })
   return getEquipVerifSheet(db, d.sheetId)
@@ -329,7 +415,7 @@ export function signOffEquipVerifSheet(
   })
 }
 
-function buildEquipVerifGroupSheet(groupName: string, details: EquipVerifSheetDetail[]): XlsxSheet {
+function buildEquipVerifGroupSheet(groupName: string, details: EquipVerifSheetDetail[], labHeading: string): XlsxSheet {
   const first = details[0].sheet
   const isFlakiness = first.apparatus_type === 'FLAKINESS_INDEX'
   const colCount = isFlakiness ? 7 : 6
@@ -337,7 +423,7 @@ function buildEquipVerifGroupSheet(groupName: string, details: EquipVerifSheetDe
   const pad = (style: XlsxStyleId): XlsxCell[] => Array.from({ length: colCount }, () => ({ value: '', style }))
 
   const r1 = pad(2)
-  r1[0] = { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY — TEST FORMS', style: 1 }
+  r1[0] = { value: `${labHeading} — TEST FORMS`, style: 1 }
   r1[colCount - 2] = { value: `Document No: ${first.doc_no}`, style: 2 }
   r1[colCount - 1] = { value: `Issue ${first.issue_no} / Rev ${first.rev_no}`, style: 2 }
 
@@ -356,11 +442,28 @@ function buildEquipVerifGroupSheet(groupName: string, details: EquipVerifSheetDe
     if (bIdx > 0) rows.push([])
 
     const metaRow = pad(2)
-    metaRow[0] = { value: `Identification No.: ${s.equipment_code}`, style: 2 }
+    metaRow[0] = {
+      value: `ID: ${s.equipment_code}${s.mould_label ? ` (Label: ${s.mould_label})` : ''}`,
+      style: 2
+    }
     metaRow[2] = { value: `Verified By: ${s.verified_by_name ?? '—'}`, style: 2 }
     metaRow[4] = { value: `Date: ${s.verification_date}`, style: 2 }
     metaRow[colCount - 1] = { value: `Status: ${s.status}`, style: 2 }
     rows.push(metaRow)
+
+    if (s.mould_label || s.mould_weight_g != null || s.mould_volume_cm3 != null) {
+      const mouldRow = pad(2)
+      mouldRow[0] = { value: `Primary Label: ${s.mould_label || '—'}`, style: 2 }
+      mouldRow[2] = {
+        value: `Weight (excl. collar): ${s.mould_weight_g != null ? `${s.mould_weight_g} g` : '—'}`,
+        style: 2
+      }
+      mouldRow[4] = {
+        value: `Volume (excl. collar): ${s.mould_volume_cm3 != null ? `${s.mould_volume_cm3} cm³` : '—'}`,
+        style: 2
+      }
+      rows.push(mouldRow)
+    }
 
     if (isFlakiness) {
       rows.push([
@@ -454,9 +557,10 @@ export function generateEquipVerifXlsxBuffer(
     byGroup.set(s.sheet_group, list)
   }
 
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
   const xlsxSheets: XlsxSheet[] = []
   for (const [grp, details] of byGroup.entries()) {
-    xlsxSheets.push(buildEquipVerifGroupSheet(grp, details))
+    xlsxSheets.push(buildEquipVerifGroupSheet(grp, details, labHeading))
   }
 
   return {
@@ -506,28 +610,35 @@ export async function generateEquipVerifPdfBuffer(
   const chunks: Buffer[] = []
   doc.on('data', (c: Buffer) => chunks.push(c))
 
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
   const pageWidth = doc.page.width - 64
   let totalItems = 0
 
   targets.forEach((s, idx) => {
     if (idx > 0) doc.addPage()
     const detail = getEquipVerifSheet(db, s.id)
+    const ds = detail.sheet
     totalItems += detail.items.length
 
     let y = 28
-    doc.lineWidth(0.75).strokeColor('#334155').rect(32, y, pageWidth, 50).stroke()
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#0f172a').text('HEARTLAND ENGINEERING SERVICES LABORATORY', 40, y + 6)
+    doc.lineWidth(0.75).strokeColor('#334155').rect(32, y, pageWidth, 62).stroke()
+    doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#0f172a').text(labHeading, 40, y + 6)
     doc.font('Helvetica').fontSize(8.5).fillColor('#334155').text(
-      `EQUIPMENT VERIFICATION (${s.doc_no}) — ${EQUIP_VERIF_APPARATUS_LABELS[s.apparatus_type]}`,
+      `EQUIPMENT VERIFICATION (${ds.doc_no}) — ${EQUIP_VERIF_APPARATUS_LABELS[ds.apparatus_type]}`,
       40,
       y + 21
     )
     doc.fontSize(8).text(
-      `ID: ${s.equipment_code}  |  Verified By: ${s.verified_by_name ?? '—'}  |  Date: ${s.verification_date}  |  Status: ${s.status}`,
+      `ID: ${ds.equipment_code}${ds.mould_label ? `  |  Label: ${ds.mould_label}` : ''}  |  Verified By: ${ds.verified_by_name ?? '—'}  |  Date: ${ds.verification_date}  |  Status: ${ds.status}`,
       40,
       y + 34
     )
-    y += 58
+    doc.fontSize(7.5).text(
+      `Mould Mass (excl. collar): ${ds.mould_weight_g != null ? `${ds.mould_weight_g} g` : '—'}  |  Mould Volume (excl. collar): ${ds.mould_volume_cm3 != null ? `${ds.mould_volume_cm3} cm³` : '—'}`,
+      40,
+      y + 47
+    )
+    y += 70
 
     doc.save().rect(32, y, pageWidth, 18).fill('#1e3a5f').restore()
     doc.rect(32, y, pageWidth, 18).stroke()
@@ -560,9 +671,14 @@ export async function generateEquipVerifPdfBuffer(
       y += 18
     }
 
-    y += 10
-    doc.font('Helvetica').fontSize(8).fillColor('#334155').text(`Remarks: ${s.remarks || '—'}`, 32, y)
-    doc.text(`Approved by (Technical Manager): ${s.approved_by_name ?? '__________________'}`, 32, y + 14)
+    y += 12
+    doc.font('Helvetica').fontSize(8).fillColor('#334155').text(`Remarks: ${ds.remarks || '—'}`, 32, y)
+    const signY = y + 18
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a').text('Approved by (Technical Manager):', 32, signY)
+    drawDataUrlImage(doc, ds.approved_by_signature, 32, signY + 12, 120, 32)
+    doc.moveTo(32, signY + 48).lineTo(200, signY + 48).strokeColor('#334155').lineWidth(0.6).stroke()
+    doc.font('Helvetica').fontSize(8).fillColor('#0f172a').text(ds.approved_by_name ?? 'Pending approval', 32, signY + 52)
+    drawDataUrlImage(doc, ds.approved_by_stamp || ds.laboratory_stamp, 360, signY + 2, 74, 74)
   })
 
   const range = doc.bufferedPageRange()

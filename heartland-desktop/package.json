@@ -1,7 +1,7 @@
 {
   "name": "heartland-desktop",
-  "version": "0.1.5",
-  "description": "Heartland Desktop - Civil Engineering Laboratory LIMS",
+  "version": "0.2.0",
+  "description": "MyLab – Laboratory Management System",
   "main": "./out/main/index.js",
   "scripts": {
     "start": "electron-vite preview",
@@ -16,7 +16,7 @@
     "dist:all": "electron-vite build && electron-builder --win --mac --publish never"
   },
   "keywords": [],
-  "author": "Heartland",
+  "author": "MyLab",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {

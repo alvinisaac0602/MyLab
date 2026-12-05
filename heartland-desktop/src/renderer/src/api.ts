@@ -1,10 +1,11 @@
 import type { IpcChannel } from '@shared/channels'
 import type { IpcResult } from '@shared/types'
-import type { HeartlandApi } from '../../preload'
+import type { MyLabApi } from '../../preload'
 
 declare global {
   interface Window {
-    heartland: HeartlandApi
+    mylab: MyLabApi
+    heartland: MyLabApi
   }
 }
 
@@ -24,7 +25,8 @@ export const setUnauthenticatedHandler = (fn: (() => void) | null): void => {
 
 /** Typed call into the main process. Throws ApiError on failure. */
 export async function call<T>(channel: IpcChannel, payload?: unknown): Promise<T> {
-  const res: IpcResult<T> = await window.heartland.invoke<T>(channel, payload)
+  const bridge = window.mylab ?? window.heartland
+  const res: IpcResult<T> = await bridge.invoke<T>(channel, payload)
   if (res.ok) return res.data
   if (res.error.code === 'UNAUTHENTICATED' && channel !== 'auth:login' && channel !== 'auth:logout') onUnauthenticated?.()
   throw new ApiError(res.error.code, res.error.message)

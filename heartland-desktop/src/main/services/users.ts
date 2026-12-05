@@ -1,13 +1,14 @@
 import type { Db } from '../db/database'
 import { transaction } from '../db/database'
-import type { SessionUser, UserRecord } from '@shared/types'
+import type { SessionUser, UserRecord, UserSignatureProfile } from '@shared/types'
 import type { PermissionKey, RoleName } from '@shared/permissions'
 import {
   createUserSchema,
   updateUserSchema,
   setActiveSchema,
   resetPasswordSchema,
-  setPermissionsSchema
+  setPermissionsSchema,
+  userSignatureUpdateSchema
 } from '@shared/schemas'
 import type { z } from 'zod'
 import { AppError } from './errors'
@@ -24,6 +25,8 @@ interface Row {
   is_active: number
   last_login_at: string | null
   created_at: string
+  signature_data_url?: string | null
+  stamp_data_url?: string | null
 }
 
 function toRecord(db: Db, r: Row): UserRecord {
@@ -42,12 +45,14 @@ function toRecord(db: Db, r: Row): UserRecord {
     isActive: !!r.is_active,
     lastLoginAt: r.last_login_at,
     createdAt: r.created_at,
+    signatureDataUrl: r.signature_data_url ?? null,
+    stampDataUrl: r.stamp_data_url ?? null,
     overrides: overrides.map((o) => ({ permission: o.permission, granted: !!o.granted })),
     permissions: loadPermissions(db, r.id, r.role)
   }
 }
 
-const SELECT = `SELECT u.id, u.username, u.full_name, u.email, r.name AS role, u.is_active, u.last_login_at, u.created_at
+const SELECT = `SELECT u.id, u.username, u.full_name, u.email, r.name AS role, u.is_active, u.last_login_at, u.created_at, u.signature_data_url, u.stamp_data_url
                 FROM users u JOIN roles r ON r.id = u.role_id`
 
 export function listUsers(db: Db): UserRecord[] {
@@ -222,4 +227,71 @@ export function setUserPermissions(
     })
     return after
   })
+}
+
+export function getUserSignature(db: Db, userId: number): UserSignatureProfile {
+  const row = db
+    .prepare('SELECT signature_data_url, stamp_data_url FROM users WHERE id = ?')
+    .get(userId) as { signature_data_url: string | null; stamp_data_url: string | null } | undefined
+  if (!row) throw new AppError('NOT_FOUND', 'User not found')
+  return {
+    signatureDataUrl: row.signature_data_url ?? null,
+    stampDataUrl: row.stamp_data_url ?? null
+  }
+}
+
+export function updateUserSignature(
+  db: Db,
+  actor: SessionUser,
+  targetUserId: number,
+  input: z.input<typeof userSignatureUpdateSchema>
+): UserSignatureProfile {
+  const d = userSignatureUpdateSchema.parse(input)
+  const sig = d.signatureDataUrl || null
+  const stamp = d.stampDataUrl || null
+  return transaction(db, () => {
+    getUser(db, targetUserId)
+    db.prepare(
+      "UPDATE users SET signature_data_url = ?, stamp_data_url = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
+    ).run(sig, stamp, targetUserId)
+    audit(db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'USER_SIGNATURE_UPDATED',
+      entityType: 'users',
+      entityId: targetUserId,
+      newValue: { hasSignature: !!sig, hasStamp: !!stamp }
+    })
+    return { signatureDataUrl: sig, stampDataUrl: stamp }
+  })
+}
+
+export function lookupUserSignature(
+  db: Db,
+  opts: { userId?: number | null; fullName?: string | null }
+): UserSignatureProfile {
+  if (opts.userId != null) {
+    const row = db
+      .prepare('SELECT signature_data_url, stamp_data_url FROM users WHERE id = ?')
+      .get(opts.userId) as { signature_data_url: string | null; stamp_data_url: string | null } | undefined
+    if (row) {
+      return {
+        signatureDataUrl: row.signature_data_url ?? null,
+        stampDataUrl: row.stamp_data_url ?? null
+      }
+    }
+  }
+  const name = opts.fullName?.trim()
+  if (name) {
+    const row = db
+      .prepare('SELECT signature_data_url, stamp_data_url FROM users WHERE LOWER(TRIM(full_name)) = LOWER(?) LIMIT 1')
+      .get(name) as { signature_data_url: string | null; stamp_data_url: string | null } | undefined
+    if (row) {
+      return {
+        signatureDataUrl: row.signature_data_url ?? null,
+        stampDataUrl: row.stamp_data_url ?? null
+      }
+    }
+  }
+  return { signatureDataUrl: null, stampDataUrl: null }
 }

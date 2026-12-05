@@ -128,11 +128,28 @@ export const MDD_MOULD_1L_TEMPLATE: EquipVerifTemplateComponent[] = [
   { component_name: 'Base Thickness', unit: 'mm', recommended_spec: '10.0', min_limit: 9, max_limit: 11 }
 ]
 
+export function computeMouldVolumeCm3(diameterMm: number | null, heightMm: number | null): number | null {
+  if (
+    diameterMm == null ||
+    heightMm == null ||
+    !Number.isFinite(diameterMm) ||
+    !Number.isFinite(heightMm) ||
+    diameterMm <= 0 ||
+    heightMm <= 0
+  ) {
+    return null
+  }
+  return Number(((Math.PI * diameterMm * diameterMm * heightMm) / 4000).toFixed(1))
+}
+
 export interface EquipVerifSheetRecord {
   id: number
   apparatus_type: EquipVerifApparatusType
   sheet_group: string
   equipment_code: string
+  mould_label: string
+  mould_weight_g: number | null
+  mould_volume_cm3: number | null
   verification_date: string
   verified_by_name: string | null
   doc_no: string
@@ -145,6 +162,9 @@ export interface EquipVerifSheetRecord {
   approved_by: number | null
   approved_by_name: string | null
   approved_at: string | null
+  approved_by_signature?: string | null
+  approved_by_stamp?: string | null
+  laboratory_stamp?: string | null
   created_by: number | null
   created_at: string
   updated_at: string
@@ -153,6 +173,17 @@ export interface EquipVerifSheetRecord {
   pass_count?: number
   fail_count?: number
   pending_count?: number
+}
+
+export interface VerifiedMouldOption {
+  id: number
+  apparatusType: 'MDD_MOULD' | 'CBR_MOULD'
+  equipmentCode: string
+  mouldLabel: string
+  mouldWeightG: number | null
+  mouldVolumeCm3: number | null
+  status: EquipVerifSheetStatus
+  verificationDate: string
 }
 
 export interface EquipVerifItemRecord {

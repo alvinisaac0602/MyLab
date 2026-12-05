@@ -20,6 +20,7 @@ import {
   XCircle
 } from 'lucide-react'
 import clsx from 'clsx'
+import { sanitizeNumericCellValue } from '../utils/excelGridNav'
 
 export function Spinner({ label = 'Loading workstation data…' }: { label?: string }) {
   return (
@@ -428,7 +429,8 @@ export const NumInput = forwardRef<HTMLInputElement, NumInputProps>(function Num
   const pattern = allowNegative ? /^-?\d*\.?\d*$/ : /^\d*\.?\d*$/
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value
+    const rawInput = e.target.value
+    const raw = pattern.test(rawInput) ? rawInput : sanitizeNumericCellValue(rawInput, allowNegative)
     if (!pattern.test(raw)) return
     setDraft(raw)
     if (raw === '' || raw === '-' || raw === '.') {

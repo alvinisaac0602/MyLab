@@ -59,6 +59,31 @@ export interface ReportSignOff {
   checkedBy: string
   approvedBy: string
   notes: string
+  preparedBySignature?: string | null
+  checkedBySignature?: string | null
+  approvedBySignature?: string | null
+  approvedByStamp?: string | null
+  laboratoryStamp?: string | null
+}
+
+export function drawDataUrlImage(
+  doc: Doc,
+  dataUrl: string | null | undefined,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): void {
+  if (!dataUrl) return
+  const m = /^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl.trim())
+  if (!m) return
+  try {
+    const buf = Buffer.from(m[2], 'base64')
+    if (buf.length === 0) return
+    doc.image(buf, x, y, { fit: [width, height], align: 'center', valign: 'center' })
+  } catch {
+    /* ignore malformed or unsupported image buffer */
+  }
 }
 
 export interface IndividualLabReportPayload {
@@ -150,16 +175,82 @@ function renderToBuffer(build: (doc: Doc) => void): Promise<Buffer> {
   })
 }
 
+function resolveLabProfile(settings: AppSettings) {
+  const p = settings.laboratoryProfile
+  const name = (p?.name || settings.laboratoryName || 'Laboratory').trim()
+  const address = (p?.address ?? settings.laboratoryAddress ?? '').trim()
+  const physicalLocation = (p?.physicalLocation ?? '').trim()
+  const country = (p?.country ?? '').trim()
+  const telephone = (p?.telephone ?? '').trim()
+  const email = (p?.email ?? '').trim()
+  const website = (p?.website ?? '').trim()
+  const tagline = (p?.tagline ?? '').trim()
+  const logoDataUrl = (p?.logoDataUrl ?? '').trim()
+  const registrationNumber = (p?.registrationNumber ?? '').trim()
+  const accreditationInfo = (p?.accreditationInfo ?? '').trim()
+  const reportHeader = (p?.reportHeader || name.toUpperCase()).trim()
+  const reportFooter = (p?.reportFooter || name).trim()
+  const showSignatures = p?.showSignatures ?? true
+  const showStamp = p?.showStamp ?? true
+  const useLegacyCrest = p?.useLegacyCrest ?? false
+  const disclaimer1 =
+    (p?.reportDisclaimer1 ?? '').trim() ||
+    `1 DISCLAIMER - The results provided herein apply only to the samples tested at ${name}${physicalLocation ? ` (${physicalLocation})` : ''}.`
+  const disclaimer2 =
+    (p?.reportDisclaimer2 ?? '').trim() ||
+    `2 This test report shall not be reproduced except in full, and with written approval of ${name}.`
+
+  return {
+    name,
+    address,
+    physicalLocation,
+    country,
+    telephone,
+    email,
+    website,
+    tagline,
+    logoDataUrl,
+    registrationNumber,
+    accreditationInfo,
+    reportHeader,
+    reportFooter,
+    showSignatures,
+    showStamp,
+    useLegacyCrest,
+    disclaimer1,
+    disclaimer2
+  }
+}
+
 function drawHeader(doc: Doc, settings: AppSettings, title: string, signOff: ReportSignOff): void {
   const w = doc.page.width
+  const prof = resolveLabProfile(settings)
   doc.rect(0, 0, w, 64).fill('#0b1b33')
-  doc.font('Helvetica-Bold').fontSize(15).fillColor('#ffffff').text(settings.laboratoryName || 'Heartland Laboratory', 42, 16)
-  doc.font('Helvetica').fontSize(8.5).fillColor('#cbd5e1').text(settings.laboratoryAddress || 'Civil Engineering & Geotechnical Testing Laboratory', 42, 36)
+  let textX = 42
+  if (prof.logoDataUrl) {
+    doc.roundedRect(42, 11, 42, 42, 4).fill('#ffffff')
+    drawDataUrlImage(doc, prof.logoDataUrl, 44, 13, 38, 38)
+    textX = 94
+  }
+  const contactSummary = [prof.address, prof.telephone, prof.email].filter(Boolean).join(' · ')
+  doc.font('Helvetica-Bold').fontSize(15).fillColor('#ffffff').text(prof.name, textX, 16, { width: w - textX - 188, ellipsis: true })
+  doc
+    .font('Helvetica')
+    .fontSize(8.5)
+    .fillColor('#cbd5e1')
+    .text(contactSummary || prof.tagline || 'Laboratory Testing Report', textX, 36, { width: w - textX - 188, ellipsis: true })
   doc.font('Helvetica-Bold').fontSize(10).fillColor('#ffffff').text(signOff.reportReference, w - 180, 18, { width: 138, align: 'right' })
   doc.font('Helvetica').fontSize(8.5).fillColor('#cbd5e1').text(`Rev ${signOff.revisionNo} · ${signOff.statusLabel}`, w - 180, 34, { width: 138, align: 'right' })
   doc.y = 78
   doc.font('Helvetica-Bold').fontSize(13).fillColor('#0f172a').text(title, 42)
-  doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text(`Report date: ${signOff.reportDate}`, 42)
+  const metaSub = [
+    `Report date: ${signOff.reportDate}`,
+    prof.registrationNumber ? `Reg: ${prof.registrationNumber}` : '',
+    prof.accreditationInfo ? `Accreditation: ${prof.accreditationInfo}` : ''
+  ]
+    .filter(Boolean)
+    .join('  ·  ')
+  doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text(metaSub, 42)
   doc.moveDown(0.5)
   doc.moveTo(42, doc.y).lineTo(w - 42, doc.y).strokeColor('#cbd5e1').lineWidth(0.8).stroke()
   doc.moveDown(0.6)
@@ -275,8 +366,9 @@ function drawCompactDcpSummaryTable(
   doc.rect(opts.x, opts.y, opts.width, opts.height).strokeColor('#94a3b8').lineWidth(0.6).stroke()
 }
 
-function drawSignOffBlock(doc: Doc, signOff: ReportSignOff): void {
-  ensureSpace(doc, 85)
+function drawSignOffBlock(doc: Doc, signOff: ReportSignOff, settings?: AppSettings): void {
+  const prof = resolveLabProfile(settings ?? ({} as AppSettings))
+  ensureSpace(doc, 110)
   doc.moveDown(0.6)
   if (signOff.notes) {
     doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#334155').text('Report notes:', 42)
@@ -285,27 +377,35 @@ function drawSignOffBlock(doc: Doc, signOff: ReportSignOff): void {
   }
   const y = doc.y
   const w = (doc.page.width - 84) / 3
-  const cols: [string, string][] = [
-    ['Prepared by', signOff.preparedBy],
-    ['Checked / Reviewed by', signOff.checkedBy || 'Pending review'],
-    ['Approved by', signOff.approvedBy || 'Pending approval']
+  const cols: { label: string; val: string; sig?: string | null; isApprover?: boolean }[] = [
+    { label: 'Prepared by', val: signOff.preparedBy, sig: signOff.preparedBySignature },
+    { label: 'Checked / Reviewed by', val: signOff.checkedBy || 'Pending review', sig: signOff.checkedBySignature },
+    { label: 'Approved by', val: signOff.approvedBy || 'Pending approval', sig: signOff.approvedBySignature, isApprover: true }
   ]
-  cols.forEach(([label, val], idx) => {
+  cols.forEach((c, idx) => {
     const x = 42 + idx * w
-    doc.rect(x, y, w - 6, 42).strokeColor('#cbd5e1').lineWidth(0.7).stroke()
-    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#64748b').text(label.toUpperCase(), x + 6, y + 6)
-    doc.font('Helvetica').fontSize(8.5).fillColor('#0f172a').text(val, x + 6, y + 20, { width: w - 18 })
+    doc.rect(x, y, w - 6, 62).strokeColor('#cbd5e1').lineWidth(0.7).stroke()
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#64748b').text(c.label.toUpperCase(), x + 6, y + 6)
+    if (prof.showSignatures) {
+      drawDataUrlImage(doc, c.sig, x + 8, y + 17, w - 26, 26)
+    }
+    if (prof.showStamp && c.isApprover && signOff.approvedBy) {
+      drawDataUrlImage(doc, signOff.approvedByStamp || signOff.laboratoryStamp, x + w - 58, y + 6, 48, 48)
+    }
+    doc.font('Helvetica').fontSize(8.5).fillColor('#0f172a').text(c.val, x + 6, y + 46, { width: w - 18 })
   })
-  doc.y = y + 50
+  doc.y = y + 70
 }
 
-function stampFooters(doc: Doc, signOff: ReportSignOff): void {
+function stampFooters(doc: Doc, signOff: ReportSignOff, settings?: AppSettings): void {
+  const prof = resolveLabProfile(settings ?? ({} as AppSettings))
   const range = doc.bufferedPageRange()
+  const prefix = prof.reportFooter ? `${prof.reportFooter} · ` : ''
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i)
     const y = doc.page.height - 34
     doc.font('Helvetica').fontSize(7.5).fillColor('#64748b').text(
-      `Heartland Desktop · ${signOff.reportReference} (Rev ${signOff.revisionNo}) · Page ${i + 1} of ${range.count}`,
+      `${prefix}MyLab · ${signOff.reportReference} (Rev ${signOff.revisionNo}) · Page ${i + 1} of ${range.count}`,
       42,
       y,
       { width: doc.page.width - 84, align: 'center' }
@@ -1631,91 +1731,139 @@ function drawHeartlandLogo(doc: Doc, x: number, y: number): void {
   doc.restore()
 }
 
+function drawNeutralLabMonogram(doc: Doc, x: number, y: number, labName: string): void {
+  const initials = labName
+    .split(/\s+/)
+    .filter((w) => w.length > 0 && !/^(and|of|the|for)$/i.test(w))
+    .slice(0, 3)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('') || 'LAB'
+
+  doc.save()
+  const cx = x + 22
+  const cy = y + 23
+  doc.circle(cx, cy, 20).fill('#1e3a8a')
+  doc.circle(cx, cy, 17).strokeColor('#e2e8f0').lineWidth(1).stroke()
+  doc.font('Helvetica-Bold').fontSize(initials.length > 2 ? 9.5 : 11).fillColor('#ffffff').text(initials, cx - 18, cy - 5.5, {
+    width: 36,
+    align: 'center',
+    lineBreak: false
+  })
+  doc.restore()
+}
+
 function drawCertificateLetterhead(doc: Doc, settings: AppSettings, left: number, right: number, contentW: number): void {
-  drawHeartlandLogo(doc, left + 12, 26)
+  const prof = resolveLabProfile(settings)
 
-  const labHeading =
-    settings.laboratoryName && settings.laboratoryName !== 'Heartland Laboratory'
-      ? settings.laboratoryName.toUpperCase()
-      : 'HEARTLAND ENGINEERING SERVICES LABORATORY'
+  if (prof.logoDataUrl) {
+    drawDataUrlImage(doc, prof.logoDataUrl, left + 10, 26, 58, 52)
+  } else if (prof.useLegacyCrest) {
+    drawHeartlandLogo(doc, left + 12, 26)
+  } else {
+    drawNeutralLabMonogram(doc, left + 12, 26, prof.name)
+  }
 
-  doc.font('Helvetica-Bold').fontSize(12.5).fillColor('#5b328a').text(labHeading, left + 82, 31, {
+  const labHeading = (prof.reportHeader || prof.name).toUpperCase()
+
+  doc.font('Helvetica-Bold').fontSize(12.5).fillColor('#1e3a8a').text(labHeading, left + 82, 30, {
     width: contentW - 82,
     lineBreak: false
   })
-  doc.font('Helvetica-Oblique').fontSize(8).fillColor('#1e293b').text('All technical solutions in the engineering disciplines', left + 82, 46, {
-    lineBreak: false
-  })
+  if (prof.tagline) {
+    doc.font('Helvetica-Oblique').fontSize(8).fillColor('#1e293b').text(prof.tagline, left + 82, 45, {
+      width: contentW - 82,
+      lineBreak: false
+    })
+  }
   doc.moveTo(left + 82, 57).lineTo(left + 402, 57).strokeColor('#475569').lineWidth(0.5).stroke()
 
   doc.font('Helvetica').fontSize(6.8).fillColor('#1e293b')
-  const addrLine = settings.laboratoryAddress?.trim() || 'P.O. Box 104109 Kampala - Uganda'
-  doc.text(addrLine, left + 82, 60, { lineBreak: false })
-  doc.text('Located in Mbalwa, Namugongo Adjacent to Spartan Security, 60m off Kigundu Road.', left + 82, 69, { lineBreak: false })
-  doc
-    .text('Tel: +256(0)772380024/0770770694. Email: ', left + 82, 78, { continued: true })
-    .fillColor('#1e3a8a')
-    .text('info@heartlandengineeringltd.com', { continued: true, underline: true })
-    .fillColor('#1e293b')
-    .text('. Website: ', { continued: true, underline: false })
-    .fillColor('#1e3a8a')
-    .text('www.heartlandengineeringltd.com', { underline: true })
+  const addrParts = [prof.address, prof.country].filter(Boolean).join(', ')
+  if (addrParts) {
+    doc.text(addrParts, left + 82, 60, { width: contentW - 82, lineBreak: false })
+  }
+  const locLine = prof.physicalLocation || (prof.registrationNumber ? `Reg. No: ${prof.registrationNumber}` : '')
+  if (locLine) {
+    doc.text(locLine, left + 82, 69, { width: contentW - 82, lineBreak: false })
+  }
+  const contactParts = [
+    prof.telephone ? `Tel: ${prof.telephone}` : '',
+    prof.email ? `Email: ${prof.email}` : '',
+    prof.website ? `Web: ${prof.website}` : ''
+  ].filter(Boolean)
+  if (contactParts.length > 0) {
+    doc.fillColor('#1e3a8a').text(contactParts.join('  ·  '), left + 82, 78, { width: contentW - 82, lineBreak: false })
+  }
 
   doc.moveTo(left, 92).lineTo(right, 92).strokeColor('#0f172a').lineWidth(1.1).stroke()
 }
 
 function drawCertificateSignOffAndFooter(
   doc: Doc,
+  settings: AppSettings,
   left: number,
   right: number,
   contentW: number,
   startY: number,
-  names: { preparedBy: string; reviewedBy: string; approvedBy: string }
+  names: {
+    preparedBy: string
+    reviewedBy: string
+    approvedBy: string
+    preparedBySignature?: string | null
+    checkedBySignature?: string | null
+    approvedBySignature?: string | null
+    stampDataUrl?: string | null
+  }
 ): void {
+  const prof = resolveLabProfile(settings)
   let curY = startY
   if (curY + 135 > doc.page.height - 36) {
     doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
     curY = 48
   }
 
-  const sigY = curY + 28
-  const sigCols: { title: string; name: string; cx: number }[] = [
-    { title: 'Prepared By:', name: (names.preparedBy || '—').toUpperCase(), cx: left + 52 },
-    { title: 'Reviewed By:', name: (names.reviewedBy || '—').toUpperCase(), cx: left + contentW / 2 },
-    { title: 'Approved By:', name: (names.approvedBy || '—').toUpperCase(), cx: right - 52 }
+  const sigY = curY + 24
+  const sigCols: { title: string; name: string; cx: number; sig?: string | null; stamp?: string | null }[] = [
+    { title: 'Prepared By:', name: (names.preparedBy || '—').toUpperCase(), cx: left + 52, sig: names.preparedBySignature },
+    { title: 'Reviewed By:', name: (names.reviewedBy || '—').toUpperCase(), cx: left + contentW / 2, sig: names.checkedBySignature },
+    {
+      title: 'Approved By:',
+      name: (names.approvedBy || '—').toUpperCase(),
+      cx: right - 52,
+      sig: names.approvedBySignature,
+      stamp: names.approvedBy ? names.stampDataUrl : null
+    }
   ]
 
   for (const sc of sigCols) {
     const blockW = 140
     const bx = sc.cx - blockW / 2
     doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a').text(sc.title, bx, sigY, { width: blockW, align: 'center' })
-    doc.moveTo(sc.cx - 34, sigY + 28).lineTo(sc.cx + 34, sigY + 28).strokeColor('#334155').lineWidth(0.6).stroke()
-    doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text(sc.name, bx, sigY + 34, { width: blockW, align: 'center' })
+    if (prof.showSignatures) {
+      drawDataUrlImage(doc, sc.sig, sc.cx - 42, sigY + 10, 84, 22)
+    }
+    if (prof.showStamp) {
+      drawDataUrlImage(doc, sc.stamp, sc.cx + 38, sigY - 4, 48, 48)
+    }
+    doc.moveTo(sc.cx - 34, sigY + 32).lineTo(sc.cx + 34, sigY + 32).strokeColor('#334155').lineWidth(0.6).stroke()
+    doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text(sc.name, bx, sigY + 36, { width: blockW, align: 'center' })
   }
 
   const notesY = sigY + 58
   const notesX = left + 106
   const notesW = contentW - 106
   doc.font('Helvetica-Bold').fontSize(6.8).fillColor('#0f172a').text('NOTES:', notesX, notesY)
-  doc.font('Helvetica').fontSize(6.8).fillColor('#0f172a').text(
-    '1 DISCLAIMER - The results provided herein apply only to the samples that were tested at Heartland Engineering Service Ltd located in Mbalwa Namugongo.',
-    notesX,
-    notesY + 9,
-    { width: notesW }
-  )
-  doc.text(
-    '2 This test report shall not be reproduced except in full, and with written approval of Heartland Engineering Services Ltd located in Mbalwa, Namugongo.',
-    notesX,
-    notesY + 18,
-    { width: notesW }
-  )
+  doc.font('Helvetica').fontSize(6.8).fillColor('#0f172a').text(prof.disclaimer1, notesX, notesY + 9, { width: notesW })
+  doc.text(prof.disclaimer2, notesX, notesY + 18, { width: notesW })
 
   const endY = Math.min(doc.page.height - 40, notesY + 36)
   doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a').text('**END OF TEST REPORT**', left, endY, {
     width: contentW,
     align: 'center'
   })
-  doc.text('UNBS/LRS/0046', left, endY, { width: contentW, align: 'right' })
+  if (prof.accreditationInfo) {
+    doc.text(prof.accreditationInfo, left, endY, { width: contentW, align: 'right' })
+  }
 }
 
 function formatAggregateCertificateMetric(value: number | null | undefined, decimals = 2): string {
@@ -1923,35 +2071,38 @@ function drawAggregateCertificateSignOff(
     curY = 112
   }
 
+  const prof = resolveLabProfile(settings)
   const blockW = 170
   const signatureY = curY + 12
   const signers = [
-    { title: 'LABORATORY ANALYST', name: signOff.preparedBy, cx: left + 130 },
-    { title: 'QUALITY MANAGER', name: signOff.approvedBy || 'Pending approval', cx: right - 130 }
+    { title: 'LABORATORY ANALYST', name: signOff.preparedBy, cx: left + 130, sig: signOff.preparedBySignature, stamp: null },
+    {
+      title: 'QUALITY MANAGER',
+      name: signOff.approvedBy || 'Pending approval',
+      cx: right - 130,
+      sig: signOff.approvedBySignature,
+      stamp: signOff.approvedBy ? signOff.approvedByStamp || signOff.laboratoryStamp : null
+    }
   ]
   for (const signer of signers) {
     const x = signer.cx - blockW / 2
     doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a').text(signer.title, x, signatureY, { width: blockW, align: 'center' })
-    doc.moveTo(signer.cx - 44, signatureY + 34).lineTo(signer.cx + 44, signatureY + 34).strokeColor('#334155').lineWidth(0.6).stroke()
-    doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text(signer.name || '—', x, signatureY + 40, { width: blockW, align: 'center' })
+    if (prof.showSignatures) {
+      drawDataUrlImage(doc, signer.sig, signer.cx - 46, signatureY + 11, 92, 24)
+    }
+    if (prof.showStamp) {
+      drawDataUrlImage(doc, signer.stamp, signer.cx + 42, signatureY - 4, 52, 52)
+    }
+    doc.moveTo(signer.cx - 44, signatureY + 36).lineTo(signer.cx + 44, signatureY + 36).strokeColor('#334155').lineWidth(0.6).stroke()
+    doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text(signer.name || '—', x, signatureY + 41, { width: blockW, align: 'center' })
   }
 
   const notesY = signatureY + 64
   const notesX = left + 78
   const notesW = contentW - 78
   doc.font('Helvetica-Bold').fontSize(6.8).fillColor('#0f172a').text('NOTES:', notesX, notesY)
-  doc.font('Helvetica').fontSize(6.8).fillColor('#0f172a').text(
-    '1 DISCLAIMER - The results provided herein apply only to the samples tested at Heartland Engineering Services Ltd located in Mbalwa Namugongo.',
-    notesX,
-    notesY + 9,
-    { width: notesW }
-  )
-  doc.text(
-    '2 This report shall not be reproduced except in full, and with written approval of Heartland Engineering Services Ltd located in Mbalwa, Namugongo.',
-    notesX,
-    notesY + 18,
-    { width: notesW }
-  )
+  doc.font('Helvetica').fontSize(6.8).fillColor('#0f172a').text(prof.disclaimer1, notesX, notesY + 9, { width: notesW })
+  doc.text(prof.disclaimer2, notesX, notesY + 18, { width: notesW })
   if (signOff.notes) {
     doc.font('Helvetica').fontSize(6.8).fillColor('#0f172a').text(`Revision notes: ${signOff.notes}`, notesX, notesY + 28, { width: notesW })
   }
@@ -1960,6 +2111,9 @@ function drawAggregateCertificateSignOff(
     width: contentW,
     align: 'center'
   })
+  if (prof.accreditationInfo) {
+    doc.text(prof.accreditationInfo, left, endY, { width: contentW, align: 'right' })
+  }
 }
 
 export function renderCoarseAggregateCertificatePdf(p: CoarseAggregateCertificatePayload): Promise<Buffer> {
@@ -2711,10 +2865,14 @@ export function renderConcreteCubeCertificatePdf(p: IndividualLabReportPayload):
     // Bold outer table outline
     doc.rect(left, tableTopY, contentW, curY - tableTopY).strokeColor('#0f172a').lineWidth(1.1).stroke()
 
-    drawCertificateSignOffAndFooter(doc, left, right, contentW, curY + 6, {
+    drawCertificateSignOffAndFooter(doc, p.settings, left, right, contentW, curY + 6, {
       preparedBy: raw?.preparedBy?.trim() || p.signOff.preparedBy,
       reviewedBy: raw?.reviewedBy?.trim() || p.signOff.checkedBy,
-      approvedBy: raw?.approvedBy?.trim() || p.signOff.approvedBy
+      approvedBy: raw?.approvedBy?.trim() || p.signOff.approvedBy,
+      preparedBySignature: p.signOff.preparedBySignature,
+      checkedBySignature: p.signOff.checkedBySignature,
+      approvedBySignature: p.signOff.approvedBySignature,
+      stampDataUrl: p.signOff.approvedByStamp || p.signOff.laboratoryStamp
     })
 
     doc.end()
@@ -2933,10 +3091,14 @@ export function renderFdtCertificatePdf(p: IndividualFieldReportPayload): Promis
       curY += Math.max(12, doc.heightOfString(`REMARK: ${rem}`, { width: contentW }))
     }
 
-    drawCertificateSignOffAndFooter(doc, left, right, contentW, curY, {
+    drawCertificateSignOffAndFooter(doc, p.settings, left, right, contentW, curY, {
       preparedBy: raw?.preparedBy?.trim() || p.signOff.preparedBy,
       reviewedBy: raw?.reviewedBy?.trim() || p.signOff.checkedBy,
-      approvedBy: raw?.approvedBy?.trim() || p.signOff.approvedBy
+      approvedBy: raw?.approvedBy?.trim() || p.signOff.approvedBy,
+      preparedBySignature: p.signOff.preparedBySignature,
+      checkedBySignature: p.signOff.checkedBySignature,
+      approvedBySignature: p.signOff.approvedBySignature,
+      stampDataUrl: p.signOff.approvedByStamp || p.signOff.laboratoryStamp
     })
 
     doc.end()
@@ -2961,8 +3123,8 @@ export function renderIndividualLabPdf(p: IndividualLabReportPayload): Promise<B
       ['Method / Status', `${p.test.testMethod} (${p.test.status})`]
     ])
     renderLabBody(doc, p.test)
-    drawSignOffBlock(doc, p.signOff)
-    stampFooters(doc, p.signOff)
+    drawSignOffBlock(doc, p.signOff, p.settings)
+    stampFooters(doc, p.signOff, p.settings)
   })
 }
 
@@ -2984,8 +3146,8 @@ export function renderIndividualFieldPdf(p: IndividualFieldReportPayload): Promi
       ['Method / Status', `${p.test.testMethod} (${p.test.status})`]
     ])
     renderFieldBody(doc, p.test)
-    drawSignOffBlock(doc, p.signOff)
-    stampFooters(doc, p.signOff)
+    drawSignOffBlock(doc, p.signOff, p.settings)
+    stampFooters(doc, p.signOff, p.settings)
   })
 }
 
@@ -3160,7 +3322,7 @@ export function renderConsolidatedProjectPdf(p: ConsolidatedReportPayload): Prom
       )
     }
 
-    drawSignOffBlock(doc, p.signOff)
-    stampFooters(doc, p.signOff)
+    drawSignOffBlock(doc, p.signOff, p.settings)
+    stampFooters(doc, p.signOff, p.settings)
   })
 }

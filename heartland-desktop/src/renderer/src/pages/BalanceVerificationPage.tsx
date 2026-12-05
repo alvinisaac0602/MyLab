@@ -35,6 +35,7 @@ import {
 } from '@shared/balance'
 import { call } from '../api'
 import { useAuth } from '../auth'
+import { useLaboratory } from '../labProfile'
 import { Alert, Field, Modal, PageHeader, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
 import { useAsync } from '../hooks'
 
@@ -88,6 +89,7 @@ function excelColLetter(zeroBased: number): string {
 
 export function BalanceVerificationPage() {
   const { can } = useAuth()
+  const { profile } = useLaboratory()
   const toast = useToast()
   const canRecord = can('balance.record')
   const canApprove = can('balance.approve')
@@ -506,7 +508,7 @@ export function BalanceVerificationPage() {
             </div>
             <div className="flex flex-col justify-center border-b border-slate-300 px-3 py-2 text-center lg:col-span-5 lg:border-b-0 lg:border-r">
               <div className="text-sm font-bold tracking-wide text-slate-900">
-                HEARTLAND ENGINEERING SERVICES LABORATORY
+                {(profile?.name || 'Laboratory').toUpperCase()}
               </div>
               <div className="text-xs font-semibold text-emerald-800">
                 PROCEDURES MANUAL — SECTION: TEST FORMS · BALANCE VERIFICATION

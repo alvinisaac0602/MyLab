@@ -10,6 +10,7 @@ import type { SessionUser } from '@shared/types'
 import { AppError } from './errors'
 import { assertReadProject } from './access'
 import { audit } from './audit'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { buildXlsxWorkbook, colLetter, type XlsxCell, type XlsxSheet } from './xlsxWriter'
 
 export interface AggPassing0063DbRow {
@@ -143,7 +144,8 @@ export function buildPassing0063Sheet(
   raw: AggregatePassing0063RawInput,
   res: AggregatePassing0063Result,
   sheetIndex: number,
-  totalCount: number
+  totalCount: number,
+  labHeading = 'LABORATORY'
 ): { sheet: XlsxSheet; meta: BuiltPassing0063Meta } {
   const sheetName = getPassing0063SheetName(row, sheetIndex, totalCount)
   const trials = raw.trials.length >= 2 ? raw.trials : [...raw.trials, { trialId: '2', initialDryMassAG: 0, dryMassAfterWashingBG: 0 }]
@@ -157,7 +159,7 @@ export function buildPassing0063Sheet(
 
   // Rows 1-4: Controlled Banner (HEL/TF/3-D)
   rows.push([
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     { value: `Document No: ${AGG_FA_PASSING_0063_DOC_META.formCode}`, style: 2 },
@@ -363,13 +365,14 @@ export function buildPassing0063SummarySheet(
     raw: AggregatePassing0063RawInput
     res: AggregatePassing0063Result
     meta: BuiltPassing0063Meta
-  }[]
+  }[],
+  labHeading = 'LABORATORY'
 ): XlsxSheet {
   const rows: (XlsxCell | string | number | null | undefined)[][] = []
   const first = records[0]
 
   rows.push([
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     null,
@@ -441,13 +444,14 @@ export function buildPassing0063SummarySheet(
 }
 
 export function generateAggPassing0063XlsxBuffer(
-  records: { row: AggPassing0063DbRow; raw: AggregatePassing0063RawInput; res: AggregatePassing0063Result }[]
+  records: { row: AggPassing0063DbRow; raw: AggregatePassing0063RawInput; res: AggregatePassing0063Result }[],
+  labHeading = 'LABORATORY'
 ): Buffer {
   const built = records.map((rec, idx) => {
-    const { sheet, meta } = buildPassing0063Sheet(rec.row, rec.raw, rec.res, idx, records.length)
+    const { sheet, meta } = buildPassing0063Sheet(rec.row, rec.raw, rec.res, idx, records.length, labHeading)
     return { ...rec, sheet, meta }
   })
-  const summarySheet = buildPassing0063SummarySheet(built)
+  const summarySheet = buildPassing0063SummarySheet(built, labHeading)
   return buildXlsxWorkbook([summarySheet, ...built.map((b) => b.sheet)])
 }
 
@@ -463,7 +467,8 @@ export function exportAggPassing0063Xlsx(
     return { row: r, raw, res }
   })
 
-  const buf = generateAggPassing0063XlsxBuffer(records)
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
+  const buf = generateAggPassing0063XlsxBuffer(records, labHeading)
   writeFileSync(targetPath, buf)
 
   const sheetsCount = 1 + records.length

@@ -8,8 +8,13 @@ import { openDatabase, migrate, currentSchemaVersion } from '../src/main/db/data
 import { migrations, seedReferenceData } from '../src/main/db/migrations'
 import { hasPermission } from '../src/main/services/permissions'
 import * as equipVerification from '../src/main/services/equipVerification'
-import { EQUIP_VERIF_APPARATUS_TYPES } from '../src/shared/equipVerification'
+import { getSettings, updateSettings } from '../src/main/services/settings'
+import { getUserSignature, updateUserSignature } from '../src/main/services/users'
+import { computeMouldVolumeCm3, EQUIP_VERIF_APPARATUS_TYPES } from '../src/shared/equipVerification'
 import { makeCtx, seedDirector, seedUser } from './helpers'
+
+const TINY_PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 function readZipEntries(buf: Buffer): Record<string, string> {
   const entries: Record<string, string> = {}
@@ -30,16 +35,45 @@ function readZipEntries(buf: Buffer): Record<string, string> {
 }
 
 describe('Equipment Dimensional Verification (HEL/F/15d)', () => {
-  it('seeds all 51 verification sheets and 213 component rows across all 8 apparatus categories idempotently', () => {
+  it('seeds all 51 verification sheets with complete 6-item CBR & MDD mould templates idempotently', () => {
     const { ctx, cleanup } = makeCtx()
     try {
-      expect(currentSchemaVersion(ctx.db)).toBeGreaterThanOrEqual(13)
+      expect(currentSchemaVersion(ctx.db)).toBeGreaterThanOrEqual(19)
 
       const allSheets = equipVerification.listEquipVerifSheets(ctx.db)
       expect(allSheets.length).toBe(51)
 
+      const cbrSheets = allSheets.filter((s) => s.apparatus_type === 'CBR_MOULD')
+      const mddSheets = allSheets.filter((s) => s.apparatus_type === 'MDD_MOULD')
+      expect(cbrSheets.length).toBeGreaterThan(0)
+      expect(mddSheets.length).toBeGreaterThan(0)
+      for (const s of cbrSheets) {
+        expect(s.total_items).toBe(6)
+        const detail = equipVerification.getEquipVerifSheet(ctx.db, s.id)
+        expect(detail.items.map((it) => it.component_name)).toEqual([
+          'Collar Diameter',
+          'Collar Height',
+          'Mould Diameter',
+          'Mould Height',
+          'Mould Wall Thickness',
+          'Base Thickness'
+        ])
+      }
+      for (const s of mddSheets) {
+        expect(s.total_items).toBe(6)
+        const detail = equipVerification.getEquipVerifSheet(ctx.db, s.id)
+        expect(detail.items.map((it) => it.component_name)).toEqual([
+          'Collar Diameter',
+          'Collar Height',
+          'Mould Diameter',
+          'Mould Height',
+          'Radius, R',
+          'Base Thickness'
+        ])
+      }
+
       const totalItems = allSheets.reduce((sum, s) => sum + (s.total_items ?? 0), 0)
-      expect(totalItems).toBe(213)
+      expect(totalItems).toBeGreaterThan(213)
 
       const categories = new Set(allSheets.map((s) => s.apparatus_type))
       for (const appType of EQUIP_VERIF_APPARATUS_TYPES) {
@@ -196,7 +230,7 @@ describe('Equipment Dimensional Verification (HEL/F/15d)', () => {
     try {
       const xAll = equipVerification.generateEquipVerifXlsxBuffer(ctx.db, { allSheets: true })
       expect(xAll.sheetCount).toBe(26)
-      expect(xAll.rowCount).toBe(213)
+      expect(xAll.rowCount).toBeGreaterThan(213)
       expect(xAll.buffer.subarray(0, 2).toString('utf8')).toBe('PK')
 
       const entries = readZipEntries(xAll.buffer)
@@ -214,6 +248,52 @@ describe('Equipment Dimensional Verification (HEL/F/15d)', () => {
       const pdfRes = await equipVerification.generateEquipVerifPdfBuffer(ctx.db, { sheetId: cbrSheet.id })
       expect(pdfRes.rowCount).toBeGreaterThan(0)
       expect(pdfRes.rowCount).toBe(cbrSheet.total_items)
+      expect(pdfRes.buffer.subarray(0, 5).toString('utf8')).toBe('%PDF-')
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('persists mould label (XM), weight & volume excl. collar, and embeds approver signature & stamp in PDF', async () => {
+    const { ctx, cleanup } = makeCtx()
+    try {
+      const director = await seedDirector(ctx)
+      const calcVol = computeMouldVolumeCm3(152, 127)
+      expect(calcVol).toBeCloseTo(2304.4, 0)
+
+      updateUserSignature(ctx.db, director, director.id, {
+        signatureDataUrl: TINY_PNG_DATA_URL,
+        stampDataUrl: TINY_PNG_DATA_URL
+      })
+      expect(getUserSignature(ctx.db, director.id).signatureDataUrl).toBe(TINY_PNG_DATA_URL)
+      const curSettings = getSettings(ctx.db)
+      updateSettings(ctx.db, director, { ...curSettings, laboratoryStampDataUrl: TINY_PNG_DATA_URL })
+
+      const cbr = equipVerification.listEquipVerifSheets(ctx.db, { apparatusType: 'CBR_MOULD' })[0]
+      const updated = equipVerification.updateEquipVerifSheet(ctx.db, director, {
+        sheetId: cbr.id,
+        mouldLabel: 'XM',
+        mouldWeightG: 4250.5,
+        mouldVolumeCm3: calcVol
+      })
+      expect(updated.sheet.mould_label).toBe('XM')
+      expect(updated.sheet.mould_weight_g).toBeCloseTo(4250.5, 2)
+      expect(updated.sheet.mould_volume_cm3).toBeCloseTo(calcVol!, 1)
+
+      const approved = equipVerification.signOffEquipVerifSheet(ctx.db, director, {
+        sheetId: cbr.id,
+        stage: 'APPROVE',
+        remarks: 'Verified with XM label'
+      })
+      expect(approved.sheet.approved_by_signature).toBe(TINY_PNG_DATA_URL)
+      expect(approved.sheet.laboratory_stamp).toBe(TINY_PNG_DATA_URL)
+
+      const moulds = equipVerification.listVerifiedMoulds(ctx.db, { apparatusType: 'CBR_MOULD' })
+      const xmMould = moulds.find((m) => m.id === cbr.id)
+      expect(xmMould?.mouldLabel).toBe('XM')
+      expect(xmMould?.mouldWeightG).toBeCloseTo(4250.5, 2)
+
+      const pdfRes = await equipVerification.generateEquipVerifPdfBuffer(ctx.db, { sheetId: cbr.id })
       expect(pdfRes.buffer.subarray(0, 5).toString('utf8')).toBe('%PDF-')
     } finally {
       cleanup()

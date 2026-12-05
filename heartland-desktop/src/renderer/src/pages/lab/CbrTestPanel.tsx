@@ -1,6 +1,7 @@
-import { Fragment, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import type { VerifiedMouldOption } from '@shared/equipVerification'
 import type {
   CbrEffortSpecimenInput,
   CbrMode,
@@ -10,6 +11,7 @@ import type {
   LinkedProctorReference,
   MoistureTrialInput
 } from '@shared/lab'
+import { call } from '../../api'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, StatusBadge } from '../../components/ui'
 import { useDraftAutosave } from '../../utils/testDrafts'
@@ -138,6 +140,19 @@ export function CbrTestPanel({
   const [beforeTrials, setBeforeTrials] = useState<MoistureTrialInput[]>(
     () => init.beforeSoakingMoistureTrials ?? DEFAULT_CBR_INPUT.beforeSoakingMoistureTrials!
   )
+  const [verifiedMoulds, setVerifiedMoulds] = useState<VerifiedMouldOption[]>([])
+
+  useEffect(() => {
+    let active = true
+    call<VerifiedMouldOption[]>('equipVerif:moulds:list', {})
+      .then((list) => {
+        if (active) setVerifiedMoulds(list)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
   const [penetrations] = useState<number[]>(
     () => init.penetrationsMm ?? DEFAULT_CBR_INPUT.penetrationsMm!
   )
@@ -673,16 +688,44 @@ export function CbrTestPanel({
                     <td className="border border-slate-300 bg-slate-100 px-2 py-1 font-semibold">Mould No.</td>
                     {specimens.map((sp, sIdx) => (
                       <td key={sIdx} className={`border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
-                        <input
-                          className={txtCls}
-                          disabled={!canEdit}
-                          data-sheet="den"
-                          data-col={sIdx}
-                          data-row={0}
-                          onKeyDown={(e) => handleCellKey(e, 'den', sIdx, 0)}
-                          value={sp.mouldNo}
-                          onChange={(e) => updateSpec(sIdx, { mouldNo: e.target.value })}
-                        />
+                        <div className="flex flex-col">
+                          <input
+                            className={txtCls}
+                            disabled={!canEdit}
+                            data-sheet="den"
+                            data-col={sIdx}
+                            data-row={0}
+                            onKeyDown={(e) => handleCellKey(e, 'den', sIdx, 0)}
+                            value={sp.mouldNo}
+                            onChange={(e) => updateSpec(sIdx, { mouldNo: e.target.value })}
+                          />
+                          {canEdit && verifiedMoulds.length > 0 && (
+                            <select
+                              className="w-full border-t border-slate-200 bg-slate-50 px-1 py-0.5 text-[10px] text-slate-600 outline-none"
+                              value=""
+                              title="Pick verified mould (fills label, weight & volume excl. collar)"
+                              onChange={(e) => {
+                                const m = verifiedMoulds.find((v) => String(v.id) === e.target.value)
+                                if (!m) return
+                                const patch: Partial<CbrEffortSpecimenInput> = {
+                                  mouldNo: m.mouldLabel || m.equipmentCode
+                                }
+                                if (m.mouldWeightG != null) patch.mouldMassG = m.mouldWeightG
+                                if (m.mouldVolumeCm3 != null) patch.mouldVolumeCm3 = m.mouldVolumeCm3
+                                updateSpec(sIdx, patch)
+                              }}
+                            >
+                              <option value="">Verified mould…</option>
+                              {verifiedMoulds.map((m) => (
+                                <option key={m.id} value={String(m.id)}>
+                                  {m.mouldLabel ? `${m.mouldLabel} (${m.equipmentCode})` : m.equipmentCode}
+                                  {m.mouldWeightG != null ? ` · ${m.mouldWeightG}g` : ''}
+                                  {m.mouldVolumeCm3 != null ? ` · ${m.mouldVolumeCm3}cm³` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
                       </td>
                     ))}
                   </tr>

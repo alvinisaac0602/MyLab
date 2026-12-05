@@ -129,7 +129,7 @@ export function recoverCacheSafely(opts: {
   })
 
   if (opts.hasOtherInstanceRunning?.()) {
-    const detail = 'Another Heartland Desktop process is running and holding cache locks.'
+    const detail = 'Another MyLab process is running and holding cache locks.'
     opts.logger.warn('cache', 'other_instance_running', detail, {
       sessionDataDir: opts.sessionDataDir,
       lockedPaths: initial.lockedPaths

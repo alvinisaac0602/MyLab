@@ -1,5 +1,9 @@
 import type { Db } from './database'
-import type { EquipVerifApparatusType } from '@shared/equipVerification'
+import {
+  EQUIP_VERIF_TEMPLATES,
+  MDD_MOULD_1L_TEMPLATE,
+  type EquipVerifApparatusType
+} from '@shared/equipVerification'
 
 export interface EquipVerifSeedItem {
   component_name: string
@@ -3041,6 +3045,80 @@ export const HEL_F_15D_SEED_SHEETS: readonly EquipVerifSeedSheet[] = [
   }
 ] as const
 
+export function ensureMouldVerificationComponents(db: Db, targetSheetId?: number): void {
+  const mouldSheets = (
+    targetSheetId !== undefined
+      ? db
+          .prepare(
+            `SELECT id, apparatus_type, sheet_group
+             FROM equip_verification_sheets
+             WHERE id = ? AND apparatus_type IN ('CBR_MOULD', 'MDD_MOULD')`
+          )
+          .all(targetSheetId)
+      : db
+          .prepare(
+            `SELECT id, apparatus_type, sheet_group
+             FROM equip_verification_sheets
+             WHERE apparatus_type IN ('CBR_MOULD', 'MDD_MOULD')`
+          )
+          .all()
+  ) as { id: number; apparatus_type: 'CBR_MOULD' | 'MDD_MOULD'; sheet_group: string }[]
+
+  if (mouldSheets.length === 0) return
+
+  const selectItems = db.prepare(
+    'SELECT id, component_name, recommended_spec, sort_order FROM equip_verification_items WHERE sheet_id = ? ORDER BY sort_order ASC, id ASC'
+  )
+  const insertItem = db.prepare(`
+    INSERT INTO equip_verification_items (
+      sheet_id, sort_order, component_name, unit, measured_value, recommended_spec,
+      min_limit, max_limit, secondary_measured, secondary_recommended, secondary_min, secondary_max
+    ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, NULL, ?, ?, ?)
+  `)
+  const updateSort = db.prepare('UPDATE equip_verification_items SET sort_order = ? WHERE id = ?')
+
+  for (const sheet of mouldSheets) {
+    const existing = selectItems.all(sheet.id) as {
+      id: number
+      component_name: string
+      recommended_spec: string
+      sort_order: number
+    }[]
+    const is1L =
+      sheet.apparatus_type === 'MDD_MOULD' &&
+      (sheet.sheet_group.includes('105') || existing.some((it) => it.recommended_spec.includes('105')))
+    const template = is1L ? MDD_MOULD_1L_TEMPLATE : EQUIP_VERIF_TEMPLATES[sheet.apparatus_type]
+
+    const existingByName = new Map<string, { id: number; sort_order: number }>()
+    for (const it of existing) {
+      existingByName.set(it.component_name.trim().toLowerCase(), { id: it.id, sort_order: it.sort_order })
+    }
+
+    template.forEach((comp, idx) => {
+      const key = comp.component_name.trim().toLowerCase()
+      const hit = existingByName.get(key)
+      if (hit) {
+        if (hit.sort_order !== idx + 1) {
+          updateSort.run(idx + 1, hit.id)
+        }
+      } else {
+        insertItem.run(
+          sheet.id,
+          idx + 1,
+          comp.component_name,
+          comp.unit,
+          comp.recommended_spec,
+          comp.min_limit,
+          comp.max_limit,
+          comp.secondary_recommended ?? null,
+          comp.secondary_min ?? null,
+          comp.secondary_max ?? null
+        )
+      }
+    })
+  }
+}
+
 export function seedEquipVerificationData(db: Db): void {
   const tableExists = db
     .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'equip_verification_sheets'")
@@ -3050,50 +3128,53 @@ export function seedEquipVerificationData(db: Db): void {
   const seeded = db
     .prepare("SELECT value FROM application_settings WHERE key = 'seed.equipVerificationApril2025'")
     .get() as { value: string } | undefined
-  if (seeded?.value === '1') return
 
-  const existingCount = (
-    db.prepare('SELECT COUNT(*) AS n FROM equip_verification_sheets').get() as { n: number }
-  ).n
+  if (seeded?.value !== '1') {
+    const existingCount = (
+      db.prepare('SELECT COUNT(*) AS n FROM equip_verification_sheets').get() as { n: number }
+    ).n
 
-  if (existingCount === 0) {
-    const insSheet = db.prepare(`
-      INSERT INTO equip_verification_sheets (
-        apparatus_type, sheet_group, equipment_code, verification_date, verified_by_name,
-        doc_no, issue_no, rev_no, effective_date, revision_date, status, remarks
-      ) VALUES (?, ?, ?, ?, ?, 'HEL/F/15d', '2', '1', '2023-05-01', '2025-04-30', 'OPEN', '')
-    `)
+    if (existingCount === 0) {
+      const insSheet = db.prepare(`
+        INSERT INTO equip_verification_sheets (
+          apparatus_type, sheet_group, equipment_code, verification_date, verified_by_name,
+          doc_no, issue_no, rev_no, effective_date, revision_date, status, remarks
+        ) VALUES (?, ?, ?, ?, ?, 'HEL/F/15d', '2', '1', '2023-05-01', '2025-04-30', 'OPEN', '')
+      `)
 
-    const insItem = db.prepare(`
-      INSERT INTO equip_verification_items (
-        sheet_id, sort_order, component_name, unit, measured_value, recommended_spec,
-        min_limit, max_limit, secondary_measured, secondary_recommended, secondary_min, secondary_max
-      ) VALUES (
-        @sheet_id, @sort_order, @component_name, @unit, @measured_value, @recommended_spec,
-        @min_limit, @max_limit, @secondary_measured, @secondary_recommended, @secondary_min, @secondary_max
-      )
-    `)
+      const insItem = db.prepare(`
+        INSERT INTO equip_verification_items (
+          sheet_id, sort_order, component_name, unit, measured_value, recommended_spec,
+          min_limit, max_limit, secondary_measured, secondary_recommended, secondary_min, secondary_max
+        ) VALUES (
+          @sheet_id, @sort_order, @component_name, @unit, @measured_value, @recommended_spec,
+          @min_limit, @max_limit, @secondary_measured, @secondary_recommended, @secondary_min, @secondary_max
+        )
+      `)
 
-    for (const s of HEL_F_15D_SEED_SHEETS) {
-      const res = insSheet.run(
-        s.apparatus_type,
-        s.sheet_group,
-        s.equipment_code,
-        s.verification_date,
-        s.verified_by_name
-      )
-      const sheetId = Number(res.lastInsertRowid)
-      s.items.forEach((item, idx) => {
-        insItem.run({
-          sheet_id: sheetId,
-          sort_order: idx + 1,
-          ...item
-        } as unknown as Record<string, string | number | null>)
-      })
+      for (const s of HEL_F_15D_SEED_SHEETS) {
+        const res = insSheet.run(
+          s.apparatus_type,
+          s.sheet_group,
+          s.equipment_code,
+          s.verification_date,
+          s.verified_by_name
+        )
+        const sheetId = Number(res.lastInsertRowid)
+        s.items.forEach((item, idx) => {
+          insItem.run({
+            sheet_id: sheetId,
+            sort_order: idx + 1,
+            ...item
+          } as unknown as Record<string, string | number | null>)
+        })
+      }
     }
+
+    db.prepare(
+      "INSERT OR REPLACE INTO application_settings (key, value) VALUES ('seed.equipVerificationApril2025', '1')"
+    ).run()
   }
 
-  db.prepare(
-    "INSERT OR REPLACE INTO application_settings (key, value) VALUES ('seed.equipVerificationApril2025', '1')"
-  ).run()
+  ensureMouldVerificationComponents(db)
 }

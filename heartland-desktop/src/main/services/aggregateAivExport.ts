@@ -11,6 +11,7 @@ import type { SessionUser } from '@shared/types'
 import { AppError } from './errors'
 import { assertReadProject } from './access'
 import { audit } from './audit'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { buildXlsxWorkbook, colLetter, type XlsxCell, type XlsxSheet } from './xlsxWriter'
 
 export interface AggAivDbRow {
@@ -163,7 +164,8 @@ export function buildAivSheet(
   row: AggAivDbRow,
   raw: AggregateAivRawInput,
   res: AcvAivResult,
-  sheetIndex: number
+  sheetIndex: number,
+  labHeading = 'LABORATORY'
 ): XlsxSheet {
   const sheetName = `${sheetIndex + 1}. AIV ${row.sample_reference.replace(/[\\/*?:[\]]/g, '').slice(0, 18)}`
   const trials = raw.trials.length > 0 ? raw.trials : defaultAivTrials()
@@ -179,7 +181,7 @@ export function buildAivSheet(
   // Rows 1-4: Controlled Document Banner (HEL/TF/2-G)
   rows.push([
     null,
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     { value: 'Document No:', style: 2 },
     { value: AGG_AIV_DOC_META.formCode, style: 2 }
@@ -414,12 +416,13 @@ export function buildAivSheet(
 }
 
 export function buildAivSummarySheet(
-  records: { row: AggAivDbRow; raw: AggregateAivRawInput; res: AcvAivResult }[]
+  records: { row: AggAivDbRow; raw: AggregateAivRawInput; res: AcvAivResult }[],
+  labHeading = 'LABORATORY'
 ): XlsxSheet {
   const rows: (XlsxCell | string | number | null | undefined)[][] = []
 
   rows.push([
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     null,
@@ -459,11 +462,12 @@ export function buildAivSummarySheet(
 }
 
 export function generateAggAivXlsxBuffer(
-  records: { row: AggAivDbRow; raw: AggregateAivRawInput; res: AcvAivResult }[]
+  records: { row: AggAivDbRow; raw: AggregateAivRawInput; res: AcvAivResult }[],
+  labHeading = 'LABORATORY'
 ): Buffer {
-  const sheets: XlsxSheet[] = [buildAivSummarySheet(records)]
+  const sheets: XlsxSheet[] = [buildAivSummarySheet(records, labHeading)]
   records.forEach((rec, idx) => {
-    sheets.push(buildAivSheet(rec.row, rec.raw, rec.res, idx))
+    sheets.push(buildAivSheet(rec.row, rec.raw, rec.res, idx, labHeading))
   })
   return buildXlsxWorkbook(sheets)
 }
@@ -479,8 +483,8 @@ export function exportAggAivXlsx(
     const { raw, res } = resolveAivData(r)
     return { row: r, raw, res }
   })
-
-  const buf = generateAggAivXlsxBuffer(records)
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
+  const buf = generateAggAivXlsxBuffer(records, labHeading)
   writeFileSync(targetPath, buf)
 
   const sheetsCount = 1 + records.length

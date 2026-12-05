@@ -1,4 +1,5 @@
 import type { PermissionKey, RoleName } from './permissions'
+import type { LaboratoryProfile } from './laboratoryProfile'
 import type { ProjectTestingScheduleItem } from './workflow'
 
 export interface SessionUser {
@@ -11,6 +12,11 @@ export interface SessionUser {
   laboratoryId?: number
 }
 
+export interface UserSignatureProfile {
+  signatureDataUrl: string | null
+  stampDataUrl: string | null
+}
+
 export interface UserRecord {
   id: number
   username: string
@@ -20,6 +26,8 @@ export interface UserRecord {
   isActive: boolean
   lastLoginAt: string | null
   createdAt: string
+  signatureDataUrl?: string | null
+  stampDataUrl?: string | null
   overrides: { permission: PermissionKey; granted: boolean }[]
   permissions: PermissionKey[]
 }
@@ -50,6 +58,9 @@ export interface AppSettings {
   autoDownloadUpdates: boolean
   updateChannel: 'stable' | 'beta'
   customUpdateFeedUrl: string
+  laboratoryStampDataUrl: string
+  activeLaboratoryId?: number
+  laboratoryProfile?: LaboratoryProfile
 }
 
 export interface BackupRecord {

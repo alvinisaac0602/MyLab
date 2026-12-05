@@ -14,6 +14,7 @@ import { assertReadProject, projectScope } from './access'
 import { audit } from './audit'
 import { requirePermission } from './permissions'
 import { getSettings } from './settings'
+import { lookupUserSignature } from './users'
 import { getProject } from './projects'
 import { listBoreholes, listLocations } from './sitedata'
 import { listSamples } from './samples'
@@ -359,6 +360,10 @@ export async function generateReport(
       ).m + 1
     : 1
 
+  const prepProfile = lookupUserSignature(db, { fullName: preparedBy })
+  const chkProfile = lookupUserSignature(db, { fullName: checkedBy })
+  const appProfile = lookupUserSignature(db, { fullName: approvedBy })
+
   const signOff: ReportSignOff = {
     reportReference: reportRef,
     revisionNo: nextRev,
@@ -367,7 +372,12 @@ export async function generateReport(
     preparedBy,
     checkedBy,
     approvedBy,
-    notes: d.notes
+    notes: d.notes,
+    preparedBySignature: prepProfile.signatureDataUrl,
+    checkedBySignature: chkProfile.signatureDataUrl,
+    approvedBySignature: appProfile.signatureDataUrl,
+    approvedByStamp: appProfile.stampDataUrl,
+    laboratoryStamp: settings.laboratoryStampDataUrl || null
   }
 
   let pdfBuffer: Buffer

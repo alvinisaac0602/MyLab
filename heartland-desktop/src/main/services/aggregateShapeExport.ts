@@ -16,6 +16,7 @@ import type { SessionUser } from '@shared/types'
 import { AppError } from './errors'
 import { assertReadProject } from './access'
 import { audit } from './audit'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { buildXlsxWorkbook, type XlsxCell, type XlsxSheet } from './xlsxWriter'
 
 export interface AggShapeDbRow {
@@ -226,7 +227,8 @@ export function buildShapeSheet(
   row: AggShapeDbRow,
   raw: FlakinessRawInput | ElongationRawInput,
   res: ShapeIndexResult,
-  sheetIndex: number
+  sheetIndex: number,
+  labHeading = 'LABORATORY'
 ): XlsxSheet {
   const sheetName = `${sheetIndex + 1}. FI EI ${row.sample_reference.replace(/[\\/*?:[\]]/g, '').slice(0, 16)}`
   const isElongPrimary = res.indexKind === 'ELONGATION'
@@ -254,7 +256,7 @@ export function buildShapeSheet(
   // Row 1-4: Controlled Document Banner (HEL/TF/2-E)
   rows.push([
     null,
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     null,
@@ -640,12 +642,13 @@ export function buildShapeSheet(
 }
 
 export function buildShapeSummarySheet(
-  records: { row: AggShapeDbRow; raw: FlakinessRawInput | ElongationRawInput; res: ShapeIndexResult }[]
+  records: { row: AggShapeDbRow; raw: FlakinessRawInput | ElongationRawInput; res: ShapeIndexResult }[],
+  labHeading = 'LABORATORY'
 ): XlsxSheet {
   const rows: (XlsxCell | string | number | null | undefined)[][] = []
 
   rows.push([
-    { value: 'HEARTLAND ENGINEERING SERVICES LABORATORY', style: 1 },
+    { value: labHeading, style: 1 },
     null,
     null,
     null,
@@ -688,11 +691,12 @@ export function buildShapeSummarySheet(
 }
 
 export function generateAggShapeXlsxBuffer(
-  records: { row: AggShapeDbRow; raw: FlakinessRawInput | ElongationRawInput; res: ShapeIndexResult }[]
+  records: { row: AggShapeDbRow; raw: FlakinessRawInput | ElongationRawInput; res: ShapeIndexResult }[],
+  labHeading = 'LABORATORY'
 ): Buffer {
-  const sheets: XlsxSheet[] = [buildShapeSummarySheet(records)]
+  const sheets: XlsxSheet[] = [buildShapeSummarySheet(records, labHeading)]
   records.forEach((rec, idx) => {
-    sheets.push(buildShapeSheet(rec.row, rec.raw, rec.res, idx))
+    sheets.push(buildShapeSheet(rec.row, rec.raw, rec.res, idx, labHeading))
   })
   return buildXlsxWorkbook(sheets)
 }
@@ -709,7 +713,8 @@ export function exportAggShapeXlsx(
     return { row: r, raw, res }
   })
 
-  const buf = generateAggShapeXlsxBuffer(records)
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
+  const buf = generateAggShapeXlsxBuffer(records, labHeading)
   writeFileSync(targetPath, buf)
 
   const sheetsCount = 1 + records.length

@@ -12,17 +12,21 @@ import {
 } from './reliability/startupHealth'
 import { applyElectronStoragePaths, resolveStorageLayout } from './reliability/storageLayout'
 import { runAutoBackupIfDue } from './services/backup'
+import { ensureDemoEnvironmentSeeded } from './services/demoEnvironment'
 import { UpdateManager } from './services/updater'
+
+const isDemoMode = process.argv.includes('--demo') || process.env['MYLAB_DEMO_MODE'] === '1'
 
 const layout = resolveStorageLayout({
   isPackaged: app.isPackaged,
   appDataDir: app.getPath('appData'),
   localAppDataDir: process.env['LOCALAPPDATA'] || app.getPath('appData'),
-  overrideUserDataDir: process.env['HEARTLAND_DATA_DIR']
+  overrideUserDataDir: process.env['HEARTLAND_DATA_DIR'],
+  demoMode: isDemoMode
 })
 
 // Must run before app.whenReady(): separates session cache from durable database & config,
-// and isolates dev sessions from installed production data unless HEARTLAND_DATA_DIR is set.
+// and isolates dev/demo sessions from installed production data unless HEARTLAND_DATA_DIR is set.
 applyElectronStoragePaths(app, layout)
 
 const logger = new ReliabilityLogger(layout.logsDir)
@@ -33,9 +37,9 @@ let backupInterval: ReturnType<typeof setInterval> | undefined
 let latestStartupReport: StartupHealthReport | null = null
 let startupCompletedCleanly = false
 
-const gotLock = process.env['HEARTLAND_DATA_DIR'] ? true : app.requestSingleInstanceLock()
+const gotLock = isDemoMode || process.env['HEARTLAND_DATA_DIR'] ? true : app.requestSingleInstanceLock()
 if (!gotLock) {
-  logger.info('startup', 'single_instance_handoff', 'Second instance detected; focusing existing Heartland window and exiting.')
+  logger.info('startup', 'single_instance_handoff', 'Second instance detected; focusing existing MyLab window and exiting.')
   app.quit()
 }
 
@@ -55,7 +59,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 600,
     show: false,
-    title: 'Heartland Desktop',
+    title: isDemoMode ? 'MyLab – Demo Environment' : 'MyLab – Laboratory Management System',
     backgroundColor: '#f8fafc',
     ...(isMac
       ? { titleBarStyle: 'hiddenInset' as const }
@@ -112,8 +116,8 @@ function createWindow(): void {
         }
       ],
       actionsAttempted: ['Logged renderer load failure diagnostics'],
-      userSummary: `The Heartland user interface failed to load cleanly (${desc}).`,
-      recommendedAction: 'Click Retry Startup. If this repeats, Export Diagnostic Logs and reinstall Heartland Desktop.'
+      userSummary: `The MyLab user interface failed to load cleanly (${desc}).`,
+      recommendedAction: 'Click Retry Startup. If this repeats, Export Diagnostic Logs and reinstall MyLab.'
     }
     showRecoveryWindow({
       report,
@@ -132,6 +136,26 @@ function createWindow(): void {
   })
 
   win.webContents.on('will-attach-webview', (e) => e.preventDefault())
+  win.webContents.on('context-menu', (_e, params) => {
+    const template: Electron.MenuItemConstructorOptions[] = []
+    if (params.isEditable) {
+      template.push(
+        { label: 'Undo', role: 'undo', enabled: params.editFlags.canUndo },
+        { label: 'Redo', role: 'redo', enabled: params.editFlags.canRedo },
+        { type: 'separator' },
+        { label: 'Cut', role: 'cut', enabled: params.editFlags.canCut },
+        { label: 'Copy', role: 'copy', enabled: params.editFlags.canCopy },
+        { label: 'Paste', role: 'paste', enabled: params.editFlags.canPaste },
+        { type: 'separator' },
+        { label: 'Select All', role: 'selectAll', enabled: params.editFlags.canSelectAll }
+      )
+    } else if (params.selectionText.trim().length > 0) {
+      template.push({ label: 'Copy', role: 'copy' })
+    }
+    if (template.length > 0) {
+      Menu.buildFromTemplate(template).popup({ window: win })
+    }
+  })
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
@@ -145,7 +169,7 @@ function createWindow(): void {
   else void win.loadFile(getRendererEntryPath())
 }
 
-function startApplication(): void {
+async function startApplication(): Promise<void> {
   const requiredResources = [getPreloadPath(), ...(process.env['ELECTRON_RENDERER_URL'] ? [] : [getRendererEntryPath()])]
   const health = runStartupHealthChecks({
     layout,
@@ -169,13 +193,22 @@ function startApplication(): void {
   try {
     markActiveSessionStarted(layout)
     ctx?.close()
-    ctx = new AppContext(layout.userDataDir)
+    ctx = new AppContext(layout.userDataDir, {
+      isDemoMode,
+      storageMode: layout.mode,
+      dbFileName: isDemoMode ? 'mylab-demo.sqlite' : 'heartland.sqlite'
+    })
+    if (isDemoMode) {
+      await ensureDemoEnvironmentSeeded(ctx)
+    }
     updater?.dispose()
     updater = new UpdateManager(ctx, { logger })
     registerIpc(ctx, updater, { logger, getStartupReport: () => latestStartupReport })
     startupCompletedCleanly = true
     createWindow()
-    updater.start()
+    if (!isDemoMode) {
+      updater.start()
+    }
 
     if (backupInterval) clearInterval(backupInterval)
     const tick = () => runAutoBackupIfDue(ctx!).catch((e) => logger.error('database', 'auto_backup_failed', (e as Error).message))
@@ -188,7 +221,7 @@ function startApplication(): void {
       ...health,
       ok: false,
       highestSeverity: 'CRITICAL',
-      userSummary: `Heartland could not initialize the laboratory database: ${msg}`,
+      userSummary: `MyLab could not initialize the laboratory database: ${msg}`,
       recommendedAction:
         'Review the diagnostics below or Export Diagnostic Logs before making changes. Your existing database backups remain preserved.'
     }
@@ -215,10 +248,10 @@ if (gotLock) {
 
   app
     .whenReady()
-    .then(() => {
+    .then(async () => {
       Menu.setApplicationMenu(null)
       session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false))
-      startApplication()
+      await startApplication()
 
       app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0 && startupCompletedCleanly) createWindow()
@@ -241,7 +274,7 @@ if (gotLock) {
   })
 
   app.on('will-quit', () => {
-    logger.info('shutdown', 'app_shutting_down', 'Closing Heartland Desktop cleanly')
+    logger.info('shutdown', 'app_shutting_down', 'Closing MyLab cleanly')
     try {
       if (backupInterval) clearInterval(backupInterval)
       updater?.dispose()

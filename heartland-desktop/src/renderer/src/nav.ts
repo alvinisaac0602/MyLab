@@ -5,7 +5,6 @@ import {
   MapPinned,
   FlaskConical,
   TestTubes,
-  Calculator,
   ShieldCheck,
   FileText,
   Users,
@@ -48,7 +47,7 @@ export const NAV: NavModule[] = [
     path: '/projects',
     label: 'Projects',
     icon: FolderKanban,
-    description: 'Project home: open active projects, add tests, analyze results & generate reports.',
+    description: 'Project home: open active projects, add tests & generate reports.',
     keywords: ['home', 'sites', 'contracts', 'investigations', 'boreholes']
   },
   {
@@ -88,14 +87,6 @@ export const NAV: NavModule[] = [
     description: 'Sieve analysis, Atterberg limits, CBR, Proctor compaction, moisture, SG, UCS and concrete cubes.',
     badge: '25 Tests',
     keywords: ['psd', 'sieve', 'atterberg', 'cbr', 'proctor', 'crushing', 'concrete', 'cubes']
-  },
-  {
-    path: '/analysis',
-    label: 'Engineering Analysis',
-    icon: Calculator,
-    anyOf: ['results.review', 'results.approve', 'reports.generate', 'standards.manage'],
-    description: 'Standards registry, calculation engines, USCS classification, specs and geotechnical interpretations.',
-    keywords: ['uscs', 'specs', 'soil classification', 'standards']
   },
   {
     path: '/qa',
@@ -188,32 +179,38 @@ export const NAV: NavModule[] = [
  * Role-friendly navigation structure: primary workspace items upfront,
  * secondary registers and compliance tools cleanly collapsible.
  */
+const navByPath = (path: string): NavModule => {
+  const item = NAV.find((n) => n.path === path)
+  if (!item) throw new Error(`Missing nav item for ${path}`)
+  return item
+}
+
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: 'workspace',
     title: 'Workspace',
     defaultOpen: true,
-    items: [NAV[0], NAV[1], NAV[7], NAV[13], NAV[2]]
+    items: ['/projects', '/dashboard', '/qa', '/reports', '/clients'].map(navByPath)
   },
   {
     id: 'registers',
     title: 'Testing Registers',
     collapsible: true,
     defaultOpen: false,
-    items: [NAV[4], NAV[5], NAV[3], NAV[6]]
+    items: ['/field', '/laboratory', '/samples'].map(navByPath)
   },
   {
     id: 'quality',
     title: 'Equipment & Quality',
     collapsible: true,
     defaultOpen: false,
-    items: [NAV[9], NAV[10], NAV[11], NAV[12], NAV[8]]
+    items: ['/inventory', '/environment', '/balance-verification', '/equipment-verification', '/quality'].map(navByPath)
   },
   {
     id: 'admin',
     title: 'System',
     collapsible: true,
     defaultOpen: true,
-    items: [NAV[14], NAV[16], NAV[15]]
+    items: ['/users', '/backup', '/settings'].map(navByPath)
   }
 ]

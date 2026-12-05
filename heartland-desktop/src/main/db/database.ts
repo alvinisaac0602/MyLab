@@ -11,6 +11,7 @@ export interface MigrateOptions {
   backupDir?: string
   appVersion?: string
   migrationsList?: Migration[]
+  skipHeartlandOperationalSeeds?: boolean
 }
 
 export function openDatabase(file: string): Db {
@@ -80,7 +81,7 @@ export function migrate(db: Db, options: MigrateOptions = {}): number {
   const latest = list[list.length - 1].version
   if (current > latest) {
     throw new Error(
-      `Database schema version ${current} is newer than this application supports (${latest}). Update Heartland.`
+      `Database schema version ${current} is newer than this version of MyLab supports (${latest}). Please update MyLab.`
     )
   }
 
@@ -128,7 +129,7 @@ export function migrate(db: Db, options: MigrateOptions = {}): number {
       }
     }
 
-    seedReferenceData(db)
+    seedReferenceData(db, { skipHeartlandOperationalSeeds: options.skipHeartlandOperationalSeeds })
 
     if (pending.length > 0) {
       const finalVer = currentSchemaVersion(db)
@@ -276,7 +277,7 @@ export function probeDatabaseHealth(
         incompatibleSchema: true,
         integrityOk: true,
         writable: false,
-        detail: `Database schema version v${schemaVersion} is newer than this version of Heartland supports (v${maxSupportedVersion}). Install the latest Heartland release to open this database safely.`
+        detail: `Database schema version v${schemaVersion} is newer than this version of MyLab supports (v${maxSupportedVersion}). Install the latest MyLab release to open this database safely.`
       }
     }
 

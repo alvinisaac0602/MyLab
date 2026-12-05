@@ -250,6 +250,88 @@ describe('HEL/EI/31 Inventory Management & Migration v10', () => {
       cleanup()
     }
   })
+
+  it('requires every active item to be checked & updated during monthly inventory audit before sign-off', async () => {
+    const { ctx, cleanup } = makeCtx()
+    try {
+      const director = await seedDirector(ctx)
+      const currentYm = new Date().toISOString().slice(0, 7)
+
+      const initialSummary = inventory.getInventorySummary(ctx.db)
+      expect(initialSummary.monthlyCheck.status).toBe('NOT_STARTED')
+      expect(initialSummary.monthlyCheck.currentPeriodYm).toBe(currentYm)
+      expect(initialSummary.monthlyCheck.remainingItems).toBe(164)
+
+      const started = inventory.startOrGetMonthlyAudit(ctx.db, director, { periodYm: currentYm })
+      expect(started.audit.status).toBe('IN_PROGRESS')
+      expect(started.audit.total_items).toBe(164)
+      expect(started.audit.checked_items).toBe(0)
+      expect(started.lines.length).toBe(164)
+
+      // Check and update one item with adjusted quantity & condition
+      const firstLine = started.lines[0]
+      const afterOne = inventory.checkMonthlyAuditItem(ctx.db, director, {
+        auditId: started.audit.id,
+        inventoryItemId: firstLine.inventory_item_id,
+        countedQty: firstLine.expected_qty + 2,
+        verifiedLocation: firstLine.previous_location,
+        verifiedCondition: 'Verified good during monthly check',
+        remarks: 'Found 2 extra units in store'
+      })
+      expect(afterOne.audit.checked_items).toBe(1)
+      expect(afterOne.audit.discrepancy_items).toBe(1)
+
+      const liveUpdated = inventory.getInventoryItem(ctx.db, firstLine.inventory_item_id)
+      expect(liveUpdated.item.current_qty).toBe(firstLine.expected_qty + 2)
+      expect(liveUpdated.item.condition).toBe('Verified good during monthly check')
+      expect(liveUpdated.item.last_counted_at).toBeTruthy()
+      expect(liveUpdated.movements[0].reference_no).toBe(`MONTHLY-${currentYm}`)
+
+      // Completion MUST be blocked while 163 items are still unchecked
+      expect(() =>
+        inventory.completeMonthlyAudit(ctx.db, director, { auditId: started.audit.id })
+      ).toThrow(/163 item\(s\) still unchecked/)
+
+      // Bulk verify remaining unchecked items
+      const remainingIds = afterOne.lines
+        .filter((l) => l.checked === 0)
+        .map((l) => l.inventory_item_id)
+      const afterBulk = inventory.bulkCheckMonthlyAuditItems(ctx.db, director, {
+        auditId: started.audit.id,
+        inventoryItemIds: remainingIds
+      })
+      expect(afterBulk.audit.checked_items).toBe(164)
+
+      // Now completion succeeds and updates summary + revision dates
+      const completed = inventory.completeMonthlyAudit(ctx.db, director, {
+        auditId: started.audit.id,
+        notes: 'All 164 items verified'
+      })
+      expect(completed.audit.status).toBe('COMPLETED')
+      expect(completed.audit.completed_by_username).toBe(director.username)
+
+      const doneSummary = inventory.getInventorySummary(ctx.db)
+      expect(doneSummary.monthlyCheck.status).toBe('COMPLETED')
+      expect(doneSummary.monthlyCheck.remainingItems).toBe(0)
+
+      // Completed month cannot be modified without explicit reopen
+      expect(() =>
+        inventory.checkMonthlyAuditItem(ctx.db, director, {
+          auditId: started.audit.id,
+          inventoryItemId: firstLine.inventory_item_id,
+          countedQty: 1
+        })
+      ).toThrow(/completed and locked/i)
+
+      const reopened = inventory.reopenMonthlyAudit(ctx.db, director, {
+        auditId: started.audit.id,
+        reason: 'Recount cube moulds in Room 3'
+      })
+      expect(reopened.audit.status).toBe('IN_PROGRESS')
+    } finally {
+      cleanup()
+    }
+  })
 })
 
 function readZipEntries(buf: Buffer): Map<string, Buffer> {

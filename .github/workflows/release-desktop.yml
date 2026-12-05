@@ -1,4 +1,4 @@
-name: Build & Publish Heartland Desktop Release
+name: Build & Publish MyLab Release
 
 on:
   push:
@@ -158,7 +158,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" "${files[@]}" \
               --verify-tag \
-              --title "Heartland Desktop ${GITHUB_REF_NAME#v}" \
-              --notes "Heartland Desktop ${GITHUB_REF_NAME#v}" \
+              --title "MyLab ${GITHUB_REF_NAME#v}" \
+              --notes "MyLab ${GITHUB_REF_NAME#v}" \
               "${flags[@]}"
           fi

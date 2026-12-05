@@ -4,7 +4,9 @@ import {
   CloudOff,
   Download,
   History,
+  Info,
   Loader2,
+  Play,
   RefreshCw,
   RotateCcw,
   Save,
@@ -15,8 +17,11 @@ import type { AppSettings } from '@shared/types'
 import type { MigrationRunRecord, UpdateHistoryRecord, UpdateStatus } from '@shared/updates'
 import { call } from '../api'
 import { useAuth } from '../auth'
+import { useLaboratory } from '../labProfile'
 import { useUpdates } from '../updates'
 import { Alert, ConfirmDialog, Field, PageHeader, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
+import { LaboratoryProfileManager } from '../components/LaboratoryProfileManager'
+import { SignatureStampManager } from '../components/SignatureStampManager'
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 MB'
@@ -44,6 +49,7 @@ const STATUS_BADGE: Record<UpdateStatus, { label: string; tone: 'green' | 'blue'
 
 export function SettingsPage() {
   const { can } = useAuth()
+  const { envInfo, reload: reloadLab } = useLaboratory()
   const canManage = can('settings.manage')
   const toast = useToast()
   const {
@@ -69,6 +75,15 @@ export function SettingsPage() {
   const loadHistory = () => {
     void call<UpdateHistoryRecord[]>('updates:history').then(setHistory).catch(() => {})
     void call<MigrationRunRecord[]>('updates:migrationHistory').then(setMigrations).catch(() => {})
+  }
+
+  const reloadSettings = () => {
+    void call<AppSettings>('settings:get')
+      .then((loaded) => {
+        setS(loaded)
+        setSavedSnapshot(JSON.stringify(loaded))
+      })
+      .catch(() => {})
   }
 
   useEffect(() => {
@@ -236,7 +251,7 @@ export function SettingsPage() {
           {updateState?.status === 'DOWNLOADING' && updateState.downloadProgress && (
             <div className="space-y-1.5 rounded-lg border border-blue-200 bg-blue-50/70 p-3">
               <div className="flex items-center justify-between text-xs font-medium text-blue-900">
-                <span>Downloading Heartland Desktop v{updateState.latestVersion}…</span>
+                <span>Downloading MyLab v{updateState.latestVersion}…</span>
                 <span className="font-mono">
                   {pct}% · {formatBytes(updateState.downloadProgress.transferred)} /{' '}
                   {formatBytes(updateState.downloadProgress.total)}{' '}
@@ -320,7 +335,7 @@ export function SettingsPage() {
               >
                 <input
                   className="input font-mono text-xs"
-                  placeholder="https://updates.example.com/heartland"
+                  placeholder="https://updates.example.com/mylab"
                   disabled={!canManage}
                   value={s.customUpdateFeedUrl}
                   onChange={(e) => setS({ ...s, customUpdateFeedUrl: e.target.value })}
@@ -434,6 +449,71 @@ export function SettingsPage() {
           </div>
         </section>
 
+        {/* Digital Signatures & Official Laboratory Stamp — personal signature available to all signed-in users; official stamp editable by Directors */}
+      <SignatureStampManager
+        laboratoryName={s.laboratoryName}
+        laboratoryStampDataUrl={s.laboratoryStampDataUrl}
+        canManageSettings={canManage}
+        onSaveLaboratoryStamp={async (dataUrl) => {
+          const updated = await call<AppSettings>('settings:update', {
+            ...s,
+            laboratoryStampDataUrl: dataUrl
+          })
+          setS(updated)
+          setSavedSnapshot(JSON.stringify(updated))
+          await reloadLab()
+          toast('success', dataUrl ? 'Official laboratory stamp saved' : 'Official laboratory stamp removed')
+        }}
+      />
+
+        {/* Laboratory Profile & Configuration */}
+      <LaboratoryProfileManager canManage={canManage} onProfileChanged={reloadSettings} />
+
+        {/* About MyLab & Clean Demo Launcher */}
+      <section className="card space-y-3 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+              <Info className="h-4 w-4 text-brand-700" /> About MyLab – Laboratory Management System
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Commercial laboratory software platform for materials testing, QA review, equipment verification, and reporting. Each laboratory operates its own independent profile and data.
+            </p>
+          </div>
+          {!envInfo?.isDemoMode && (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() => {
+                void call('demo:launch')
+                  .then(() => toast('success', 'Launched isolated MyLab Demonstration Environment'))
+                  .catch((e: unknown) => toast('error', e instanceof Error ? e.message : String(e)))
+              }}
+            >
+              <Play className="h-3.5 w-3.5" /> Launch Clean Demo Environment
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
+          <div>
+            <span className="text-slate-500">Product:</span>{' '}
+            <span className="font-semibold text-slate-900">MyLab v{updateState?.currentVersion ?? envInfo?.appVersion ?? '0.1.5'}</span>
+          </div>
+          <div>
+            <span className="text-slate-500">Mode:</span>{' '}
+            <span className="font-semibold text-slate-900">
+              {envInfo?.isDemoMode ? 'Isolated Demonstration Sandbox' : 'Laboratory Workstation'}
+            </span>
+          </div>
+          <div className="truncate">
+            <span className="text-slate-500">Storage:</span>{' '}
+            <span className="font-mono text-[11px] text-slate-700" title={envInfo?.dataDir}>
+              {envInfo?.storageMode ?? 'local'}
+            </span>
+          </div>
+        </div>
+      </section>
+
         {/* Diagnostics & Support Logs — accessible to any signed-in user */}
       <section className="card space-y-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -461,25 +541,6 @@ export function SettingsPage() {
 
       {canManage && (
           <>
-            <section className="card space-y-3 p-5">
-              <h2 className="font-semibold">Laboratory</h2>
-              <Field label="Laboratory name" hint="Used for branding on reports">
-                <input
-                  className="input"
-                  value={s.laboratoryName}
-                  onChange={(e) => setS({ ...s, laboratoryName: e.target.value })}
-                />
-              </Field>
-              <Field label="Address">
-                <textarea
-                  className="input"
-                  rows={2}
-                  value={s.laboratoryAddress}
-                  onChange={(e) => setS({ ...s, laboratoryAddress: e.target.value })}
-                />
-              </Field>
-            </section>
-
             <section className="card space-y-3 p-5">
               <h2 className="font-semibold">Security</h2>
               <Field label="Idle session timeout (minutes)">
@@ -538,7 +599,7 @@ export function SettingsPage() {
           message={
             hasUnsavedWork
               ? `Unsaved changes detected (${unsavedLabels.join(', ')}). Save or discard your work first before restarting.`
-              : `Heartland will automatically create a verified pre-update SQLite backup, close the database cleanly, and restart to install v${updateState?.latestVersion ?? ''}. All laboratory projects and test records are preserved.`
+              : `MyLab will automatically create a verified pre-update SQLite backup, close the database cleanly, and restart to install v${updateState?.latestVersion ?? ''}. All laboratory projects and test records are preserved.`
           }
           onCancel={() => setConfirmInstall(false)}
           onConfirm={async () => {

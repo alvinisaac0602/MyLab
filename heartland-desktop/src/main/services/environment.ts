@@ -11,6 +11,7 @@ import {
 } from '@shared/environment'
 import {
   envExportSchema,
+  envReadingBulkUpsertSchema,
   envReadingUpsertSchema,
   envSheetCreateSchema,
   envSheetSignOffSchema,
@@ -21,6 +22,7 @@ import { transaction, type Db } from '../db/database'
 import { mapDbError } from './access'
 import { audit } from './audit'
 import { AppError } from './errors'
+import { getActiveLaboratoryProfile } from './laboratoryProfiles'
 import { hasPermission } from './permissions'
 import { buildXlsxWorkbook, colLetter, type XlsxCell, type XlsxSheet, type XlsxStyleId } from './xlsxWriter'
 
@@ -93,15 +95,18 @@ export function isReadingOutOfRange(
     EnvMonitoringReadingRecord,
     'temp_0900' | 'humidity_0900' | 'temp_1530' | 'humidity_1530' | 'min_temp' | 'min_humidity' | 'max_temp' | 'max_humidity'
   >,
-  sheet: Pick<EnvMonitoringSheetRecord, 'temp_min_c' | 'temp_max_c' | 'humidity_min_pct' | 'humidity_max_pct'>
+  sheet: Pick<EnvMonitoringSheetRecord, 'temp_min_c' | 'temp_max_c' | 'humidity_min_pct' | 'humidity_max_pct'> & {
+    monitor_type?: EnvMonitoringSheetRecord['monitor_type']
+  }
 ): boolean {
   const temps = [r.temp_0900, r.temp_1530, r.min_temp, r.max_temp].filter(
     (v): v is number => typeof v === 'number' && Number.isFinite(v)
   )
+  const badTemp = temps.some((t) => t < sheet.temp_min_c || t > sheet.temp_max_c)
+  if (sheet.monitor_type === 'CURING_TANK') return badTemp
   const hums = [r.humidity_0900, r.humidity_1530, r.min_humidity, r.max_humidity].filter(
     (v): v is number => typeof v === 'number' && Number.isFinite(v)
   )
-  const badTemp = temps.some((t) => t < sheet.temp_min_c || t > sheet.temp_max_c)
   const badHum = hums.some((h) => h < sheet.humidity_min_pct || h > sheet.humidity_max_pct)
   return badTemp || badHum
 }
@@ -179,28 +184,32 @@ export function createEnvSheet(
   input: z.input<typeof envSheetCreateSchema>
 ): EnvSheetDetail {
   const d = envSheetCreateSchema.parse(input)
+  const isCuringTank = d.monitorType === 'CURING_TANK'
   if (d.tempMinC >= d.tempMaxC) {
     throw new AppError('VALIDATION', 'Minimum temperature limit must be below maximum limit')
   }
-  if (d.humidityMinPct >= d.humidityMaxPct) {
+  if (!isCuringTank && d.humidityMinPct >= d.humidityMaxPct) {
     throw new AppError('VALIDATION', 'Minimum humidity limit must be below maximum limit')
   }
+
+  const docNo = isCuringTank ? ENV_DOC_META.curingTankDocNo : ENV_DOC_META.docNo
 
   try {
     const sheetId = transaction(db, () => {
       const res = db
         .prepare(
           `INSERT INTO env_monitoring_sheets (
-            year_month, location_name, equipment_code, doc_no, issue_no, rev_no,
+            year_month, location_name, monitor_type, equipment_code, doc_no, issue_no, rev_no,
             effective_date, revision_date, temp_min_c, temp_max_c,
             humidity_min_pct, humidity_max_pct, status, created_by
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)`
         )
         .run(
           d.yearMonth,
           d.locationName,
+          d.monitorType,
           d.equipmentCode || null,
-          ENV_DOC_META.docNo,
+          docNo,
           ENV_DOC_META.issueNo,
           ENV_DOC_META.revNo,
           ENV_DOC_META.effectiveDate,
@@ -226,7 +235,12 @@ export function createEnvSheet(
         action: 'ENV_SHEET_CREATED',
         entityType: 'env_monitoring_sheet',
         entityId: newId,
-        newValue: { yearMonth: d.yearMonth, locationName: d.locationName, populateDays: d.populateDays }
+        newValue: {
+          yearMonth: d.yearMonth,
+          locationName: d.locationName,
+          monitorType: d.monitorType,
+          populateDays: d.populateDays
+        }
       })
       return newId
     })
@@ -245,15 +259,15 @@ export function updateEnvSheetMeta(
   if (d.tempMinC >= d.tempMaxC) {
     throw new AppError('VALIDATION', 'Minimum temperature limit must be below maximum limit')
   }
-  if (d.humidityMinPct >= d.humidityMaxPct) {
-    throw new AppError('VALIDATION', 'Minimum humidity limit must be below maximum limit')
-  }
 
   transaction(db, () => {
     const existing = db
       .prepare('SELECT * FROM env_monitoring_sheets WHERE id = ?')
       .get(d.sheetId) as unknown as EnvMonitoringSheetRecord | undefined
     if (!existing) throw new AppError('NOT_FOUND', 'Monitoring sheet not found')
+    if (existing.monitor_type !== 'CURING_TANK' && d.humidityMinPct >= d.humidityMaxPct) {
+      throw new AppError('VALIDATION', 'Minimum humidity limit must be below maximum limit')
+    }
     if (existing.status === 'APPROVED') {
       throw new AppError('CONFLICT', 'Approved sheet is locked. Reopen it before editing acceptance limits.')
     }
@@ -428,11 +442,204 @@ export function upsertEnvReading(
   return getEnvSheet(db, d.sheetId)
 }
 
-function buildEnvWorksheet(detail: EnvSheetDetail): XlsxSheet {
+export function bulkUpsertEnvReadings(
+  db: Db,
+  actor: SessionUser,
+  input: z.input<typeof envReadingBulkUpsertSchema>
+): EnvSheetDetail {
+  const d = envReadingBulkUpsertSchema.parse(input)
+  transaction(db, () => {
+    const sheet = db
+      .prepare('SELECT * FROM env_monitoring_sheets WHERE id = ?')
+      .get(d.sheetId) as unknown as EnvMonitoringSheetRecord | undefined
+    if (!sheet) throw new AppError('NOT_FOUND', 'Monitoring sheet not found')
+    if (sheet.status === 'APPROVED') {
+      throw new AppError('CONFLICT', 'Approved monitoring sheet is locked. Reopen it before editing readings.')
+    }
+
+    const stmt = db.prepare(
+      `INSERT INTO env_monitoring_readings (
+        sheet_id, reading_date, temp_0900, humidity_0900, temp_1530, humidity_1530,
+        min_temp, min_humidity, max_temp, max_humidity, remarks, recorded_by, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+      ON CONFLICT(sheet_id, reading_date) DO UPDATE SET
+        temp_0900 = excluded.temp_0900,
+        humidity_0900 = excluded.humidity_0900,
+        temp_1530 = excluded.temp_1530,
+        humidity_1530 = excluded.humidity_1530,
+        min_temp = excluded.min_temp,
+        min_humidity = excluded.min_humidity,
+        max_temp = excluded.max_temp,
+        max_humidity = excluded.max_humidity,
+        remarks = excluded.remarks,
+        recorded_by = excluded.recorded_by,
+        updated_at = datetime('now')`
+    )
+
+    for (const r of d.readings) {
+      stmt.run(
+        d.sheetId,
+        r.readingDate,
+        r.temp0900,
+        r.humidity0900,
+        r.temp1530,
+        r.humidity1530,
+        r.minTemp,
+        r.minHumidity,
+        r.maxTemp,
+        r.maxHumidity,
+        r.remarks,
+        actor.id
+      )
+    }
+
+    audit(db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'ENV_READING_BULK_UPSERTED',
+      entityType: 'env_monitoring_sheet',
+      entityId: d.sheetId,
+      newValue: { count: d.readings.length }
+    })
+  })
+  return getEnvSheet(db, d.sheetId)
+}
+
+function uniqueTabName(base: string, seen: Set<string>): string {
+  const clean = base.replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || 'Sheet'
+  if (!seen.has(clean)) {
+    seen.add(clean)
+    return clean
+  }
+  for (let i = 2; ; i++) {
+    const suffix = ` (${i})`
+    const cand = `${clean.slice(0, 31 - suffix.length)}${suffix}`
+    if (!seen.has(cand)) {
+      seen.add(cand)
+      return cand
+    }
+  }
+}
+
+function buildCuringTankWorksheet(detail: EnvSheetDetail, tabName: string, labHeading: string): XlsxSheet {
   const { sheet, readings, stats } = detail
+  const colsCount = 7
+
+  const row1: XlsxCell[] = Array.from({ length: colsCount }, () => ({ value: '', style: 2 as XlsxStyleId }))
+  row1[0] = { value: labHeading, style: 1 }
+  row1[5] = { value: 'Document No:', style: 2 }
+  row1[6] = { value: sheet.doc_no, style: 2 }
+
+  const row2: XlsxCell[] = Array.from({ length: colsCount }, () => ({ value: '', style: 2 as XlsxStyleId }))
+  row2[0] = { value: `CURING TANK LOCATION · ${sheet.location_name}`, style: 2 }
+  row2[5] = { value: 'Effective Date:', style: 2 }
+  row2[6] = { value: sheet.effective_date ?? '', style: 2 }
+
+  const row3: XlsxCell[] = Array.from({ length: colsCount }, () => ({ value: '', style: 2 as XlsxStyleId }))
+  row3[0] = { value: 'DOC. TITLE: CURING TANK WATER TEMPERATURE MONITORING FORM', style: 2 }
+  row3[5] = { value: 'Revision Date:', style: 2 }
+  row3[6] = { value: sheet.revision_date ?? '', style: 2 }
+
+  const row4: XlsxCell[] = Array.from({ length: colsCount }, () => ({ value: '', style: 2 as XlsxStyleId }))
+  row4[0] = {
+    value: `Thermometer / Probe: ${sheet.equipment_code ?? 'HEL/LAB/CT/001'} | Water Temp Limits: ${sheet.temp_min_c}–${sheet.temp_max_c} °C`,
+    style: 2
+  }
+  row4[5] = { value: `Rev. ${sheet.rev_no} / Issue ${sheet.issue_no}`, style: 2 }
+
+  const row5: XlsxCell[] = Array.from({ length: colsCount }, () => ({ value: '', style: 3 as XlsxStyleId }))
+  row5[0] = { value: `MONTH: ${formatMonthLabel(sheet.year_month)} · ${sheet.location_name} (${sheet.status})`, style: 3 }
+
+  const row6: XlsxCell[] = [
+    { value: 'DATE', style: 4 },
+    { value: '09:00 AM Water Temp (°C)', style: 4 },
+    { value: '15:30 PM Water Temp (°C)', style: 4 },
+    { value: 'MIN Water Temp (°C)', style: 4 },
+    { value: 'MAX Water Temp (°C)', style: 4 },
+    { value: 'Compliance', style: 4 },
+    { value: 'Remarks', style: 4 }
+  ]
+
+  const rows: XlsxCell[][] = [row1, row2, row3, row4, row5, row6]
+  const tempStyle = (val: number | null): XlsxStyleId =>
+    val !== null && (val < sheet.temp_min_c || val > sheet.temp_max_c) ? 7 : 6
+
+  for (const r of readings) {
+    const out = isReadingOutOfRange(r, sheet)
+    rows.push([
+      { value: r.reading_date, style: 5 },
+      { value: r.temp_0900, style: tempStyle(r.temp_0900) },
+      { value: r.temp_1530, style: tempStyle(r.temp_1530) },
+      { value: r.min_temp, style: tempStyle(r.min_temp) },
+      { value: r.max_temp, style: tempStyle(r.max_temp) },
+      { value: out ? 'OUT OF RANGE' : 'OK', style: out ? 7 : 5 },
+      { value: r.remarks ?? '', style: 5 }
+    ])
+  }
+
+  const firstDataRow = 7
+  const lastDataRow = Math.max(firstDataRow, firstDataRow + readings.length - 1)
+  const statPairs: { label: string; fn: 'AVERAGE' | 'STDEV' | 'MIN' | 'MAX'; pick: (s: EnvColumnStats) => number | null }[] = [
+    { label: 'Average =', fn: 'AVERAGE', pick: (s) => s.average },
+    { label: 'St. Dev. =', fn: 'STDEV', pick: (s) => s.stDev },
+    { label: 'Period Min =', fn: 'MIN', pick: (s) => s.min },
+    { label: 'Period Max =', fn: 'MAX', pick: (s) => s.max }
+  ]
+  const colStatsOrder: EnvColumnStats[] = [stats.temp0900, stats.temp1530, stats.minTemp, stats.maxTemp]
+
+  for (const sp of statPairs) {
+    const statRow: XlsxCell[] = [{ value: sp.label, style: 9 }]
+    for (let c = 0; c < 4; c++) {
+      const col = colLetter(c + 1)
+      statRow.push({
+        value: readings.length > 0 ? sp.pick(colStatsOrder[c]) : null,
+        formula: readings.length > 0 ? `${sp.fn}(${col}${firstDataRow}:${col}${lastDataRow})` : undefined,
+        style: 9
+      })
+    }
+    statRow.push({ value: sp.fn === 'AVERAGE' ? `${stats.outOfRangeDays} alert day(s)` : '', style: 9 })
+    statRow.push({ value: '', style: 9 })
+    rows.push(statRow)
+  }
+
+  const footerMeta = (label: string, val: string): XlsxCell[] => {
+    const line: XlsxCell[] = Array.from({ length: colsCount }, () => ({ value: '', style: 5 as XlsxStyleId }))
+    line[0] = { value: label, style: 2 }
+    line[2] = { value: val, style: 5 }
+    return line
+  }
+  rows.push([])
+  rows.push(footerMeta('Remarks on Acceptance criteria:', sheet.acceptance_remarks || '—'))
+  rows.push(
+    footerMeta(
+      'Reviewed by: Quality Manager:',
+      sheet.reviewed_by_name ? `${sheet.reviewed_by_name} (${sheet.reviewed_at ?? ''})` : 'Pending Review'
+    )
+  )
+  rows.push(
+    footerMeta(
+      'Approved by: Technical Manager:',
+      sheet.approved_by_name ? `${sheet.approved_by_name} (${sheet.approved_at ?? ''})` : 'Pending Approval'
+    )
+  )
+
+  return {
+    name: tabName,
+    columns: [13, 18, 18, 16, 16, 15, 28],
+    freezeRow: 6,
+    merges: ['A1:E1', 'A2:E2', 'A3:E3', 'A4:E4', 'F4:G4', 'A5:G5'],
+    rows
+  }
+}
+
+function buildEnvWorksheet(detail: EnvSheetDetail, tabName?: string, labHeading = 'LABORATORY'): XlsxSheet {
+  const { sheet, readings, stats } = detail
+  if (sheet.monitor_type === 'CURING_TANK') {
+    return buildCuringTankWorksheet(detail, tabName ?? formatShortTab(sheet.year_month), labHeading)
+  }
 
   const row1: XlsxCell[] = Array.from({ length: 11 }, () => ({ value: '', style: 2 as XlsxStyleId }))
-  row1[0] = { value: 'HEARTLAND ENGINEERING SERVICES — LABORATORY', style: 1 }
+  row1[0] = { value: labHeading, style: 1 }
   row1[8] = { value: 'Document No:', style: 2 }
   row1[9] = { value: sheet.doc_no, style: 2 }
 
@@ -565,7 +772,7 @@ function buildEnvWorksheet(detail: EnvSheetDetail): XlsxSheet {
   )
 
   return {
-    name: formatShortTab(sheet.year_month),
+    name: tabName ?? formatShortTab(sheet.year_month),
     columns: [13, 12, 13, 12, 13, 12, 13, 12, 13, 15, 24],
     freezeRow: 7,
     merges: [
@@ -602,12 +809,18 @@ export function generateEnvXlsxBuffer(
     throw new AppError('NOT_FOUND', 'No temperature & humidity sheets available to export')
   }
 
+  const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
   const xlsxSheets: XlsxSheet[] = []
+  const seenTabs = new Set<string>()
   let totalRows = 0
   for (const s of sheetsToExport) {
     const detail = getEnvSheet(db, s.id)
     totalRows += detail.readings.length
-    xlsxSheets.push(buildEnvWorksheet(detail))
+    const baseTab =
+      s.monitor_type === 'CURING_TANK'
+        ? `${formatShortTab(s.year_month)}-${s.location_name.slice(0, 14)}`
+        : formatShortTab(s.year_month)
+    xlsxSheets.push(buildEnvWorksheet(detail, uniqueTabName(baseTab, seenTabs), labHeading))
   }
 
   return {
@@ -658,7 +871,7 @@ export async function generateEnvPdfBuffer(
   doc.on('data', (c: Buffer) => chunks.push(c))
 
   const pageWidth = doc.page.width - 56
-  const cols = [
+  const roomCols = [
     { label: 'DATE', w: 68, align: 'left' as const },
     { label: '09:00 °C', w: 54, align: 'right' as const },
     { label: '09:00 %RH', w: 58, align: 'right' as const },
@@ -671,15 +884,31 @@ export async function generateEnvPdfBuffer(
     { label: 'Compliance', w: 72, align: 'center' as const },
     { label: 'Remarks', w: 120, align: 'left' as const }
   ]
-  const scale = pageWidth / cols.reduce((acc, c) => acc + c.w, 0)
-  for (const c of cols) c.w *= scale
+  const tankCols = [
+    { label: 'DATE', w: 84, align: 'left' as const },
+    { label: '09:00 Water °C', w: 88, align: 'right' as const },
+    { label: '15:30 Water °C', w: 88, align: 'right' as const },
+    { label: 'MIN Water °C', w: 80, align: 'right' as const },
+    { label: 'MAX Water °C', w: 80, align: 'right' as const },
+    { label: 'Compliance', w: 82, align: 'center' as const },
+    { label: 'Remarks', w: 190, align: 'left' as const }
+  ]
+  const scaleCols = (list: { label: string; w: number; align: 'left' | 'right' | 'center' }[]) => {
+    const sFactor = pageWidth / list.reduce((acc, c) => acc + c.w, 0)
+    return list.map((c) => ({ ...c, w: c.w * sFactor }))
+  }
+  const scaledRoomCols = scaleCols(roomCols)
+  const scaledTankCols = scaleCols(tankCols)
 
   let totalRows = 0
   sheetsToExport.forEach((s, idx) => {
     if (idx > 0) doc.addPage()
     const detail = getEnvSheet(db, s.id)
+    const isTank = s.monitor_type === 'CURING_TANK'
+    const cols = isTank ? scaledTankCols : scaledRoomCols
     totalRows += detail.readings.length
 
+    const labHeading = getActiveLaboratoryProfile(db).name.toUpperCase()
     const drawHeader = () => {
       const y0 = 26
       doc.lineWidth(0.75).strokeColor('#334155').rect(28, y0, pageWidth, 48).stroke()
@@ -687,13 +916,20 @@ export async function generateEnvPdfBuffer(
       const metaX = 28 + pageWidth - metaW
       doc.moveTo(metaX, y0).lineTo(metaX, y0 + 48).stroke()
       doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#0f172a')
-      doc.text('HEARTLAND ENGINEERING SERVICES — LABORATORY', 36, y0 + 6, { width: metaX - 44 })
+      doc.text(labHeading, 36, y0 + 6, { width: metaX - 44 })
       doc.font('Helvetica').fontSize(8.5).fillColor('#334155')
-      doc.text(`PROCEDURES MANUAL  |  TEMPERATURE AND HUMIDITY MONITORING FORM (${formatMonthLabel(s.year_month)})`, 36, y0 + 21, {
-        width: metaX - 44
-      })
+      doc.text(
+        isTank
+          ? `PROCEDURES MANUAL  |  CURING TANK WATER TEMPERATURE FORM (${formatMonthLabel(s.year_month)})`
+          : `PROCEDURES MANUAL  |  TEMPERATURE AND HUMIDITY MONITORING FORM (${formatMonthLabel(s.year_month)})`,
+        36,
+        y0 + 21,
+        { width: metaX - 44 }
+      )
       doc.fontSize(7.5).text(
-        `Location: ${s.location_name}  |  Limits: ${s.temp_min_c}–${s.temp_max_c}°C, ${s.humidity_min_pct}–${s.humidity_max_pct}% RH`,
+        isTank
+          ? `Tank: ${s.location_name}  |  Water Temp Limits: ${s.temp_min_c}–${s.temp_max_c}°C`
+          : `Location: ${s.location_name}  |  Limits: ${s.temp_min_c}–${s.temp_max_c}°C, ${s.humidity_min_pct}–${s.humidity_max_pct}% RH`,
         36,
         y0 + 34,
         { width: metaX - 44 }
@@ -728,19 +964,21 @@ export async function generateEnvPdfBuffer(
         doc.save().rect(28, y, pageWidth, 14).fill('#f8fafc').restore()
       }
       doc.lineWidth(0.35).strokeColor('#cbd5e1').rect(28, y, pageWidth, 14).stroke()
-      const vals = [
-        r.reading_date,
-        fmt(r.temp_0900),
-        fmt(r.humidity_0900),
-        fmt(r.temp_1530),
-        fmt(r.humidity_1530),
-        fmt(r.min_temp),
-        fmt(r.min_humidity),
-        fmt(r.max_temp),
-        fmt(r.max_humidity),
-        out ? 'ALERT' : 'OK',
-        r.remarks ?? ''
-      ]
+      const vals = isTank
+        ? [r.reading_date, fmt(r.temp_0900), fmt(r.temp_1530), fmt(r.min_temp), fmt(r.max_temp), out ? 'ALERT' : 'OK', r.remarks ?? '']
+        : [
+            r.reading_date,
+            fmt(r.temp_0900),
+            fmt(r.humidity_0900),
+            fmt(r.temp_1530),
+            fmt(r.humidity_1530),
+            fmt(r.min_temp),
+            fmt(r.min_humidity),
+            fmt(r.max_temp),
+            fmt(r.max_humidity),
+            out ? 'ALERT' : 'OK',
+            r.remarks ?? ''
+          ]
       let x = 28
       doc.font('Helvetica').fontSize(6.8).fillColor(out ? '#991b1b' : '#0f172a')
       for (let i = 0; i < cols.length; i++) {
@@ -754,7 +992,9 @@ export async function generateEnvPdfBuffer(
       y += 6
       const st = detail.stats
       doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a').text(
-        `Summary: Days=${st.daysTotal}  |  Out-of-Range Days=${st.outOfRangeDays}  |  09:00 Avg=${st.temp0900.average ?? '—'}°C / ${st.humidity0900.average ?? '—'}%RH  |  15:30 Avg=${st.temp1530.average ?? '—'}°C / ${st.humidity1530.average ?? '—'}%RH`,
+        isTank
+          ? `Summary: Days=${st.daysTotal}  |  Out-of-Range Days=${st.outOfRangeDays}  |  09:00 Avg=${st.temp0900.average ?? '—'}°C  |  15:30 Avg=${st.temp1530.average ?? '—'}°C`
+          : `Summary: Days=${st.daysTotal}  |  Out-of-Range Days=${st.outOfRangeDays}  |  09:00 Avg=${st.temp0900.average ?? '—'}°C / ${st.humidity0900.average ?? '—'}%RH  |  15:30 Avg=${st.temp1530.average ?? '—'}°C / ${st.humidity1530.average ?? '—'}%RH`,
         28,
         y
       )

@@ -90,7 +90,7 @@ export function ProjectSetupStagePanel({
                 Scope, Requirements & Specifications
               </h3>
               <p className="text-xs text-slate-500">
-                Feeds directly into Stage 4 test assignments, Stage 6 engineering analysis, and Stage 7 final report.
+                Feeds directly into test assignments and final report generation.
               </p>
             </div>
             {canEdit && (

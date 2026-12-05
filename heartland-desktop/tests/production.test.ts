@@ -39,7 +39,7 @@ describe('Phase 8 backup export/import, diagnostics, and dashboard pipeline', ()
     expect(c1.id).toBeGreaterThan(0)
     const bogusFile = join(t.ctx.dataDir, 'not-a-db.sqlite')
     writeFileSync(bogusFile, 'not-sqlite')
-    await expect(importAndRestoreBackup(t.ctx, dir, bogusFile)).rejects.toThrow(/valid Heartland backup/)
+    await expect(importAndRestoreBackup(t.ctx, dir, bogusFile)).rejects.toThrow(/valid MyLab database backup/)
 
     // Restore from valid external copy
     await importAndRestoreBackup(t.ctx, dir, exportPath)
