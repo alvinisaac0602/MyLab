@@ -1,10 +1,20 @@
-export const REPORT_KINDS = ['INDIVIDUAL_LAB', 'INDIVIDUAL_FIELD', 'CONSOLIDATED_PROJECT'] as const
+export const REPORT_KINDS = [
+  'INDIVIDUAL_LAB',
+  'INDIVIDUAL_FIELD',
+  'CONSOLIDATED_PROJECT',
+  'COARSE_AGGREGATE_CERTIFICATE',
+  'FINE_AGGREGATE_CERTIFICATE',
+  'SOIL_SUMMARY'
+] as const
 export type ReportKind = (typeof REPORT_KINDS)[number]
 
 export const REPORT_KIND_LABELS: Record<ReportKind, string> = {
   INDIVIDUAL_LAB: 'Individual Laboratory Test Report',
   INDIVIDUAL_FIELD: 'Individual Field Investigation Report',
-  CONSOLIDATED_PROJECT: 'Consolidated Project Engineering Report'
+  CONSOLIDATED_PROJECT: 'Consolidated Project Engineering Report',
+  COARSE_AGGREGATE_CERTIFICATE: 'Coarse Aggregate Test Certificate',
+  FINE_AGGREGATE_CERTIFICATE: 'Fine Aggregate Test Certificate',
+  SOIL_SUMMARY: 'Soil Laboratory Summary'
 }
 
 export type ReportRevisionStatus = 'DRAFT' | 'ISSUED' | 'SUPERSEDED'

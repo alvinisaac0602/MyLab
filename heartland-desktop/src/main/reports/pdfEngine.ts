@@ -44,6 +44,9 @@ import type {
 import type { ProjectAnalysisSummary } from '@shared/analysis'
 import type { AppSettings, AttachmentRecord, BoreholeRecord, LocationRecord, ProjectDetail, SampleRecord } from '@shared/types'
 import { drawLineChart } from './charts'
+import type { CoarseAggregateCertificateData, CoarseAggregateCertificateSample } from './coarseAggregateCertificate'
+import type { FineAggregateCertificateData, FineAggregateCertificateSample } from './fineAggregateCertificate'
+import type { SoilSummaryData, SoilSummarySample } from './soilSummary'
 
 type Doc = InstanceType<typeof PDFDocument>
 
@@ -78,6 +81,36 @@ export interface IndividualFieldReportPayload {
   clientAddress?: string
   clientContact?: string
   test: FieldTestDetail
+  signOff: ReportSignOff
+}
+
+export interface CoarseAggregateCertificatePayload {
+  settings: AppSettings
+  project: ProjectDetail
+  clientName: string
+  clientAddress?: string
+  clientContact?: string
+  data: CoarseAggregateCertificateData
+  signOff: ReportSignOff
+}
+
+export interface FineAggregateCertificatePayload {
+  settings: AppSettings
+  project: ProjectDetail
+  clientName: string
+  clientAddress?: string
+  clientContact?: string
+  data: FineAggregateCertificateData
+  signOff: ReportSignOff
+}
+
+export interface SoilSummaryPayload {
+  settings: AppSettings
+  project: ProjectDetail
+  clientName: string
+  clientAddress?: string
+  clientContact?: string
+  data: SoilSummaryData
   signOff: ReportSignOff
 }
 
@@ -160,7 +193,7 @@ function drawKeyValueGrid(doc: Doc, pairs: [string, string][]): void {
   doc.moveDown(0.3)
 }
 
-function drawTable(doc: Doc, headers: string[], rows: string[][], colWidths?: number[]): void {
+function drawTable(doc: Doc, headers: string[], rows: string[][], colWidths?: number[], onPageBreak?: () => void): void {
   const totalW = doc.page.width - 84
   const widths = colWidths ?? headers.map(() => totalW / headers.length)
 
@@ -180,6 +213,7 @@ function drawTable(doc: Doc, headers: string[], rows: string[][], colWidths?: nu
   for (const row of rows) {
     if (doc.y + 18 > doc.page.height - 75) {
       doc.addPage()
+      onPageBreak?.()
       renderHeader()
     }
     const y = doc.y
@@ -1669,6 +1703,818 @@ function drawCertificateSignOffAndFooter(
     align: 'center'
   })
   doc.text('UNBS/LRS/0046', left, endY, { width: contentW, align: 'right' })
+}
+
+function formatAggregateCertificateMetric(value: number | null | undefined, decimals = 2): string {
+  return value != null && Number.isFinite(value) ? value.toFixed(decimals) : '—'
+}
+
+function formatAggregateCertificatePercentMetric(value: number | null | undefined, decimals = 2): string {
+  const formatted = formatAggregateCertificateMetric(value, decimals)
+  return formatted === '—' ? formatted : `${formatted}%`
+}
+
+function currentAggregateResult<T>(test: LabTestDetail | undefined): T | undefined {
+  return test?.resultsHistory.find((result) => result.isCurrent)?.results as T | undefined
+}
+
+function aggregateMaterialDescription(sample: CoarseAggregateCertificateSample): string {
+  const tests = Object.values(sample.tests)
+  for (const test of tests) {
+    switch (test.testTypeCode) {
+      case 'CA_SIEVE_ANALYSIS': {
+        const result = currentAggregateResult<AggregateSieveResult>(test)
+        if (result?.sampleDescription?.trim()) return result.sampleDescription.trim()
+        break
+      }
+      case 'CA_SPECIFIC_GRAVITY': {
+        const result = currentAggregateResult<AggregateSgResult>(test)
+        const description = result?.materialDescription?.trim() || result?.sampleDescription?.trim()
+        if (description) return description
+        break
+      }
+      case 'CA_ACV':
+      case 'CA_AIV': {
+        const result = currentAggregateResult<AcvAivResult>(test)
+        if (result?.sampleDescription?.trim()) return result.sampleDescription.trim()
+        break
+      }
+      case 'CA_TFV': {
+        const result = currentAggregateResult<AggregateTfvResult>(test)
+        if (result?.sampleDescription?.trim()) return result.sampleDescription.trim()
+        break
+      }
+      case 'CA_FLAKINESS':
+      case 'CA_ELONGATION': {
+        const result = currentAggregateResult<ShapeIndexResult>(test)
+        if (result?.sampleDescription?.trim()) return result.sampleDescription.trim()
+        break
+      }
+      case 'CA_BULK_DENSITY_VOIDS': {
+        const result = currentAggregateResult<BulkDensityVoidsResult>(test)
+        if (result?.sampleDescription?.trim()) return result.sampleDescription.trim()
+        break
+      }
+    }
+  }
+  return sample.sampleDescription.trim() || 'COARSE AGGREGATES'
+}
+
+function aggregateSievePassing(sample: CoarseAggregateCertificateSample, sieveSizeMm: number): string {
+  const result = currentAggregateResult<AggregateSieveResult>(sample.tests.CA_SIEVE_ANALYSIS)
+  const row = result?.rows.find((item) => Math.abs(item.sieveSizeMm - sieveSizeMm) < 0.0001)
+  return formatAggregateCertificateMetric(row?.pctPassing)
+}
+
+function summarizeAdditionalAggregateTest(test: LabTestDetail): string {
+  switch (test.testTypeCode) {
+    case 'CA_SPECIFIC_GRAVITY': {
+      const result = currentAggregateResult<AggregateSgResult>(test)
+      return `Bulk SG OD ${formatAggregateCertificateMetric(result?.averageBulkSgOd, 3)}; SSD ${formatAggregateCertificateMetric(result?.averageBulkSgSsd, 3)}; apparent ${formatAggregateCertificateMetric(result?.averageApparentSg, 3)}; absorption ${formatAggregateCertificateMetric(result?.averageWaterAbsorptionPct)}%`
+    }
+    case 'CA_ACV':
+    case 'CA_AIV': {
+      const result = currentAggregateResult<AcvAivResult>(test)
+      return `Average ${test.testTypeCode === 'CA_ACV' ? 'ACV' : 'AIV'} ${formatAggregateCertificateMetric(result?.averagePct)}%; spread ${formatAggregateCertificateMetric(result?.spreadPct)}%`
+    }
+    case 'CA_TFV': {
+      const result = currentAggregateResult<AggregateTfvResult>(test)
+      return `Dry TFV ${formatAggregateCertificateMetric(result?.dry.tfvKn, 1)} kN; soaked TFV ${formatAggregateCertificateMetric(result?.soaked.tfvKn, 1)} kN; wet/dry ratio ${formatAggregateCertificateMetric(result?.wetDryRatioPct, 1)}%`
+    }
+    case 'CA_ELONGATION': {
+      const result = currentAggregateResult<ShapeIndexResult>(test)
+      return `Elongation Index ${formatAggregateCertificateMetric(result?.indexPct)}%`
+    }
+    case 'CA_MOISTURE_CONTENT': {
+      const result = currentAggregateResult<MoistureResult>(test)
+      return `Average moisture content ${formatAggregateCertificateMetric(result?.averageMoisturePct)}%`
+    }
+    case 'CA_BULK_DENSITY_VOIDS': {
+      const result = currentAggregateResult<BulkDensityVoidsResult>(test)
+      return `Bulk density ${formatAggregateCertificateMetric(result?.averageBulkDensityKgM3, 0)} kg/m³; voids ${formatAggregateCertificateMetric(result?.averageVoidsPct)}%`
+    }
+    default:
+      return '—'
+  }
+}
+
+function drawAggregateCertificateTableHeader(doc: Doc, left: number, topY: number, contentW: number): number {
+  const widths = [100, 150, 55, 55, 55, 55, 105, 147]
+  const headerH = 44
+  doc.rect(left, topY, contentW, headerH).fill('#f1f1f1').strokeColor('#0f172a').lineWidth(0.7).stroke()
+
+  const drawCell = (text: string, x: number, y: number, width: number, height: number) => {
+    doc.font('Helvetica-Bold').fontSize(6.6).fillColor('#0f172a')
+    const textH = doc.heightOfString(text, { width: width - 8, align: 'center' })
+    doc.text(text, x + 4, y + Math.max(3, (height - textH) / 2), { width: width - 8, align: 'center' })
+  }
+
+  let x = left
+  drawCell('Sample Name', x, topY, widths[0], headerH)
+  x += widths[0]
+  doc.moveTo(x, topY).lineTo(x, topY + headerH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+  drawCell('Material Description', x, topY, widths[1], headerH)
+  x += widths[1]
+  doc.moveTo(x, topY).lineTo(x, topY + headerH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+
+  const gradationW = widths.slice(2, 6).reduce((sum, width) => sum + width, 0)
+  drawCell('GRADATION (% Passing Sieve mm)\nUNE EN 933-1 AND 2', x, topY, gradationW, 22)
+  doc.moveTo(x, topY + 22).lineTo(x + gradationW, topY + 22).strokeColor('#0f172a').lineWidth(0.55).stroke()
+  for (let i = 0; i < 4; i++) {
+    const width = widths[i + 2]
+    drawCell(['63.00', '50.00', '31.50', '22.40'][i], x, topY + 22, width, 22)
+    if (i > 0) doc.moveTo(x, topY + 22).lineTo(x, topY + headerH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+    x += width
+  }
+  doc.moveTo(x, topY).lineTo(x, topY + headerH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+  drawCell('Flakiness Index (FI)\nBS 812:105.1:1989', x, topY, widths[6], headerH)
+  x += widths[6]
+  doc.moveTo(x, topY).lineTo(x, topY + headerH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+  drawCell('LOS ANGELES ABRASION TEST (LAAV)\nASTM C539-89', x, topY, widths[7], headerH)
+  doc.moveTo(left, topY + headerH).lineTo(left + contentW, topY + headerH).strokeColor('#0f172a').lineWidth(0.55).stroke()
+  return topY + headerH
+}
+
+function drawAggregateCertificateSummaryRows(
+  doc: Doc,
+  settings: AppSettings,
+  samples: CoarseAggregateCertificateSample[],
+  left: number,
+  contentW: number,
+  startY: number
+): number {
+  const widths = [100, 150, 55, 55, 55, 55, 105, 147]
+  const valuesFor = (sample: CoarseAggregateCertificateSample) => [
+    `${sample.sampleReference}\nCOARSE AGGREGATES`,
+    aggregateMaterialDescription(sample),
+    aggregateSievePassing(sample, 63),
+    aggregateSievePassing(sample, 50),
+    aggregateSievePassing(sample, 31.5),
+    aggregateSievePassing(sample, 22.4),
+    formatAggregateCertificatePercentMetric(currentAggregateResult<ShapeIndexResult>(sample.tests.CA_FLAKINESS)?.indexPct),
+    formatAggregateCertificatePercentMetric(
+      currentAggregateResult<LaAbrasionResult>(sample.tests.CA_LA_ABRASION)?.abrasionLossPct,
+      1
+    )
+  ]
+
+  let curY = startY
+  let tableTopY = startY - 44
+  for (const sample of samples) {
+    const values = valuesFor(sample)
+    doc.font('Helvetica').fontSize(7)
+    const rowHeight = Math.max(
+      32,
+      ...values.map((value, index) => doc.heightOfString(value, { width: widths[index] - 8, align: 'center' }) + 10)
+    )
+    if (curY + rowHeight > doc.page.height - 190) {
+      doc.rect(left, tableTopY, contentW, curY - tableTopY).strokeColor('#0f172a').lineWidth(1).stroke()
+      doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+      drawCertificateLetterhead(doc, settings, left, left + contentW, contentW)
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a').text('TEST REPORT (continued)', left, 101, {
+        width: contentW,
+        align: 'center'
+      })
+      curY = drawAggregateCertificateTableHeader(doc, left, 116, contentW)
+      tableTopY = curY - 44
+    }
+
+    doc.rect(left, curY, contentW, rowHeight).strokeColor('#0f172a').lineWidth(0.55).stroke()
+    let x = left
+    values.forEach((value, index) => {
+      if (index > 0) doc.moveTo(x, curY).lineTo(x, curY + rowHeight).strokeColor('#0f172a').lineWidth(0.55).stroke()
+      doc.font('Helvetica').fontSize(7).fillColor('#0f172a')
+      const textH = doc.heightOfString(value, { width: widths[index] - 8, align: 'center' })
+      doc.text(value, x + 4, curY + Math.max(4, (rowHeight - textH) / 2), { width: widths[index] - 8, align: 'center' })
+      x += widths[index]
+    })
+    curY += rowHeight
+  }
+  doc.rect(left, tableTopY, contentW, curY - tableTopY).strokeColor('#0f172a').lineWidth(1).stroke()
+  return curY
+}
+
+function drawAggregateCertificateSignOff(
+  doc: Doc,
+  settings: AppSettings,
+  left: number,
+  right: number,
+  contentW: number,
+  startY: number,
+  signOff: ReportSignOff
+): void {
+  let curY = startY
+  if (curY + 137 > doc.page.height - 36) {
+    doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+    drawCertificateLetterhead(doc, settings, left, right, contentW)
+    curY = 112
+  }
+
+  const blockW = 170
+  const signatureY = curY + 12
+  const signers = [
+    { title: 'LABORATORY ANALYST', name: signOff.preparedBy, cx: left + 130 },
+    { title: 'QUALITY MANAGER', name: signOff.approvedBy || 'Pending approval', cx: right - 130 }
+  ]
+  for (const signer of signers) {
+    const x = signer.cx - blockW / 2
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a').text(signer.title, x, signatureY, { width: blockW, align: 'center' })
+    doc.moveTo(signer.cx - 44, signatureY + 34).lineTo(signer.cx + 44, signatureY + 34).strokeColor('#334155').lineWidth(0.6).stroke()
+    doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text(signer.name || '—', x, signatureY + 40, { width: blockW, align: 'center' })
+  }
+
+  const notesY = signatureY + 64
+  const notesX = left + 78
+  const notesW = contentW - 78
+  doc.font('Helvetica-Bold').fontSize(6.8).fillColor('#0f172a').text('NOTES:', notesX, notesY)
+  doc.font('Helvetica').fontSize(6.8).fillColor('#0f172a').text(
+    '1 DISCLAIMER - The results provided herein apply only to the samples tested at Heartland Engineering Services Ltd located in Mbalwa Namugongo.',
+    notesX,
+    notesY + 9,
+    { width: notesW }
+  )
+  doc.text(
+    '2 This report shall not be reproduced except in full, and with written approval of Heartland Engineering Services Ltd located in Mbalwa, Namugongo.',
+    notesX,
+    notesY + 18,
+    { width: notesW }
+  )
+  if (signOff.notes) {
+    doc.font('Helvetica').fontSize(6.8).fillColor('#0f172a').text(`Revision notes: ${signOff.notes}`, notesX, notesY + 28, { width: notesW })
+  }
+  const endY = Math.min(doc.page.height - 40, notesY + 43)
+  doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#0f172a').text('**END OF TEST REPORT**', left, endY, {
+    width: contentW,
+    align: 'center'
+  })
+}
+
+export function renderCoarseAggregateCertificatePdf(p: CoarseAggregateCertificatePayload): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true })
+    const chunks: Buffer[] = []
+    doc.on('data', (c: Buffer) => chunks.push(c))
+    doc.on('end', () => resolve(Buffer.concat(chunks)))
+    doc.on('error', reject)
+
+    const left = 60
+    const right = 782
+    const contentW = right - left
+    const receivedDates = [...new Set(p.data.samples.map((sample) => sample.receivedAt).filter((value): value is string => Boolean(value)))]
+    const samplerNames = [...new Set(p.data.samples.map((sample) => sample.sampledByName).filter((value): value is string => Boolean(value)))]
+
+    drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a').text(
+      `CERTIFICATE No: ${p.signOff.reportReference}`,
+      left,
+      100,
+      { width: contentW, align: 'right', underline: true }
+    )
+
+    const metadata: [string, string][] = [
+      ['PROJECT:', (p.project.name || '—').toUpperCase()],
+      ["CLIENT'S NAME:", (p.clientName || '—').toUpperCase()],
+      ["CLIENT'S ADDRESS:", (p.clientAddress?.trim() || p.project.location || '—').toUpperCase()],
+      ["CLIENT'S CONTACT:", (p.clientContact?.trim() || '—').toUpperCase()],
+      [
+        'DATE OF RECEPTION OF SAMPLE:',
+        receivedDates.length === 1 ? formatCertificateDate(receivedDates[0]) : receivedDates.length > 1 ? 'MULTIPLE SAMPLE DATES' : '—'
+      ],
+      ['DATE OF ISSUE OF REPORT:', formatCertificateDate(p.signOff.reportDate)],
+      ['QUANTITY OF SAMPLE RECEIVED:', `${p.data.samples.length} COARSE AGGREGATE SAMPLE(S)`],
+      ['SAMPLER:', samplerNames.length === 1 ? samplerNames[0].toUpperCase() : samplerNames.length > 1 ? 'MULTIPLE' : 'CLIENT']
+    ]
+
+    let curY = 118
+    const labelW = 170
+    const valueW = contentW - labelW
+    for (const [label, value] of metadata) {
+      doc.font('Helvetica-Bold').fontSize(7.4).fillColor('#0f172a')
+      const height = Math.max(12, doc.heightOfString(value, { width: valueW }) + 2)
+      doc.text(label, left, curY, { width: labelW })
+      doc.text(value, left + labelW, curY, { width: valueW })
+      curY += height
+    }
+
+    curY += 8
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text('TEST REPORT', left, curY, {
+      width: contentW,
+      align: 'center',
+      underline: true
+    })
+    curY += 16
+    curY = drawAggregateCertificateTableHeader(doc, left, curY, contentW)
+    curY = drawAggregateCertificateSummaryRows(doc, p.settings, p.data.samples, left, contentW, curY)
+
+    if (p.data.supplementaryTests.length > 0) {
+      doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+      drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(
+        'ADDITIONAL COARSE AGGREGATE TEST RESULTS',
+        left,
+        105,
+        { width: contentW, align: 'center', underline: true }
+      )
+      doc.font('Helvetica').fontSize(7).fillColor('#334155').text(
+        'Latest QA-approved result per sample and test type.',
+        left,
+        120,
+        { width: contentW, align: 'center' }
+      )
+
+      const headers = ['Sample', 'Test', 'Test Reference', 'Standard', 'Test Date', 'Approved Result']
+      const widths = [95, 155, 110, 110, 75, 213]
+      const rows = p.data.supplementaryTests.map((test) => [
+        test.sampleReference,
+        test.testTypeName,
+        test.testReference,
+        `${test.standardCode}:${test.editionYear}`,
+        formatCertificateDate(test.testDate),
+        summarizeAdditionalAggregateTest(test)
+      ])
+      drawTable(doc, headers, rows, widths, () => {
+        drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(
+          'ADDITIONAL COARSE AGGREGATE TEST RESULTS (CONTINUED)',
+          left,
+          105,
+          { width: contentW, align: 'center', underline: true }
+        )
+        doc.font('Helvetica').fontSize(7).fillColor('#334155').text(
+          'Latest QA-approved result per sample and test type.',
+          left,
+          120,
+          { width: contentW, align: 'center' }
+        )
+        doc.y = 132
+      })
+    }
+
+    const footerStart = doc.y > 0 ? Math.max(curY + 8, doc.y + 8) : curY + 8
+    drawAggregateCertificateSignOff(doc, p.settings, left, right, contentW, footerStart, p.signOff)
+    doc.end()
+  })
+}
+
+const FINE_AGGREGATE_CERTIFICATE_SIEVE_SIZES = [10, 6.3, 4.75, 3.36, 2.36, 2, 1.18, 1, 0.6, 0.425, 0.3, 0.15, 0.075]
+
+function currentFineAggregateResult<T>(
+  sample: FineAggregateCertificateSample,
+  testTypeCode: keyof FineAggregateCertificateSample['tests']
+): T | undefined {
+  const test = sample.tests[testTypeCode]
+  return test?.resultsHistory.find((result) => result.isCurrent)?.results as T | undefined
+}
+
+function fineAggregateMaterialDescription(sample: FineAggregateCertificateSample): string {
+  const sieve = currentFineAggregateResult<AggregateSieveResult>(sample, 'FA_SIEVE_ANALYSIS')
+  const specificGravity = currentFineAggregateResult<AggregateSgResult>(sample, 'FA_SPECIFIC_GRAVITY')
+  const passing = currentFineAggregateResult<AggregatePassing0063Result>(sample, 'FA_PASSING_0063')
+  return (
+    sieve?.sampleDescription?.trim() ||
+    specificGravity?.materialDescription?.trim() ||
+    specificGravity?.sampleDescription?.trim() ||
+    passing?.sampleDescription?.trim() ||
+    sample.sampleDescription.trim() ||
+    'FINE AGGREGATE'
+  )
+}
+
+function fineAggregateSievePassing(sample: FineAggregateCertificateSample, sieveSizeMm: number): string {
+  const result = currentFineAggregateResult<AggregateSieveResult>(sample, 'FA_SIEVE_ANALYSIS')
+  const row = result?.rows.find((item) => Math.abs(item.sieveSizeMm - sieveSizeMm) < 0.0001)
+  return formatAggregateCertificateMetric(row?.pctPassing)
+}
+
+function drawFineAggregateSection(
+  doc: Doc,
+  settings: AppSettings,
+  left: number,
+  right: number,
+  contentW: number,
+  title: string,
+  headers: string[],
+  rows: string[][],
+  widths: number[]
+): void {
+  const drawContinuation = () => {
+    drawCertificateLetterhead(doc, settings, left, right, contentW)
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(`${title} (CONTINUED)`, left, 105, {
+      width: contentW,
+      align: 'center',
+      underline: true
+    })
+    doc.y = 124
+  }
+
+  if (doc.y + 52 > doc.page.height - 80) {
+    doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+    drawContinuation()
+  } else {
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(title, 42)
+    doc.moveDown(0.35)
+  }
+  drawTable(doc, headers, rows, widths, drawContinuation)
+}
+
+export function renderFineAggregateCertificatePdf(p: FineAggregateCertificatePayload): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true })
+    const chunks: Buffer[] = []
+    doc.on('data', (c: Buffer) => chunks.push(c))
+    doc.on('end', () => resolve(Buffer.concat(chunks)))
+    doc.on('error', reject)
+
+    const left = 60
+    const right = 782
+    const contentW = right - left
+    const receivedDates = [...new Set(p.data.samples.map((sample) => sample.receivedAt).filter((value): value is string => Boolean(value)))]
+    const samplerNames = [...new Set(p.data.samples.map((sample) => sample.sampledByName).filter((value): value is string => Boolean(value)))]
+
+    drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a').text(
+      `CERTIFICATE No: ${p.signOff.reportReference}`,
+      left,
+      100,
+      { width: contentW, align: 'right', underline: true }
+    )
+
+    const metadata: [string, string][] = [
+      ['PROJECT:', (p.project.name || '—').toUpperCase()],
+      ["CLIENT'S NAME:", (p.clientName || '—').toUpperCase()],
+      ["CLIENT'S ADDRESS:", (p.clientAddress?.trim() || p.project.location || '—').toUpperCase()],
+      ["CLIENT'S CONTACT:", (p.clientContact?.trim() || '—').toUpperCase()],
+      [
+        'DATE OF RECEPTION OF SAMPLE:',
+        receivedDates.length === 1 ? formatCertificateDate(receivedDates[0]) : receivedDates.length > 1 ? 'MULTIPLE SAMPLE DATES' : '—'
+      ],
+      ['DATE OF ISSUE OF REPORT:', formatCertificateDate(p.signOff.reportDate)],
+      ['QUANTITY OF SAMPLE RECEIVED:', `${p.data.samples.length} FINE AGGREGATE SAMPLE(S)`],
+      ['SAMPLER:', samplerNames.length === 1 ? samplerNames[0].toUpperCase() : samplerNames.length > 1 ? 'MULTIPLE' : 'CLIENT']
+    ]
+
+    let curY = 118
+    const labelW = 170
+    const valueW = contentW - labelW
+    for (const [label, value] of metadata) {
+      doc.font('Helvetica-Bold').fontSize(7.4).fillColor('#0f172a')
+      const height = Math.max(12, doc.heightOfString(value, { width: valueW }) + 2)
+      doc.text(label, left, curY, { width: labelW })
+      doc.text(value, left + labelW, curY, { width: valueW })
+      curY += height
+    }
+
+    curY += 8
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text('TEST REPORT', left, curY, {
+      width: contentW,
+      align: 'center',
+      underline: true
+    })
+    doc.y = curY + 16
+
+    const gradationWidths = [90, 130, ...FINE_AGGREGATE_CERTIFICATE_SIEVE_SIZES.map(() => 38), 44]
+    const gradationHeaders = [
+      'Sample',
+      'Material',
+      ...FINE_AGGREGATE_CERTIFICATE_SIEVE_SIZES.map((size) => String(size)),
+      'FM'
+    ]
+    const gradationRows = p.data.samples.map((sample) => {
+      const result = currentFineAggregateResult<AggregateSieveResult>(sample, 'FA_SIEVE_ANALYSIS')
+      return [
+        sample.sampleReference,
+        fineAggregateMaterialDescription(sample),
+        ...FINE_AGGREGATE_CERTIFICATE_SIEVE_SIZES.map((size) => fineAggregateSievePassing(sample, size)),
+        formatAggregateCertificateMetric(result?.finenessModulus)
+      ]
+    })
+    drawFineAggregateSection(
+      doc,
+      p.settings,
+      left,
+      right,
+      contentW,
+      'GRADATION (% PASSING SIEVE)',
+      gradationHeaders,
+      gradationRows,
+      gradationWidths
+    )
+
+    const physicalWidths = [90, 110, 58, 58, 56, 48, 48, 48, 56, 50, 55, 81]
+    const physicalRows = p.data.samples.map((sample) => {
+      const specificGravity = currentFineAggregateResult<AggregateSgResult>(sample, 'FA_SPECIFIC_GRAVITY')
+      const moisture = currentFineAggregateResult<MoistureResult>(sample, 'FA_MOISTURE_CONTENT')
+      const siltClay = currentFineAggregateResult<SiltClayResult>(sample, 'FA_SILT_CLAY')
+      const passing = currentFineAggregateResult<AggregatePassing0063Result>(sample, 'FA_PASSING_0063')
+      const bulking = currentFineAggregateResult<SandBulkingResult>(sample, 'FA_BULKING')
+      const organic = currentFineAggregateResult<OrganicImpuritiesResult>(sample, 'FA_ORGANIC_IMPURITIES')
+      return [
+        sample.sampleReference,
+        fineAggregateMaterialDescription(sample),
+        formatAggregateCertificatePercentMetric(passing?.averagePctPassing0063),
+        formatAggregateCertificatePercentMetric(passing?.averagePctRetained0063),
+        formatAggregateCertificatePercentMetric(siltClay?.averagePctFiner75Um),
+        formatAggregateCertificateMetric(specificGravity?.averageBulkSgOd, 3),
+        formatAggregateCertificateMetric(specificGravity?.averageBulkSgSsd, 3),
+        formatAggregateCertificateMetric(specificGravity?.averageApparentSg, 3),
+        formatAggregateCertificatePercentMetric(specificGravity?.averageWaterAbsorptionPct),
+        formatAggregateCertificatePercentMetric(moisture?.averageMoisturePct),
+        formatAggregateCertificatePercentMetric(bulking?.averageBulkingPct),
+        organic?.qualitativeSummary || '—'
+      ]
+    })
+    drawFineAggregateSection(
+      doc,
+      p.settings,
+      left,
+      right,
+      contentW,
+      'FINES AND PHYSICAL PROPERTIES',
+      [
+        'Sample',
+        'Material',
+        'Pass 0.063',
+        'Ret. 0.063',
+        'Silt/Clay',
+        'SG Dry',
+        'SG SSD',
+        'SG App.',
+        'Absorp.',
+        'Moisture',
+        'Bulking',
+        'Inorganic impurities'
+      ],
+      physicalRows,
+      physicalWidths
+    )
+
+    const alkaliRows = p.data.samples.map((sample) => [sample.sampleReference, '—', '—'])
+    drawFineAggregateSection(
+      doc,
+      p.settings,
+      left,
+      right,
+      contentW,
+      'ALKALI REACTIVITY (NO MATCHING APP TEST)',
+      ['Sample', 'Average length change', 'Average expansion (%)'],
+      alkaliRows,
+      [130, 314, 314]
+    )
+
+    const unavailableWidths = [90, 90, 78, 78, 78, 45, 70, 70, 80, 79]
+    const unavailableRows = p.data.samples.map((sample) => [sample.sampleReference, ...unavailableWidths.slice(1).map(() => '—')])
+    drawFineAggregateSection(
+      doc,
+      p.settings,
+      left,
+      right,
+      contentW,
+      'OTHER WORKBOOK FIELDS NOT CAPTURED BY CURRENT APP TESTS',
+      [
+        'Sample',
+        'Clay/friable',
+        'Acid sulfate',
+        'Sulphur comp.',
+        'Chloride',
+        'pH',
+        'Loose bulk',
+        'Rodded bulk',
+        'Sand equiv.',
+        'Swell (%)'
+      ],
+      unavailableRows,
+      unavailableWidths
+    )
+
+    doc.font('Helvetica').fontSize(7).fillColor('#475569').text(
+      '— indicates no matching current QA-approved result is available in this app.',
+      42
+    )
+    drawAggregateCertificateSignOff(doc, p.settings, left, right, contentW, doc.y + 8, p.signOff)
+    doc.end()
+  })
+}
+
+function soilSummaryMetric(value: number | null | undefined, decimals = 1): string {
+  return value != null && Number.isFinite(value) ? value.toFixed(decimals) : '—'
+}
+
+function soilTestResultSummary(test: LabTestDetail | undefined): string {
+  if (!test) return '—'
+  const result = test.resultsHistory.find((item) => item.isCurrent)?.results
+  if (!result) return '—'
+
+  switch (test.testTypeCode) {
+    case 'SIEVE_ANALYSIS': {
+      const r = result as SieveResult
+      return `${soilSummaryMetric(r.finesPct)}/${soilSummaryMetric(r.sandPct)}/${soilSummaryMetric(r.gravelPct)}; FM ${soilSummaryMetric(r.finenessModulus, 2)}`
+    }
+    case 'ATTERBERG_LIMITS': {
+      const r = result as AtterbergResult
+      if (r.nonPlastic) return 'NP'
+      const classification = r.uscsPlasticityClass ? `; ${r.uscsPlasticityClass}` : ''
+      return `${soilSummaryMetric(r.liquidLimitPct)}/${soilSummaryMetric(r.plasticLimitPct)}/${soilSummaryMetric(r.plasticityIndexPct)}${classification}`
+    }
+    case 'MOISTURE_CONTENT':
+      return soilSummaryMetric((result as MoistureResult).averageMoisturePct)
+    case 'PROCTOR': {
+      const r = result as ProctorResult
+      return `${soilSummaryMetric(r.mddMgM3, 3)}/${soilSummaryMetric(r.omcPct)}`
+    }
+    case 'CBR': {
+      const r = result as CbrResult
+      return r.reportedCbrPct != null
+        ? `${soilSummaryMetric(r.reportedCbrPct)} @ ${r.governingPenetrationMm ?? '—'} mm`
+        : '—'
+    }
+    case 'SPECIFIC_GRAVITY':
+      return soilSummaryMetric((result as SpecificGravityResult).averageGs, 3)
+    case 'UCS': {
+      const r = result as UcsResult
+      return `${soilSummaryMetric(r.peakStrengthKpa, 0)}/${soilSummaryMetric(r.undrainedShearStrengthKpa, 0)}`
+    }
+    default:
+      return '—'
+  }
+}
+
+function soilSampleMaterialDescription(sample: SoilSummarySample): string {
+  const rawInput = sample.tests.SIEVE_ANALYSIS?.measurements[0]?.rawInput
+  const description =
+    rawInput && 'sampleDescription' in rawInput && typeof rawInput.sampleDescription === 'string'
+      ? rawInput.sampleDescription
+      : ''
+  return description.trim() || sample.sampleDescription.trim() || 'SOIL'
+}
+
+function drawSoilSummarySection(
+  doc: Doc,
+  settings: AppSettings,
+  left: number,
+  right: number,
+  contentW: number,
+  title: string,
+  headers: string[],
+  rows: string[][],
+  widths: number[]
+): void {
+  const drawContinuation = () => {
+    drawCertificateLetterhead(doc, settings, left, right, contentW)
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(`${title} (CONTINUED)`, left, 105, {
+      width: contentW,
+      align: 'center',
+      underline: true
+    })
+    doc.y = 124
+  }
+
+  if (doc.y + 52 > doc.page.height - 80) {
+    doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+    drawContinuation()
+  } else {
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(title, left)
+    doc.moveDown(0.35)
+  }
+  drawTable(doc, headers, rows, widths, drawContinuation)
+}
+
+export function renderSoilSummaryPdf(p: SoilSummaryPayload): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true })
+    const chunks: Buffer[] = []
+    doc.on('data', (c: Buffer) => chunks.push(c))
+    doc.on('end', () => resolve(Buffer.concat(chunks)))
+    doc.on('error', reject)
+
+    const left = 60
+    const right = 782
+    const contentW = right - left
+    const receivedDates = [...new Set(p.data.samples.map((sample) => sample.receivedAt).filter((value): value is string => Boolean(value)))]
+    const samplerNames = [...new Set(p.data.samples.map((sample) => sample.sampledByName).filter((value): value is string => Boolean(value)))]
+
+    drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a').text(
+      `REPORT No: ${p.signOff.reportReference}`,
+      left,
+      100,
+      { width: contentW, align: 'right', underline: true }
+    )
+
+    const metadata: [string, string][] = [
+      ['PROJECT:', (p.project.name || '—').toUpperCase()],
+      ["CLIENT'S NAME:", (p.clientName || '—').toUpperCase()],
+      ["CLIENT'S ADDRESS:", (p.clientAddress?.trim() || p.project.location || '—').toUpperCase()],
+      ["CLIENT'S CONTACT:", (p.clientContact?.trim() || '—').toUpperCase()],
+      [
+        'DATE OF RECEPTION OF SAMPLE:',
+        receivedDates.length === 1 ? formatCertificateDate(receivedDates[0]) : receivedDates.length > 1 ? 'MULTIPLE SAMPLE DATES' : '—'
+      ],
+      ['DATE OF ISSUE OF REPORT:', formatCertificateDate(p.signOff.reportDate)],
+      ['NUMBER OF SOIL SAMPLES:', String(p.data.samples.length)],
+      ['SAMPLER:', samplerNames.length === 1 ? samplerNames[0].toUpperCase() : samplerNames.length > 1 ? 'MULTIPLE' : 'CLIENT']
+    ]
+
+    let curY = 118
+    const labelW = 170
+    const valueW = contentW - labelW
+    for (const [label, value] of metadata) {
+      doc.font('Helvetica-Bold').fontSize(7.4).fillColor('#0f172a')
+      const height = Math.max(12, doc.heightOfString(value, { width: valueW }) + 2)
+      doc.text(label, left, curY, { width: labelW })
+      doc.text(value, left + labelW, curY, { width: valueW })
+      curY += height
+    }
+
+    curY += 8
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text('SOIL LABORATORY TEST SUMMARY', left, curY, {
+      width: contentW,
+      align: 'center',
+      underline: true
+    })
+    doc.y = curY + 16
+
+    const summaryWidths = [70, 95, 98, 105, 60, 95, 82, 70, 82]
+    drawSoilSummarySection(
+      doc,
+      p.settings,
+      left,
+      right,
+      contentW,
+      'SUMMARY OF QA-APPROVED RESULTS',
+      ['Sample', 'Material', 'F/S/G %; FM', 'LL/PL/PI %', 'MC %', 'MDD/OMC', 'CBR %', 'Gs', 'qu/cu kPa'],
+      p.data.samples.map((sample) => [
+        sample.sampleReference,
+        soilSampleMaterialDescription(sample),
+        soilTestResultSummary(sample.tests.SIEVE_ANALYSIS),
+        soilTestResultSummary(sample.tests.ATTERBERG_LIMITS),
+        soilTestResultSummary(sample.tests.MOISTURE_CONTENT),
+        soilTestResultSummary(sample.tests.PROCTOR),
+        soilTestResultSummary(sample.tests.CBR),
+        soilTestResultSummary(sample.tests.SPECIFIC_GRAVITY),
+        soilTestResultSummary(sample.tests.UCS)
+      ]),
+      summaryWidths
+    )
+
+    doc.font('Helvetica').fontSize(7).fillColor('#475569').text(
+      'Gradation values are fines/sand/gravel; MDD is Mg/m³; UCS values are peak strength/undrained shear strength. — indicates no matching current QA-approved result.',
+      42
+    )
+
+    const testRows = p.data.samples.flatMap((sample) =>
+      Object.values(sample.tests)
+        .filter((test): test is LabTestDetail => Boolean(test))
+        .map((test) => [
+          sample.sampleReference,
+          test.testTypeName,
+          test.testReference,
+          `${test.standardCode}:${test.editionYear}`,
+          formatCertificateDate(test.testDate),
+          soilTestResultSummary(test)
+        ])
+    )
+    if (testRows.length > 0) {
+      doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
+      drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(
+        'LATEST QA-APPROVED SOIL TESTS',
+        left,
+        105,
+        { width: contentW, align: 'center', underline: true }
+      )
+      doc.font('Helvetica').fontSize(7).fillColor('#334155').text(
+        'One current approved or released result per sample and soil laboratory test type.',
+        left,
+        120,
+        { width: contentW, align: 'center' }
+      )
+      drawTable(
+        doc,
+        ['Sample', 'Test', 'Test Reference', 'Standard', 'Test Date', 'Result Summary'],
+        testRows,
+        [75, 125, 110, 110, 75, 262],
+        () => {
+          drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+          doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(
+            'LATEST QA-APPROVED SOIL TESTS (CONTINUED)',
+            left,
+            105,
+            { width: contentW, align: 'center', underline: true }
+          )
+          doc.font('Helvetica').fontSize(7).fillColor('#334155').text(
+            'One current approved or released result per sample and soil laboratory test type.',
+            left,
+            120,
+            { width: contentW, align: 'center' }
+          )
+          doc.y = 132
+        }
+      )
+    }
+
+    drawAggregateCertificateSignOff(doc, p.settings, left, right, contentW, doc.y + 8, p.signOff)
+    doc.end()
+  })
 }
 
 export function renderConcreteCubeCertificatePdf(p: IndividualLabReportPayload): Promise<Buffer> {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ChevronDown,
   ChevronRight,
   Download,
   HeartPulse,
@@ -23,8 +24,16 @@ import { CommandPalette } from './CommandPalette'
 export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { can } = useAuth()
   const { state: updateState } = useUpdates()
+  const location = useLocation()
   const isOnline = updateState?.isOnline ?? true
   const [hoveredItem, setHoveredItem] = useState<{ item: NavModule; top: number } | null>(null)
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {}
+    for (const s of NAV_SECTIONS) init[s.id] = s.defaultOpen !== false
+    return init
+  })
+
+  const toggleSection = (id: string) => setOpenSections((p) => ({ ...p, [id]: !p[id] }))
 
   return (
     <aside
@@ -74,59 +83,75 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
         {NAV_SECTIONS.map((section) => {
           const visibleItems = section.items.filter((item) => !item.anyOf || item.anyOf.some(can))
           if (visibleItems.length === 0) return null
+          const hasActiveChild = visibleItems.some(
+            (n) => location.pathname === n.path || location.pathname.startsWith(`${n.path}/`)
+          )
+          const isOpen = collapsed || !section.collapsible || openSections[section.id] || hasActiveChild
 
           return (
             <div key={section.id} className="space-y-1">
               {!collapsed ? (
-                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  {section.title}
-                </div>
+                section.collapsible ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(section.id)}
+                    className="flex w-full items-center justify-between px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
+                  >
+                    <span>{section.title}</span>
+                    <ChevronDown className={clsx('h-3 w-3 transition-transform', !isOpen && '-rotate-90')} />
+                  </button>
+                ) : (
+                  <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {section.title}
+                  </div>
+                )
               ) : (
                 <div className="my-1.5 mx-auto h-[1px] w-6 bg-navy-800" />
               )}
 
-              {visibleItems.map((n) => (
-                <div
-                  key={n.path}
-                  className="relative"
-                  onMouseEnter={(e) => {
-                    if (collapsed) {
-                      const rect = e.currentTarget.getBoundingClientRect()
-                      setHoveredItem({ item: n, top: rect.top })
-                    }
-                  }}
-                  onMouseLeave={() => {
-                    if (collapsed) setHoveredItem(null)
-                  }}
-                >
-                  <NavLink
-                    to={n.path}
-                    end={n.path === '/'}
-                    className={({ isActive }) =>
-                      clsx(
-                        'group flex items-center rounded-xl py-2 text-xs transition-all duration-150',
-                        collapsed ? 'justify-center px-2' : 'gap-3 px-3',
-                        isActive
-                          ? 'bg-gradient-to-r from-brand-600/30 via-brand-600/20 to-transparent font-semibold text-white shadow-xs border-l-2 border-brand-400'
-                          : 'text-slate-400 hover:bg-navy-800/80 hover:text-slate-200'
-                      )
-                    }
+              {isOpen &&
+                visibleItems.map((n) => (
+                  <div
+                    key={n.path}
+                    className="relative"
+                    onMouseEnter={(e) => {
+                      if (collapsed) {
+                        const rect = e.currentTarget.getBoundingClientRect()
+                        setHoveredItem({ item: n, top: rect.top })
+                      }
+                    }}
+                    onMouseLeave={() => {
+                      if (collapsed) setHoveredItem(null)
+                    }}
                   >
-                    <n.icon
-                      className={clsx(
-                        'h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-105',
-                        'text-slate-400 group-hover:text-white'
+                    <NavLink
+                      to={n.path}
+                      end={n.path === '/dashboard'}
+                      className={({ isActive }) =>
+                        clsx(
+                          'group flex items-center rounded-xl py-2 text-xs transition-all duration-150',
+                          collapsed ? 'justify-center px-2' : 'gap-3 px-3',
+                          isActive
+                            ? 'bg-gradient-to-r from-brand-600/30 via-brand-600/20 to-transparent font-semibold text-white shadow-xs border-l-2 border-brand-400'
+                            : 'text-slate-400 hover:bg-navy-800/80 hover:text-slate-200'
+                        )
+                      }
+                    >
+                      <n.icon
+                        className={clsx(
+                          'h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-105',
+                          'text-slate-400 group-hover:text-white'
+                        )}
+                      />
+                      {!collapsed && <span className="flex-1 truncate">{n.label}</span>}
+                      {!collapsed && n.badge && (
+                        <span className="rounded bg-navy-800 px-1.5 py-0.5 text-[9px] font-semibold text-slate-400 group-hover:text-slate-300">
+                          {n.badge}
+                        </span>
                       )}
-                    />
-                    {!collapsed && <span className="flex-1 truncate">{n.label}</span>}
-                    {!collapsed && n.badge && (
-                      <span className="rounded bg-navy-800 px-1.5 py-0.5 text-[9px] font-semibold text-slate-400 group-hover:text-slate-300">
-                        {n.badge}
-                      </span>
-                    )}
-                  </NavLink>
-                </div>
-              ))}
+                    </NavLink>
+                  </div>
+                ))}
             </div>
           )
         })}
@@ -262,7 +287,7 @@ export function TopBar({
 
   // Derive dynamic breadcrumbs from location pathname
   const currentPath = location.pathname
-  const activeNav = NAV.find((n) => n.path === currentPath || (n.path !== '/' && currentPath.startsWith(n.path)))
+  const activeNav = NAV.find((n) => n.path === currentPath || currentPath.startsWith(`${n.path}/`))
   const subPath = currentPath.split('/').filter(Boolean)[1]
 
   const initials = user.fullName

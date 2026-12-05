@@ -24,12 +24,18 @@ import { getApprovalHistory } from './qa'
 import { listAttachments } from './attachments'
 import { syncWorkflowOnReportChangeInTx } from './workflow'
 import { enqueueSyncEvent } from './sync'
+import { buildCoarseAggregateCertificateData, type CoarseAggregateCertificateData } from '../reports/coarseAggregateCertificate'
+import { buildFineAggregateCertificateData, type FineAggregateCertificateData } from '../reports/fineAggregateCertificate'
+import { buildSoilSummaryData, type SoilSummaryData } from '../reports/soilSummary'
 import {
+  renderCoarseAggregateCertificatePdf,
   renderConcreteCubeCertificatePdf,
   renderConsolidatedProjectPdf,
   renderFdtCertificatePdf,
+  renderFineAggregateCertificatePdf,
   renderIndividualFieldPdf,
   renderIndividualLabPdf,
+  renderSoilSummaryPdf,
   type ReportSignOff
 } from '../reports/pdfEngine'
 
@@ -194,6 +200,21 @@ export async function generateReport(
   let preparedBy = actor.fullName
   let checkedBy = project.consultingEngineerName ?? ''
   let approvedBy = ''
+  let coarseAggregateCertificate: {
+    data: CoarseAggregateCertificateData
+    clientAddress: string
+    clientContact: string
+  } | null = null
+  let fineAggregateCertificate: {
+    data: FineAggregateCertificateData
+    clientAddress: string
+    clientContact: string
+  } | null = null
+  let soilSummary: {
+    data: SoilSummaryData
+    clientAddress: string
+    clientContact: string
+  } | null = null
 
   if (d.reportKind === 'INDIVIDUAL_LAB') {
     if (!d.targetId) throw new AppError('VALIDATION', 'Select a laboratory test for an individual lab report')
@@ -245,6 +266,75 @@ export async function generateReport(
       test.testTypeCode === 'FDT'
         ? `${rawFdt?.certificateNo?.trim() || rawFdt?.labRefNo?.trim() || test.testReference} — Field Density Test (FDT) Certificate`
         : `${test.testReference} — ${test.testTypeName}`
+  } else if (d.reportKind === 'COARSE_AGGREGATE_CERTIFICATE') {
+    const approvedStatuses = new Set(['APPROVED', 'RELEASED'])
+    const candidates = listLabTests(db, actor, { projectId: d.projectId })
+      .filter((test) => test.hasCurrentResult && approvedStatuses.has(test.status))
+      .map((test) => getLabTest(db, actor, test.id))
+    const data = buildCoarseAggregateCertificateData(candidates, listSamples(db, actor, { projectId: d.projectId }))
+    const selectedTests = data.samples.flatMap((sample) => Object.values(sample.tests))
+    if (selectedTests.length === 0) {
+      throw new AppError('VALIDATION', 'No QA-approved coarse aggregate results are available for this project')
+    }
+
+    coarseAggregateCertificate = {
+      data,
+      ...loadClientAndSampleMeta(db, project.clientId)
+    }
+    const approvals = selectedTests
+      .flatMap((test) => getApprovalHistory(db, actor, { testCategory: 'LAB', testId: test.id }))
+      .filter((approval) => approval.action === 'APPROVED' || approval.action === 'RELEASED')
+      .sort((a, b) => b.actedAt.localeCompare(a.actedAt))
+    preparedBy = selectedTests[0]?.technicianName || actor.fullName
+    checkedBy = project.consultingEngineerName ?? ''
+    approvedBy = approvals[0]?.actedByName ?? ''
+    defaultTitle = `${project.reference} — Coarse Aggregate Test Certificate`
+  } else if (d.reportKind === 'FINE_AGGREGATE_CERTIFICATE') {
+    const approvedStatuses = new Set(['APPROVED', 'RELEASED'])
+    const candidates = listLabTests(db, actor, { projectId: d.projectId })
+      .filter((test) => test.hasCurrentResult && approvedStatuses.has(test.status))
+      .map((test) => getLabTest(db, actor, test.id))
+    const data = buildFineAggregateCertificateData(candidates, listSamples(db, actor, { projectId: d.projectId }))
+    const selectedTests = data.samples.flatMap((sample) => Object.values(sample.tests))
+    if (selectedTests.length === 0) {
+      throw new AppError('VALIDATION', 'No QA-approved fine aggregate results are available for this project')
+    }
+
+    fineAggregateCertificate = {
+      data,
+      ...loadClientAndSampleMeta(db, project.clientId)
+    }
+    const approvals = selectedTests
+      .flatMap((test) => getApprovalHistory(db, actor, { testCategory: 'LAB', testId: test.id }))
+      .filter((approval) => approval.action === 'APPROVED' || approval.action === 'RELEASED')
+      .sort((a, b) => b.actedAt.localeCompare(a.actedAt))
+    preparedBy = selectedTests[0]?.technicianName || actor.fullName
+    checkedBy = project.consultingEngineerName ?? ''
+    approvedBy = approvals[0]?.actedByName ?? ''
+    defaultTitle = `${project.reference} — Fine Aggregate Test Certificate`
+  } else if (d.reportKind === 'SOIL_SUMMARY') {
+    const approvedStatuses = new Set(['APPROVED', 'RELEASED'])
+    const candidates = listLabTests(db, actor, { projectId: d.projectId })
+      .filter((test) => test.hasCurrentResult && approvedStatuses.has(test.status))
+      .map((test) => getLabTest(db, actor, test.id))
+    const data = buildSoilSummaryData(candidates, listSamples(db, actor, { projectId: d.projectId }))
+    const selectedTests = data.samples.flatMap((sample) => Object.values(sample.tests))
+    if (selectedTests.length === 0) {
+      throw new AppError('VALIDATION', 'No QA-approved soil laboratory results are available for this project')
+    }
+
+    soilSummary = {
+      data,
+      ...loadClientAndSampleMeta(db, project.clientId)
+    }
+    const approvals = selectedTests
+      .flatMap((test) => getApprovalHistory(db, actor, { testCategory: 'LAB', testId: test.id }))
+      .filter((approval) => approval.action === 'APPROVED' || approval.action === 'RELEASED')
+      .sort((a, b) => b.actedAt.localeCompare(a.actedAt))
+    preparedBy = selectedTests[0]?.technicianName || actor.fullName
+    checkedBy = project.consultingEngineerName ?? ''
+    approvedBy = approvals[0]?.actedByName ?? ''
+    defaultTitle = `${project.reference} — Soil Laboratory Summary`
   } else {
     defaultTitle = `${project.reference} — Consolidated Engineering Report`
   }
@@ -306,6 +396,45 @@ export async function generateReport(
       clientAddress: meta.clientAddress,
       clientContact: meta.clientContact,
       test,
+      signOff
+    })
+  } else if (d.reportKind === 'COARSE_AGGREGATE_CERTIFICATE') {
+    if (!coarseAggregateCertificate) {
+      throw new AppError('INTERNAL', 'Coarse aggregate certificate data was not prepared')
+    }
+    pdfBuffer = await renderCoarseAggregateCertificatePdf({
+      settings,
+      project,
+      clientName: project.clientName,
+      clientAddress: coarseAggregateCertificate.clientAddress,
+      clientContact: coarseAggregateCertificate.clientContact,
+      data: coarseAggregateCertificate.data,
+      signOff
+    })
+  } else if (d.reportKind === 'FINE_AGGREGATE_CERTIFICATE') {
+    if (!fineAggregateCertificate) {
+      throw new AppError('INTERNAL', 'Fine aggregate certificate data was not prepared')
+    }
+    pdfBuffer = await renderFineAggregateCertificatePdf({
+      settings,
+      project,
+      clientName: project.clientName,
+      clientAddress: fineAggregateCertificate.clientAddress,
+      clientContact: fineAggregateCertificate.clientContact,
+      data: fineAggregateCertificate.data,
+      signOff
+    })
+  } else if (d.reportKind === 'SOIL_SUMMARY') {
+    if (!soilSummary) {
+      throw new AppError('INTERNAL', 'Soil summary data was not prepared')
+    }
+    pdfBuffer = await renderSoilSummaryPdf({
+      settings,
+      project,
+      clientName: project.clientName,
+      clientAddress: soilSummary.clientAddress,
+      clientContact: soilSummary.clientContact,
+      data: soilSummary.data,
       signOff
     })
   } else {

@@ -7,7 +7,17 @@ import { evaluateSpecLimit } from '../src/main/engineering/analysis/specs'
 import { createClient } from '../src/main/services/clients'
 import { createProject } from '../src/main/services/projects'
 import { createSample } from '../src/main/services/samples'
+import { createLocation } from '../src/main/services/sitedata'
 import { calculateLabTest, createLabTest, listStandards, saveLabMeasurements } from '../src/main/services/labTests'
+import {
+  calculateFieldTest,
+  createFieldTest,
+  getFieldTest,
+  listFieldStandards,
+  saveFieldMeasurements,
+  submitFieldTest
+} from '../src/main/services/fieldTests'
+import { approveTest } from '../src/main/services/qa'
 import {
   createSpecLimit,
   createStandardEdition,
@@ -211,6 +221,59 @@ describe('standards registry, specifications, combined project analysis and inte
 
     deleteSpecLimit(t.ctx.db, dir, { id: gSpec.id })
     expect(listSpecLimits(t.ctx.db, dir)).toHaveLength(0)
+  })
+
+  it('adds traceable DCP interval profiles and filters them to QA-approved results when requested', () => {
+    const locationId = createLocation(t.ctx.db, tech, { projectId, name: 'Chainage 0+500' }).id
+    const standardEditionId = listFieldStandards(t.ctx.db, { testTypeCode: 'DCP' })[0].id
+    const createDcp = (testPoint: string, approve: boolean) => {
+      const test = createFieldTest(t.ctx.db, tech, {
+        projectId,
+        locationId,
+        testTypeCode: 'DCP',
+        standardEditionId,
+        testDate: '2026-03-10'
+      })
+      saveFieldMeasurements(t.ctx.db, tech, {
+        id: test.id,
+        rawInput: {
+          initialDepthMm: 0,
+          soilProfileNotes: 'Silty sand',
+          includeEmpiricalCbrEstimate: false,
+          testPoint,
+          readings: [
+            { cumulativeBlows: 0, penetrationMm: 0 },
+            { cumulativeBlows: 5, penetrationMm: 50 },
+            { cumulativeBlows: 10, penetrationMm: 130 }
+          ]
+        }
+      })
+      calculateFieldTest(t.ctx.db, tech, { id: test.id })
+      submitFieldTest(t.ctx.db, tech, { id: test.id })
+      if (approve) approveTest(t.ctx.db, eng, { testCategory: 'FIELD', testId: test.id, comments: 'Verified DCP result' })
+      return getFieldTest(t.ctx.db, eng, test.id)
+    }
+
+    const approvedDcp = createDcp('DCP-01', true)
+    const pendingDcp = createDcp('DCP-02', false)
+    const approvedResult = approvedDcp.resultsHistory.find((result) => result.isCurrent)?.results as {
+      intervals: { fromDepthMm: number; toDepthMm: number; dpiMmPerBlow: number }[]
+    }
+
+    const approvedSummary = getProjectAnalysis(t.ctx.db, eng, projectId, { approvedOnly: true })
+    expect(approvedSummary.dcpProfiles).toHaveLength(1)
+    expect(approvedSummary.dcpProfiles[0]).toMatchObject({
+      testId: approvedDcp.id,
+      testReference: approvedDcp.testReference,
+      locationName: 'Chainage 0+500',
+      testPoint: 'DCP-01',
+      status: 'APPROVED',
+      intervals: approvedResult.intervals
+    })
+
+    const allSummary = getProjectAnalysis(t.ctx.db, eng, projectId)
+    expect(allSummary.dcpProfiles).toHaveLength(2)
+    expect(allSummary.dcpProfiles.find((profile) => profile.testId === pendingDcp.id)?.status).toBe('SUBMITTED')
   })
 
   it('upgrades a v4 database to latest and marks all 25 lab test types implemented', () => {

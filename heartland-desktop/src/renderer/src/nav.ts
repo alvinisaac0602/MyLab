@@ -38,28 +38,31 @@ export interface NavModule {
 export interface NavSection {
   id: string
   title: string
+  collapsible?: boolean
+  defaultOpen?: boolean
   items: NavModule[]
 }
 
 export const NAV: NavModule[] = [
   {
-    path: '/',
-    label: 'Dashboard',
-    icon: LayoutDashboard,
-    description: 'Workstation executive overview, pipeline statistics, audit chain & system health.',
-    keywords: ['home', 'overview', 'stats', 'metrics', 'activity']
-  },
-  {
     path: '/projects',
     label: 'Projects',
     icon: FolderKanban,
-    description: 'Project register, workspaces, assignments, locations, boreholes and attachments.',
-    keywords: ['sites', 'contracts', 'investigations', 'boreholes']
+    description: 'Project home: open active projects, add tests, analyze results & generate reports.',
+    keywords: ['home', 'sites', 'contracts', 'investigations', 'boreholes']
+  },
+  {
+    path: '/dashboard',
+    label: 'Overview',
+    icon: LayoutDashboard,
+    description: 'Laboratory workstation KPIs, sample pipeline, audit chain & system health.',
+    keywords: ['dashboard', 'overview', 'stats', 'metrics', 'activity']
   },
   {
     path: '/clients',
     label: 'Clients',
     icon: Building2,
+    anyOf: ['clients.manage', 'projects.create'],
     description: 'Client directory linked to projects and billing contacts.',
     keywords: ['customers', 'authorities', 'companies', 'contacts']
   },
@@ -72,7 +75,7 @@ export const NAV: NavModule[] = [
   },
   {
     path: '/field',
-    label: 'Field Investigations',
+    label: 'Field Tests',
     icon: MapPinned,
     description: 'SPT (ASTM D1586), DCP (TRL / ASTM D6951), Field Density (FDT) & Rebound Hammer.',
     badge: 'ASTM / BS',
@@ -90,13 +93,15 @@ export const NAV: NavModule[] = [
     path: '/analysis',
     label: 'Engineering Analysis',
     icon: Calculator,
+    anyOf: ['results.review', 'results.approve', 'reports.generate', 'standards.manage'],
     description: 'Standards registry, calculation engines, USCS classification, specs and geotechnical interpretations.',
     keywords: ['uscs', 'specs', 'soil classification', 'standards']
   },
   {
     path: '/qa',
-    label: 'Quality Assurance',
+    label: 'Review & Approvals',
     icon: ShieldCheck,
+    anyOf: ['results.review', 'results.approve', 'reports.approve'],
     description: 'Test submissions, technical reviews, correction requests, approvals and certificate signing.',
     badge: 'Approvals',
     keywords: ['review', 'approve', 'reject', 'signoff', 'quality']
@@ -150,6 +155,7 @@ export const NAV: NavModule[] = [
     path: '/reports',
     label: 'Reports & Certificates',
     icon: FileText,
+    anyOf: ['reports.generate', 'reports.approve'],
     description: 'Single-test and consolidated project PDF reports with immutable cryptographic hash-chain revisions.',
     keywords: ['pdf', 'print', 'export', 'certificates', 'revisions']
   },
@@ -179,27 +185,35 @@ export const NAV: NavModule[] = [
 ]
 
 /**
- * Grouped navigation structure for modern desktop sidebar and command palette.
+ * Role-friendly navigation structure: primary workspace items upfront,
+ * secondary registers and compliance tools cleanly collapsible.
  */
 export const NAV_SECTIONS: NavSection[] = [
   {
-    id: 'operations',
-    title: 'Operations',
-    items: [NAV[0], NAV[1], NAV[2], NAV[3]]
+    id: 'workspace',
+    title: 'Workspace',
+    defaultOpen: true,
+    items: [NAV[0], NAV[1], NAV[7], NAV[13], NAV[2]]
   },
   {
-    id: 'engineering',
-    title: 'Testing & Engineering',
-    items: [NAV[4], NAV[5], NAV[6]]
+    id: 'registers',
+    title: 'Testing Registers',
+    collapsible: true,
+    defaultOpen: false,
+    items: [NAV[4], NAV[5], NAV[3], NAV[6]]
   },
   {
     id: 'quality',
-    title: 'Quality & Metrology',
-    items: [NAV[7], NAV[8], NAV[9], NAV[10], NAV[11], NAV[12]]
+    title: 'Equipment & Quality',
+    collapsible: true,
+    defaultOpen: false,
+    items: [NAV[9], NAV[10], NAV[11], NAV[12], NAV[8]]
   },
   {
     id: 'admin',
-    title: 'System & Reports',
-    items: [NAV[13], NAV[14], NAV[15], NAV[16]]
+    title: 'System',
+    collapsible: true,
+    defaultOpen: true,
+    items: [NAV[14], NAV[16], NAV[15]]
   }
 ]

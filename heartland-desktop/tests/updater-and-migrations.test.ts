@@ -75,6 +75,64 @@ describe('Database migration safety, pre-migration backups & rollback', () => {
     expect(t.ctx.db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   })
 
+  it('preserves report history and accepts summary report kinds when upgrading v16', () => {
+    const t = makeCtx()
+    cleanups.push(t.cleanup)
+    const dir = join(t.ctx.dataDir, 'upgrade-v16-certificate')
+    const dbPath = join(dir, 'heartland.sqlite')
+    const backupDir = join(dir, 'backups')
+    mkdirSync(dir, { recursive: true })
+    mkdirSync(backupDir, { recursive: true })
+
+    const old = openDatabase(dbPath)
+    for (const migration of migrations.filter((item) => item.version <= 16)) old.exec(migration.sql)
+    old.exec('PRAGMA user_version = 16')
+    old.exec(`
+      INSERT INTO clients (id, name) VALUES (1, 'Existing Client');
+      INSERT INTO projects (id, reference, name, client_id, location, project_type)
+      VALUES (1, 'PRJ-0001', 'Existing Project', 1, 'Kampala', 'Road and Pavement');
+      INSERT INTO reports (id, project_id, report_kind, report_reference, title)
+      VALUES (1, 1, 'CONSOLIDATED_PROJECT', 'RPT-0001', 'Existing Consolidated Report');
+      INSERT INTO report_revisions (
+        id, report_id, revision_no, file_name, stored_name, size_bytes, sha256, prepared_by_name
+      ) VALUES (1, 1, 1, 'existing.pdf', 'existing.pdf', 1234, 'sha256', 'Existing Analyst');
+    `)
+    old.close()
+
+    const upgraded = initDatabase(dbPath, { dbPath, backupDir, appVersion: '0.1.6' })
+    try {
+      expect(currentSchemaVersion(upgraded)).toBe(migrations[migrations.length - 1].version)
+      expect(
+        upgraded.prepare('SELECT report_kind, report_reference, title FROM reports WHERE id = 1').get()
+      ).toEqual({
+        report_kind: 'CONSOLIDATED_PROJECT',
+        report_reference: 'RPT-0001',
+        title: 'Existing Consolidated Report'
+      })
+      expect(
+        upgraded.prepare('SELECT report_id, revision_no, stored_name, sha256 FROM report_revisions WHERE id = 1').get()
+      ).toEqual({ report_id: 1, revision_no: 1, stored_name: 'existing.pdf', sha256: 'sha256' })
+
+      const insertReport = upgraded.prepare(`
+        INSERT INTO reports (project_id, report_kind, report_reference, title)
+        VALUES (?, ?, ?, ?)
+      `)
+      insertReport.run(1, 'COARSE_AGGREGATE_CERTIFICATE', 'RPT-0002', 'Coarse Aggregate Certificate')
+      insertReport.run(1, 'FINE_AGGREGATE_CERTIFICATE', 'RPT-0003', 'Fine Aggregate Certificate')
+      insertReport.run(1, 'SOIL_SUMMARY', 'RPT-0004', 'Soil Laboratory Summary')
+      expect(
+        upgraded.prepare('SELECT report_kind FROM reports WHERE id IN (2, 3, 4) ORDER BY id').all()
+      ).toEqual([
+        { report_kind: 'COARSE_AGGREGATE_CERTIFICATE' },
+        { report_kind: 'FINE_AGGREGATE_CERTIFICATE' },
+        { report_kind: 'SOIL_SUMMARY' }
+      ])
+      expect(upgraded.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    } finally {
+      upgraded.close()
+    }
+  })
+
   it('backs up before multi-version migration (v7 -> latest), preserves laboratory records, and logs migration run', () => {
     const t = makeCtx()
     cleanups.push(t.cleanup)

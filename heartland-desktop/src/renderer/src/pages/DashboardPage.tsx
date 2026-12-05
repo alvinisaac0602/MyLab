@@ -16,10 +16,8 @@ import {
   CheckCircle2,
   ClipboardCheck,
   DatabaseBackup,
-  FlaskConical,
   FolderKanban,
   HardDrive,
-  MapPinned,
   ShieldAlert,
   ShieldCheck,
   TestTubes,
@@ -101,18 +99,22 @@ export function DashboardPage() {
         }
         actions={
           <div className="flex items-center gap-2">
-            <Link to="/field" className="btn-secondary btn-sm">
-              <MapPinned className="h-3.5 w-3.5 text-sky-600" />
-              Field Tests
+            <Link to="/projects" className={can('results.review') || can('results.approve') ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'}>
+              <FolderKanban className="h-3.5 w-3.5" />
+              Open Projects
             </Link>
-            <Link to="/laboratory" className="btn-secondary btn-sm">
-              <FlaskConical className="h-3.5 w-3.5 text-brand-600" />
-              Lab Tests
-            </Link>
-            <Link to="/qa" className="btn-primary btn-sm">
-              <ClipboardCheck className="h-3.5 w-3.5" />
-              QA Review Queue
-            </Link>
+            {(can('results.review') || can('results.approve')) && (
+              <Link to="/qa" className="btn-primary btn-sm">
+                <ClipboardCheck className="h-3.5 w-3.5" />
+                Review Queue
+              </Link>
+            )}
+            {can('reports.generate') && (
+              <Link to="/reports" className="btn-secondary btn-sm">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                Reports
+              </Link>
+            )}
           </div>
         }
       />

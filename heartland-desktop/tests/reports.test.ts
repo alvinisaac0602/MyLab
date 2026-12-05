@@ -6,10 +6,21 @@ import { makeCtx, seedDirector, seedUser } from './helpers'
 import { createClient } from '../src/main/services/clients'
 import { createProject } from '../src/main/services/projects'
 import { createBorehole, createLocation } from '../src/main/services/sitedata'
-import { createSample } from '../src/main/services/samples'
-import { calculateLabTest, createLabTest, listLabTests, listStandards, saveLabMeasurements, submitLabTest } from '../src/main/services/labTests'
+import { createSample, listSamples } from '../src/main/services/samples'
+import {
+  calculateLabTest,
+  createLabTest,
+  getLabTest,
+  listLabTests,
+  listStandards,
+  saveLabMeasurements,
+  submitLabTest
+} from '../src/main/services/labTests'
 import { calculateFieldTest, createFieldTest, listFieldStandards, saveFieldMeasurements } from '../src/main/services/fieldTests'
 import { approveTest } from '../src/main/services/qa'
+import { buildCoarseAggregateCertificateData } from '../src/main/reports/coarseAggregateCertificate'
+import { buildFineAggregateCertificateData } from '../src/main/reports/fineAggregateCertificate'
+import { buildSoilSummaryData } from '../src/main/reports/soilSummary'
 import {
   generateReport,
   getReportPreviewBase64,
@@ -21,6 +32,7 @@ import {
 } from '../src/main/services/reports'
 import { migrate } from '../src/main/db/database'
 import { migrations } from '../src/main/db/migrations'
+import type { LabRawInput, LabTestTypeCode } from '../src/shared/lab'
 import type { SessionUser } from '../src/shared/types'
 
 let t: ReturnType<typeof makeCtx>
@@ -122,6 +134,270 @@ describe('PDF report generation and revisions', () => {
     })
     const conFile = resolveReportFile(t.ctx, dir, consolidated.revisions[0].id)
     expect(readFileSync(conFile.path).subarray(0, 5).toString('ascii')).toBe('%PDF-')
+  })
+
+  it('combines approved coarse aggregate tests by sample and uses the latest approved repeat', async () => {
+    const createApprovedTest = (testTypeCode: LabTestTypeCode, testDate: string, rawInput: LabRawInput) => {
+      const standardEditionId = listStandards(t.ctx.db, { testTypeCode })[0].id
+      const test = createLabTest(t.ctx.db, tech, { projectId, sampleId, testTypeCode, standardEditionId, testDate })
+      saveLabMeasurements(t.ctx.db, tech, { id: test.id, rawInput })
+      calculateLabTest(t.ctx.db, tech, { id: test.id })
+      submitLabTest(t.ctx.db, tech, { id: test.id })
+      approveTest(t.ctx.db, eng, { testCategory: 'LAB', testId: test.id, comments: 'Approved for certificate' })
+      return getLabTest(t.ctx.db, eng, test.id)
+    }
+
+    const sieve = createApprovedTest('CA_SIEVE_ANALYSIS', '2026-03-01', {
+      sampleDescription: 'Rackton Ballast',
+      totalDryMassG: 1000,
+      panMassG: 0,
+      washingUsed: false,
+      sieves: [
+        { sieveSizeMm: 63, massRetainedG: 0 },
+        { sieveSizeMm: 50, massRetainedG: 0 },
+        { sieveSizeMm: 31.5, massRetainedG: 50 },
+        { sieveSizeMm: 22.4, massRetainedG: 250 },
+        { sieveSizeMm: 16, massRetainedG: 400 },
+        { sieveSizeMm: 10, massRetainedG: 200 },
+        { sieveSizeMm: 4.75, massRetainedG: 100 }
+      ]
+    })
+    const flakiness = createApprovedTest('CA_FLAKINESS', '2026-03-01', {
+      observations: '',
+      sampleDescription: 'Rackton Ballast',
+      fractions: [
+        { fractionLabel: '20–14 mm', sieveRangeMm: '20 / 14', fractionMassG: 1000, gaugeMassG: 150 },
+        { fractionLabel: '14–10 mm', sieveRangeMm: '14 / 10', fractionMassG: 1000, gaugeMassG: 250 }
+      ]
+    })
+    const earlierLa = createApprovedTest('CA_LA_ABRASION', '2026-03-01', {
+      grading: 'B',
+      revolutions: 500,
+      steelBallCount: 11,
+      abrasiveChargeMassG: 4584,
+      initialMassG: 5000,
+      finalRetainedMassG: 3900,
+      testSieveMm: 1.7,
+      observations: ''
+    })
+    const latestLa = createApprovedTest('CA_LA_ABRASION', '2026-04-01', {
+      grading: 'B',
+      revolutions: 500,
+      steelBallCount: 11,
+      abrasiveChargeMassG: 4584,
+      initialMassG: 5000,
+      finalRetainedMassG: 3750,
+      testSieveMm: 1.7,
+      observations: ''
+    })
+    const acv = createApprovedTest('CA_ACV', '2026-03-01', {
+      observations: '',
+      sampleDescription: 'Rackton Ballast',
+      trials: [
+        { trialId: 'T1', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 3000, passingMassG: 500 },
+        { trialId: 'T2', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 3000, passingMassG: 510 }
+      ]
+    })
+
+    const certificateData = buildCoarseAggregateCertificateData(
+      [sieve, flakiness, earlierLa, latestLa, acv],
+      listSamples(t.ctx.db, eng, { projectId })
+    )
+    expect(certificateData.samples).toHaveLength(1)
+    expect(certificateData.samples[0].sampleReference).toBe(sieve.sampleReference)
+    expect(certificateData.samples[0].tests.CA_LA_ABRASION?.id).toBe(latestLa.id)
+    expect(certificateData.supplementaryTests.map((test) => test.id)).toContain(acv.id)
+
+    const report = await generateReport(t.ctx, eng, { projectId, reportKind: 'COARSE_AGGREGATE_CERTIFICATE' })
+    expect(report.reportKind).toBe('COARSE_AGGREGATE_CERTIFICATE')
+    const reportFile = resolveReportFile(t.ctx, eng, report.revisions[0].id)
+    expect(readFileSync(reportFile.path).subarray(0, 5).toString('ascii')).toBe('%PDF-')
+    expect(report.revisions[0].sizeBytes).toBeGreaterThan(1500)
+  })
+
+  it('requires approved coarse aggregate results for a coarse aggregate certificate', async () => {
+    await expect(generateReport(t.ctx, eng, { projectId, reportKind: 'COARSE_AGGREGATE_CERTIFICATE' })).rejects.toThrow(
+      /No QA-approved coarse aggregate results/
+    )
+  })
+
+  it('combines the latest approved fine aggregate results by sample and generates the workbook-style certificate', async () => {
+    const createApprovedTest = (testTypeCode: LabTestTypeCode, testDate: string, rawInput: LabRawInput) => {
+      const standardEditionId = listStandards(t.ctx.db, { testTypeCode })[0].id
+      const test = createLabTest(t.ctx.db, tech, { projectId, sampleId, testTypeCode, standardEditionId, testDate })
+      saveLabMeasurements(t.ctx.db, tech, { id: test.id, rawInput })
+      calculateLabTest(t.ctx.db, tech, { id: test.id })
+      submitLabTest(t.ctx.db, tech, { id: test.id })
+      approveTest(t.ctx.db, eng, { testCategory: 'LAB', testId: test.id, comments: 'Approved for certificate' })
+      return getLabTest(t.ctx.db, eng, test.id)
+    }
+
+    const sieveInput: LabRawInput = {
+      sampleDescription: 'Washed river sand',
+      totalDryMassG: 500,
+      panMassG: 10,
+      washingUsed: false,
+      sieves: [
+        { sieveSizeMm: 10, massRetainedG: 0 },
+        { sieveSizeMm: 6.3, massRetainedG: 0 },
+        { sieveSizeMm: 4.75, massRetainedG: 20 },
+        { sieveSizeMm: 3.36, massRetainedG: 0 },
+        { sieveSizeMm: 2.36, massRetainedG: 55 },
+        { sieveSizeMm: 2, massRetainedG: 0 },
+        { sieveSizeMm: 1.18, massRetainedG: 95 },
+        { sieveSizeMm: 1, massRetainedG: 0 },
+        { sieveSizeMm: 0.6, massRetainedG: 140 },
+        { sieveSizeMm: 0.425, massRetainedG: 0 },
+        { sieveSizeMm: 0.3, massRetainedG: 110 },
+        { sieveSizeMm: 0.15, massRetainedG: 50 },
+        { sieveSizeMm: 0.075, massRetainedG: 18 }
+      ]
+    }
+    const earlierSieve = createApprovedTest('FA_SIEVE_ANALYSIS', '2026-03-01', sieveInput)
+    const latestSieve = createApprovedTest('FA_SIEVE_ANALYSIS', '2026-04-01', {
+      ...sieveInput,
+      sampleDescription: 'Washed river sand, verified'
+    })
+    const specificGravity = createApprovedTest('FA_SPECIFIC_GRAVITY', '2026-04-01', {
+      sampleDescription: 'Washed river sand',
+      trials: [
+        {
+          trialId: 'T1',
+          ovenDryMassAG: 492,
+          ssdMassBG: 500,
+          pycnometerWaterMassCG: 650,
+          pycnometerSampleWaterMassDG: 960,
+          waterTempC: 23
+        }
+      ]
+    })
+    const moisture = createApprovedTest('FA_MOISTURE_CONTENT', '2026-04-01', {
+      trials: [{ containerId: 'Tin-1', containerMassG: 20, wetSoilPlusContainerG: 145, drySoilPlusContainerG: 120 }]
+    })
+    const siltClay = createApprovedTest('FA_SILT_CLAY', '2026-04-01', {
+      washingMethod: 'Decantation washing over 75 um sieve',
+      observations: '',
+      trials: [{ trialId: 'T1', initialDryMassG: 500, finalDryMassG: 485 }]
+    })
+    const passing0063 = createApprovedTest('FA_PASSING_0063', '2026-04-01', {
+      source: 'River',
+      sampleDescription: 'Washed river sand',
+      specMaxPassingPct: 5,
+      observations: '',
+      trials: [
+        { trialId: 'T1', initialDryMassAG: 500, dryMassAfterWashingBG: 483 },
+        { trialId: 'T2', initialDryMassAG: 500, dryMassAfterWashingBG: 483 }
+      ]
+    })
+    const bulking = createApprovedTest('FA_BULKING', '2026-04-01', {
+      moistureCondition: 'Damp',
+      observations: '',
+      trials: [{ trialId: 'T1', initialWetVolumeMl: 250, saturatedVolumeMl: 200 }]
+    })
+    const organic = createApprovedTest('FA_ORGANIC_IMPURITIES', '2026-04-01', {
+      preparationMethod: '3% NaOH 24h',
+      colourObserved: 'PLATE_2',
+      standardReference: 'Organic Plate No. 3',
+      observations: 'Light straw supernatant',
+      conclusion: 'SATISFACTORY'
+    })
+    const coarse = createApprovedTest('CA_ACV', '2026-04-01', {
+      observations: '',
+      sampleDescription: 'Coarse test should not be included',
+      trials: [
+        { trialId: 'T1', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 3000, passingMassG: 500 },
+        { trialId: 'T2', aggregateFraction: '10–14 mm', testSieveMm: 2.36, initialMassG: 3000, passingMassG: 510 }
+      ]
+    })
+
+    const certificateData = buildFineAggregateCertificateData(
+      [earlierSieve, latestSieve, specificGravity, moisture, siltClay, passing0063, bulking, organic, coarse],
+      listSamples(t.ctx.db, eng, { projectId })
+    )
+    expect(certificateData.samples).toHaveLength(1)
+    expect(certificateData.samples[0].tests.FA_SIEVE_ANALYSIS?.id).toBe(latestSieve.id)
+    expect(Object.keys(certificateData.samples[0].tests).sort()).toEqual([
+      'FA_BULKING',
+      'FA_MOISTURE_CONTENT',
+      'FA_ORGANIC_IMPURITIES',
+      'FA_PASSING_0063',
+      'FA_SIEVE_ANALYSIS',
+      'FA_SILT_CLAY',
+      'FA_SPECIFIC_GRAVITY'
+    ])
+
+    const report = await generateReport(t.ctx, eng, { projectId, reportKind: 'FINE_AGGREGATE_CERTIFICATE' })
+    expect(report.reportKind).toBe('FINE_AGGREGATE_CERTIFICATE')
+    const reportFile = resolveReportFile(t.ctx, eng, report.revisions[0].id)
+    expect(readFileSync(reportFile.path).subarray(0, 5).toString('ascii')).toBe('%PDF-')
+    expect(report.revisions[0].sizeBytes).toBeGreaterThan(2000)
+  })
+
+  it('requires approved fine aggregate results for a fine aggregate certificate', async () => {
+    await expect(generateReport(t.ctx, eng, { projectId, reportKind: 'FINE_AGGREGATE_CERTIFICATE' })).rejects.toThrow(
+      /No QA-approved fine aggregate results/
+    )
+  })
+
+  it('combines the latest approved soil results by sample and generates a standalone summary', async () => {
+    const originalSieve = getLabTest(t.ctx.db, eng, labId)
+    const sieve = createLabTest(t.ctx.db, tech, {
+      projectId,
+      sampleId,
+      testTypeCode: 'SIEVE_ANALYSIS',
+      standardEditionId: originalSieve.standardEditionId
+    })
+    saveLabMeasurements(t.ctx.db, tech, { id: sieve.id, rawInput: originalSieve.measurements[0].rawInput })
+    calculateLabTest(t.ctx.db, tech, { id: sieve.id })
+    submitLabTest(t.ctx.db, tech, { id: sieve.id })
+    approveTest(t.ctx.db, eng, { testCategory: 'LAB', testId: sieve.id, comments: 'Approved for soil summary' })
+    const latestSieve = getLabTest(t.ctx.db, eng, sieve.id)
+
+    const moisture = createLabTest(t.ctx.db, tech, {
+      projectId,
+      sampleId,
+      testTypeCode: 'MOISTURE_CONTENT',
+      standardEditionId: listStandards(t.ctx.db, { testTypeCode: 'MOISTURE_CONTENT' })[0].id
+    })
+    saveLabMeasurements(t.ctx.db, tech, {
+      id: moisture.id,
+      rawInput: { trials: [{ containerId: 'Tin-1', containerMassG: 20, wetSoilPlusContainerG: 145, drySoilPlusContainerG: 120 }] }
+    })
+    calculateLabTest(t.ctx.db, tech, { id: moisture.id })
+    submitLabTest(t.ctx.db, tech, { id: moisture.id })
+    approveTest(t.ctx.db, eng, { testCategory: 'LAB', testId: moisture.id, comments: 'Approved for soil summary' })
+    const approvedMoisture = getLabTest(t.ctx.db, eng, moisture.id)
+
+    const summary = buildSoilSummaryData(
+      [originalSieve, latestSieve, approvedMoisture],
+      listSamples(t.ctx.db, eng, { projectId })
+    )
+    expect(summary.samples).toHaveLength(1)
+    expect(summary.samples[0].tests.SIEVE_ANALYSIS?.id).toBe(latestSieve.id)
+    expect(summary.samples[0].tests.MOISTURE_CONTENT?.id).toBe(approvedMoisture.id)
+
+    const report = await generateReport(t.ctx, eng, { projectId, reportKind: 'SOIL_SUMMARY' })
+    expect(report.reportKind).toBe('SOIL_SUMMARY')
+    const reportFile = resolveReportFile(t.ctx, eng, report.revisions[0].id)
+    expect(readFileSync(reportFile.path).subarray(0, 5).toString('ascii')).toBe('%PDF-')
+    expect(report.revisions[0].sizeBytes).toBeGreaterThan(2000)
+  })
+
+  it('requires approved soil laboratory results for a soil summary', async () => {
+    const clientId = createClient(t.ctx.db, dir, { name: 'Soil Summary Client' }).id
+    const emptyProjectId = createProject(t.ctx.db, dir, {
+      name: 'No Soil Results',
+      clientId,
+      location: 'Site C',
+      projectType: 'Geotechnical Investigation',
+      assignments: [
+        { userId: eng.id, role: 'ENGINEER' },
+        { userId: tech.id, role: 'TECHNICIAN' }
+      ]
+    }).id
+    await expect(generateReport(t.ctx, eng, { projectId: emptyProjectId, reportKind: 'SOIL_SUMMARY' })).rejects.toThrow(
+      /No QA-approved soil laboratory results/
+    )
   })
 
   it('tracks immutable revisions, supersedes prior issued revisions, and detects disk tampering', async () => {

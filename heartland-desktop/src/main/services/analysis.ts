@@ -9,7 +9,8 @@ import type {
   SpecificationLimitRecord
 } from '@shared/analysis'
 import { SPEC_PARAMETER_CATALOG } from '@shared/analysis'
-import type { AtterbergResult, SieveResult, StandardEditionRecord } from '@shared/lab'
+import type { AtterbergResult, SieveResult, StandardEditionRecord, TestWorkflowStatus } from '@shared/lab'
+import type { DcpPointResult, DcpRawInput, DcpResult } from '@shared/field'
 import {
   createStandardEditionSchema,
   saveInterpretationSchema,
@@ -343,7 +344,7 @@ export function getProjectAnalysis(
       sample_reference: string
       test_type_code: string
       test_reference: string
-      status: string
+      status: TestWorkflowStatus
       results_json: string
     }[]
 
@@ -428,6 +429,56 @@ export function getProjectAnalysis(
   const approvedFieldCount = allFieldRows.filter((r) => isApproved(r.status)).length
   const unapprovedFieldCount = allFieldRows.length - approvedFieldCount
   const fieldRows = approvedOnly ? allFieldRows.filter((r) => isApproved(r.status)) : allFieldRows
+  const dcpRows = db
+    .prepare(
+      `SELECT ft.id, ft.test_reference, ft.test_date, ft.status, l.name AS location_name,
+              b.reference AS borehole_reference, ftr.results_json, ftm.raw_json
+       FROM field_tests ft
+       JOIN locations l ON l.id = ft.location_id
+       LEFT JOIN boreholes b ON b.id = ft.borehole_id
+       JOIN field_test_results ftr ON ftr.field_test_id = ft.id AND ftr.is_current = 1
+       JOIN field_test_measurements ftm ON ftm.id = ftr.measurement_id
+       WHERE ft.project_id = ? AND ft.test_type_code = 'DCP'
+       ORDER BY l.name, ft.test_date, ft.test_reference, ft.id`
+    )
+    .all(projectId) as unknown as {
+    id: number
+    test_reference: string
+    test_date: string | null
+    status: TestWorkflowStatus
+    location_name: string
+    borehole_reference: string | null
+    results_json: string
+    raw_json: string
+  }[]
+  const dcpProfiles: ProjectAnalysisSummary['dcpProfiles'] = []
+  for (const row of dcpRows) {
+    if (approvedOnly && !isApproved(row.status)) continue
+    const result = JSON.parse(row.results_json) as DcpResult
+    const rawInput = JSON.parse(row.raw_json) as DcpRawInput
+    const points: (DcpPointResult | DcpResult)[] = result.points?.length ? result.points : [result]
+    for (const point of points) {
+      dcpProfiles.push({
+        testId: row.id,
+        testReference: row.test_reference,
+        locationName: row.location_name,
+        boreholeReference: row.borehole_reference,
+        testDate: row.test_date,
+        status: row.status,
+        pointId: 'pointId' in point ? point.pointId : null,
+        testPoint: 'testPoint' in point ? point.testPoint : rawInput.testPoint?.trim() || 'Main profile',
+        soilProfileNotes: 'soilProfileNotes' in point ? point.soilProfileNotes : rawInput.soilProfileNotes,
+        testStartDepthM: point.testStartDepthM ?? result.testStartDepthM ?? rawInput.testStartDepthM ?? 0,
+        zeroReadingMm: point.zeroReadingMm ?? result.zeroReadingMm ?? rawInput.zeroReadingMm ?? 0,
+        totalBlows: point.totalBlows,
+        finalDepthMm: point.finalDepthMm,
+        averageDpiMmPerBlow: point.averageDpiMmPerBlow,
+        includeEmpiricalCbrEstimate: result.includeEmpiricalCbrEstimate,
+        correlationNote: result.correlationNote,
+        intervals: point.intervals
+      })
+    }
+  }
 
   const allTests: { category: 'LAB' | 'FIELD'; id: number; type: string; ref: string; status: string; res: Record<string, unknown> }[] = [
     ...labRows.map((r) => ({
@@ -510,6 +561,7 @@ export function getProjectAnalysis(
     unapprovedLabCount,
     unapprovedFieldCount,
     uscsClassifications,
+    dcpProfiles,
     specEvaluations,
     interpretations
   }

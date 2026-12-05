@@ -1,3 +1,6 @@
+import type { DcpIntervalResult } from './field'
+import type { TestWorkflowStatus } from './lab'
+
 export interface SpecParameterDef {
   key: string
   label: string
@@ -102,6 +105,26 @@ export interface SampleUscsClassification {
   notes: string
 }
 
+export interface DcpEngineeringProfile {
+  testId: number
+  testReference: string
+  locationName: string
+  boreholeReference: string | null
+  testDate: string | null
+  status: TestWorkflowStatus
+  pointId: string | null
+  testPoint: string
+  soilProfileNotes: string
+  testStartDepthM: number
+  zeroReadingMm: number
+  totalBlows: number
+  finalDepthMm: number
+  averageDpiMmPerBlow: number | null
+  includeEmpiricalCbrEstimate: boolean
+  correlationNote: string
+  intervals: DcpIntervalResult[]
+}
+
 export interface InterpretationRecord {
   id: number
   projectId: number
@@ -121,6 +144,7 @@ export interface ProjectAnalysisSummary {
   unapprovedLabCount?: number
   unapprovedFieldCount?: number
   uscsClassifications: SampleUscsClassification[]
+  dcpProfiles: DcpEngineeringProfile[]
   specEvaluations: SpecEvaluationRow[]
   interpretations: InterpretationRecord[]
 }

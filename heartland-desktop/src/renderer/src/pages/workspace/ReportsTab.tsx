@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CheckCircle2, Download, ExternalLink, Eye, FilePlus2, FileText, RefreshCw } from 'lucide-react'
 import type { FieldTestSummary } from '@shared/field'
 import type { LabTestSummary } from '@shared/lab'
+import type { ProjectDetail } from '@shared/types'
 import { REPORT_KINDS, REPORT_KIND_LABELS, type ReportKind, type ReportRecord, type ReportRevisionRecord } from '@shared/reports'
 import { call } from '../../api'
 import { useAuth } from '../../auth'
@@ -32,7 +33,8 @@ export function GenerateReportModal({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if ((reportKind === 'INDIVIDUAL_LAB' || reportKind === 'INDIVIDUAL_FIELD') && !targetId) {
+    const needsTarget = reportKind === 'INDIVIDUAL_LAB' || reportKind === 'INDIVIDUAL_FIELD'
+    if (needsTarget && !targetId) {
       setError('Select a test to report.')
       return
     }
@@ -42,7 +44,7 @@ export function GenerateReportModal({
       const report = await call<ReportRecord>('reports:generate', {
         projectId,
         reportKind,
-        targetId: reportKind === 'CONSOLIDATED_PROJECT' ? null : Number(targetId),
+        targetId: needsTarget ? Number(targetId) : null,
         approvedOnly: reportKind === 'CONSOLIDATED_PROJECT' ? approvedOnly : false,
         title: title.trim() || undefined,
         notes: notes.trim() || undefined
@@ -116,15 +118,6 @@ export function GenerateReportModal({
           </Field>
         )}
 
-        <Field label="Report Title" hint="Leave blank to use the standard report title.">
-          <input
-            className="input"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Optional custom title"
-          />
-        </Field>
-
         {reportKind === 'CONSOLIDATED_PROJECT' && (
           <label className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
             <input
@@ -132,24 +125,69 @@ export function GenerateReportModal({
               checked={approvedOnly}
               onChange={(e) => setApprovedOnly(e.target.checked)}
             />
-            <span>Include strictly QA-approved field &amp; laboratory test results in this consolidated report</span>
+            <span>Include strictly approved field &amp; laboratory tests</span>
           </label>
         )}
 
-        <Field label="Revision Notes">
-          <textarea
-            className="input min-h-[72px]"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Optional notes recorded on this revision"
-          />
-        </Field>
+        {reportKind === 'COARSE_AGGREGATE_CERTIFICATE' && (
+          <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            Combines the latest approved coarse-aggregate test results for each sample in this project.
+          </p>
+        )}
+
+        {reportKind === 'FINE_AGGREGATE_CERTIFICATE' && (
+          <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            Combines the latest approved fine-aggregate test results for each sample in this project.
+          </p>
+        )}
+
+        {reportKind === 'SOIL_SUMMARY' && (
+          <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            Summarizes the latest approved soil laboratory test results for each sample in this project.
+          </p>
+        )}
+
+        <details className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <summary className="cursor-pointer select-none text-xs font-semibold uppercase tracking-wide text-slate-600">
+            Optional Report Title &amp; Revision Notes
+          </summary>
+          <div className="mt-3 space-y-3">
+            <Field label="Report Title" hint="Leave blank to use the standard report title.">
+              <input
+                className="input bg-white"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Optional custom title"
+              />
+            </Field>
+            <Field label="Revision Notes">
+              <textarea
+                className="input min-h-[64px] bg-white"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Optional notes recorded on this revision"
+              />
+            </Field>
+          </div>
+        </details>
       </form>
     </Modal>
   )
 }
 
-export function ReportsTab({ projectId, readOnly }: { projectId: number; readOnly?: boolean }) {
+export function ReportsTab({
+  projectId,
+  project,
+  completedTestCount,
+  totalTestCount,
+  readOnly
+}: {
+  projectId: number
+  project?: ProjectDetail
+  completedTestCount?: number
+  totalTestCount?: number
+  readOnly?: boolean
+}) {
   const { can } = useAuth()
   const toast = useToast()
   const canGenerate = can('reports.generate') && !readOnly
@@ -206,19 +244,42 @@ export function ReportsTab({ projectId, readOnly }: { projectId: number; readOnl
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">Engineering Reports</h2>
+          <h2 className="text-base font-semibold text-slate-900">Project Reports &amp; Certificates</h2>
           <p className="text-xs text-slate-500">
-            Generate offline PDF reports with charts, sign-off blocks, SHA-256 verification, and immutable revision history.
+            Select completed tests or generate a consolidated PDF report with preview, sign-off blocks, and revision history.
           </p>
         </div>
         {canGenerate && (
           <button className="btn-primary" onClick={() => setCreating(true)}>
-            <FilePlus2 className="h-4 w-4" /> Generate Report
+            <FilePlus2 className="h-4 w-4" /> Generate PDF Report
           </button>
         )}
       </div>
+
+      {project && (
+        <div className="card grid grid-cols-1 gap-3 bg-slate-50/70 p-3.5 text-xs sm:grid-cols-4">
+          <div>
+            <div className="text-slate-400">Project</div>
+            <div className="font-semibold text-slate-900">{project.name}</div>
+          </div>
+          <div>
+            <div className="text-slate-400">Client</div>
+            <div className="font-medium text-slate-800">{project.clientName}</div>
+          </div>
+          <div>
+            <div className="text-slate-400">Location</div>
+            <div className="font-medium text-slate-800">{project.location}</div>
+          </div>
+          <div>
+            <div className="text-slate-400">Approved Tests Ready</div>
+            <div className="font-semibold text-emerald-700">
+              {completedTestCount ?? 0} of {totalTestCount ?? 0} tests approved
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && <Alert>{error}</Alert>}
       {loading && !reports && <Spinner />}

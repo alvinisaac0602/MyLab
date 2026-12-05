@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Plus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, Plus } from 'lucide-react'
 import type { AssignableUser, ClientRecord, ProjectDetail } from '@shared/types'
 import { PROJECT_STATUSES, PROJECT_STATUS_LABELS, PROJECT_TYPES, type AssignmentRole } from '@shared/projects'
 import { call } from '../../api'
@@ -47,7 +47,7 @@ export function ProjectFormModal({
     projectManagerId: toStr(project?.projectManagerId),
     startDate: project?.startDate ?? '',
     completionDate: project?.completionDate ?? '',
-    status: project && project.status !== 'ARCHIVED' ? project.status : 'PLANNED',
+    status: project && project.status !== 'ARCHIVED' ? project.status : 'ACTIVE',
     reason: ''
   })
 
@@ -57,12 +57,18 @@ export function ProjectFormModal({
     return m
   })
 
-  const [showSetup, setShowSetup] = useState(
+  const [showAdvanced, setShowAdvanced] = useState(
     Boolean(
-      project?.scopeOfWork ||
-        project?.clientRequirements ||
-        (project?.applicableStandards && project.applicableStandards.length > 0) ||
-        project?.projectSpecifications
+      project &&
+        (project.description ||
+          project.startDate ||
+          project.completionDate ||
+          project.consultingEngineerId ||
+          project.projectManagerId ||
+          project.assignments.length > 0 ||
+          project.scopeOfWork ||
+          project.clientRequirements ||
+          project.projectSpecifications)
     )
   )
   const [err, setErr] = useState<string | null>(null)
@@ -289,21 +295,20 @@ export function ProjectFormModal({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
-              <Field label="Project name">
-                <input className="input" value={f.name} onChange={set('name')} autoFocus placeholder="e.g. Bridge Foundation Investigation" />
-              </Field>
-            </div>
-            <Field label="Reference number" hint={project ? undefined : 'Leave blank to auto-generate'}>
-              <input className="input font-mono" value={f.reference} onChange={set('reference')} placeholder="HL-2026-001" />
-            </Field>
-          </div>
+          <Field label="Project name *">
+            <input
+              className="input"
+              value={f.name}
+              onChange={set('name')}
+              autoFocus
+              placeholder="e.g. Nakayomba Bridge Geotechnical Investigation"
+            />
+          </Field>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
-                <label className="label mb-0">Client</label>
+                <label className="label mb-0">Client *</label>
                 {canManageClients && (
                   <button
                     type="button"
@@ -327,47 +332,138 @@ export function ProjectFormModal({
                 ))}
               </select>
             </div>
-            <Field label="Project type">
-              <select className="input" value={f.projectType} onChange={set('projectType')}>
-                {PROJECT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Status">
-              <select className="input" value={f.status} onChange={set('status')}>
-                {EDITABLE_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {PROJECT_STATUS_LABELS[s]}
-                  </option>
-                ))}
-              </select>
+
+            <Field label="Project location *">
+              <input
+                className="input"
+                value={f.location}
+                onChange={set('location')}
+                placeholder="Site address, town, or route"
+              />
             </Field>
           </div>
 
           {addingClient && canManageClients && inlineClientCard}
 
-          <Field label="Project location">
-            <input className="input" value={f.location} onChange={set('location')} placeholder="Site address, route or coordinates" />
+          <Field label="Project type">
+            <select className="input" value={f.projectType} onChange={set('projectType')}>
+              {PROJECT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
           </Field>
 
-          <Field label="Description">
-            <textarea className="input" rows={2} value={f.description} onChange={set('description')} />
-          </Field>
-
-          <div className="rounded-md border border-slate-200 bg-slate-50/70 p-3">
+          {/* Expandable Advanced Details */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70">
             <button
               type="button"
-              className="flex w-full items-center justify-between text-left text-xs font-semibold uppercase tracking-wide text-slate-600"
-              onClick={() => setShowSetup((v) => !v)}
+              className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 hover:text-slate-900"
+              onClick={() => setShowAdvanced((v) => !v)}
             >
-              <span>Workflow Setup: Scope, Client Requirements &amp; Standards (Optional)</span>
-              <span className="text-brand-700">{showSetup ? 'Hide' : 'Configure'}</span>
+              <span className="flex items-center gap-1.5">
+                {showAdvanced ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                Advanced Details (Reference, Schedule, Team &amp; Standards)
+              </span>
+              <span className="text-brand-700">{showAdvanced ? 'Hide' : 'Optional'}</span>
             </button>
-            {showSetup && (
-              <div className="mt-3 space-y-2.5">
+
+            {showAdvanced && (
+              <div className="space-y-3 border-t border-slate-200 p-3.5">
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Reference number" hint={project ? undefined : 'Leave blank to auto-generate'}>
+                    <input className="input font-mono" value={f.reference} onChange={set('reference')} placeholder="HL-2026-001" />
+                  </Field>
+                  <Field label="Project status">
+                    <select className="input" value={f.status} onChange={set('status')}>
+                      {EDITABLE_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {PROJECT_STATUS_LABELS[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+
+                <Field label="Description">
+                  <textarea className="input" rows={2} value={f.description} onChange={set('description')} placeholder="Brief summary of investigation scope…" />
+                </Field>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Start date">
+                    <input className="input" type="date" value={f.startDate} onChange={set('startDate')} />
+                  </Field>
+                  <Field label="Completion date">
+                    <input className="input" type="date" value={f.completionDate} onChange={set('completionDate')} />
+                  </Field>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Consulting engineer">
+                    <select className="input" value={f.consultingEngineerId} onChange={set('consultingEngineerId')}>
+                      <option value="">— None —</option>
+                      {engineers.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.fullName} ({u.role.toLowerCase()})
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Project manager">
+                    <select className="input" value={f.projectManagerId} onChange={set('projectManagerId')}>
+                      <option value="">— None —</option>
+                      {engineers.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.fullName} ({u.role.toLowerCase()})
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 rounded-md border border-slate-200 bg-white p-3">
+                  <div>
+                    <div className="label mb-2">Assigned engineers</div>
+                    {engineers.length === 0 ? (
+                      <div className="text-xs text-slate-400">No active engineers or directors</div>
+                    ) : (
+                      <div className="max-h-32 space-y-1 overflow-y-auto">
+                        {engineers.map((u) => (
+                          <label key={u.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-slate-50">
+                            <input
+                              type="checkbox"
+                              checked={assignments.get(u.id) === 'ENGINEER'}
+                              onChange={() => toggleAssignment(u.id, 'ENGINEER')}
+                            />
+                            <span>{u.fullName}</span>
+                            <span className="text-xs text-slate-400">({u.role.toLowerCase()})</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <div className="label mb-2">Assigned technicians</div>
+                    {technicians.length === 0 ? (
+                      <div className="text-xs text-slate-400">No active technicians</div>
+                    ) : (
+                      <div className="max-h-32 space-y-1 overflow-y-auto">
+                        {technicians.map((u) => (
+                          <label key={u.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-slate-50">
+                            <input
+                              type="checkbox"
+                              checked={assignments.get(u.id) === 'TECHNICIAN'}
+                              onChange={() => toggleAssignment(u.id, 'TECHNICIAN')}
+                            />
+                            <span>{u.fullName}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <Field label="Scope of work">
                   <textarea
                     className="input"
@@ -395,80 +491,6 @@ export function ProjectFormModal({
                 </Field>
               </div>
             )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Consulting engineer">
-              <select className="input" value={f.consultingEngineerId} onChange={set('consultingEngineerId')}>
-                <option value="">— None —</option>
-                {engineers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.fullName} ({u.role.toLowerCase()})
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Project manager">
-              <select className="input" value={f.projectManagerId} onChange={set('projectManagerId')}>
-                <option value="">— None —</option>
-                {engineers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.fullName} ({u.role.toLowerCase()})
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Start date">
-              <input className="input" type="date" value={f.startDate} onChange={set('startDate')} />
-            </Field>
-            <Field label="Completion date">
-              <input className="input" type="date" value={f.completionDate} onChange={set('completionDate')} />
-            </Field>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 rounded-md border border-slate-200 bg-slate-50/70 p-3">
-            <div>
-              <div className="label mb-2">Assigned engineers</div>
-              {engineers.length === 0 ? (
-                <div className="text-xs text-slate-400">No active engineers or directors</div>
-              ) : (
-                <div className="max-h-36 space-y-1 overflow-y-auto">
-                  {engineers.map((u) => (
-                    <label key={u.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-white">
-                      <input
-                        type="checkbox"
-                        checked={assignments.get(u.id) === 'ENGINEER'}
-                        onChange={() => toggleAssignment(u.id, 'ENGINEER')}
-                      />
-                      <span>{u.fullName}</span>
-                      <span className="text-xs text-slate-400">({u.role.toLowerCase()})</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div>
-              <div className="label mb-2">Assigned technicians</div>
-              {technicians.length === 0 ? (
-                <div className="text-xs text-slate-400">No active technicians</div>
-              ) : (
-                <div className="max-h-36 space-y-1 overflow-y-auto">
-                  {technicians.map((u) => (
-                    <label key={u.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-white">
-                      <input
-                        type="checkbox"
-                        checked={assignments.get(u.id) === 'TECHNICIAN'}
-                        onChange={() => toggleAssignment(u.id, 'TECHNICIAN')}
-                      />
-                      <span>{u.fullName}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
 
           {project && (

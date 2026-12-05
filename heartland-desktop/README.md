@@ -51,9 +51,9 @@ All 8 planned implementation phases are complete:
 - **Phase 1**: Offline Electron + React + TypeScript + SQLite foundation, local scrypt auth, RBAC permissions, hash-chained audit logs, settings, and verified SQLite backups.
 - **Phase 2**: Client directory, project management & workspaces, site locations, boreholes, sample register, and checksum-verified document/photo attachments.
 - **Phases 3–4**: All 8 laboratory test modules (Sieve Analysis, Atterberg Limits, CBR, Proctor Compaction, Moisture Content, Specific Gravity, UCS, Concrete Cube Crushing) and all 4 field investigations (SPT, DCP, Sand Replacement FDT, Rebound Hammer).
-- **Phase 5**: Modular Standards Registry (`BS`, `ASTM`, `AASHTO`, `EN`, `PROJECT`) with `VERIFIED` / `AWAITING_VERIFICATION` gating, versioned calculation provenance, ASTM D2487 combined USCS classification, specification compliance limits, and engineering interpretations.
+- **Phase 5**: Modular Standards Registry (`BS`, `ASTM`, `AASHTO`, `EN`, `PROJECT`) with `VERIFIED` / `AWAITING_VERIFICATION` gating, versioned calculation provenance, ASTM D2487 combined USCS classification, specification compliance limits, engineering interpretations, and traceable DCP depth/DPI profiles from existing calculation results.
 - **Phase 6**: Append-only QA workflow (`DRAFT → SUBMITTED → UNDER_REVIEW → CORRECTION_REQUESTED | APPROVED → RELEASED`), self-approval protection, and audited reopening.
-- **Phase 7**: Offline PDFKit reporting engine with vector charts, individual lab/field reports, consolidated project reports, sign-off blocks, and immutable report revisions with SHA-256 verification.
+- **Phase 7**: Offline PDFKit reporting engine with vector charts, individual lab/field reports, consolidated project reports, aggregate certificates and soil laboratory summaries combining the latest QA-approved results per sample and test type, sign-off blocks, and immutable report revisions with SHA-256 verification.
 - **Phase 8**: Backup export and verified external restore, on-demand system health & integrity diagnostics, Electron security hardening, packaging configuration (`electron-builder`), and verification tests.
 
 ## Security & Offline Architecture

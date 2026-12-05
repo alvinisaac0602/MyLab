@@ -429,4 +429,107 @@ describe('intelligent project-centric workflow engine', () => {
     wf = getProjectWorkflow(t.ctx.db, dir, proj.id)
     expect(wf.stages[6].activities[0].status).toBe('APPROVED')
   })
+
+  it('supports streamlined project creation, inline location/sample onboarding, auto-calc submit, RBAC approval, and PDF reporting', async () => {
+    const dir = await seedDirector(t.ctx)
+    const eng = await seedUser(t.ctx, dir, 'eng_ux', 'ENGINEER')
+    const tech = await seedUser(t.ctx, dir, 'tech_ux', 'TECHNICIAN')
+    const client = createClient(t.ctx.db, dir, { name: 'KCCA Roads' })
+
+    // 1. Minimal Project Creation (matching simplified ProjectFormModal essential fields + ACTIVE default)
+    const proj = createProject(t.ctx.db, dir, {
+      name: 'Streamlined Road Trial',
+      clientId: client.id,
+      location: 'Kampala Central',
+      projectType: 'Road and Pavement',
+      status: 'ACTIVE',
+      assignments: [
+        { userId: eng.id, role: 'ENGINEER' },
+        { userId: tech.id, role: 'TECHNICIAN' }
+      ]
+    })
+    expect(proj.status).toBe('ACTIVE')
+
+    // 2. Inline Location + Field Test creation (zero dead-end flow from AddProjectTestModal)
+    const inlineLoc = createLocation(t.ctx.db, tech, {
+      projectId: proj.id,
+      name: 'Kampala Central',
+      description: ''
+    })
+    const dcpStd = listFieldStandards(t.ctx.db, { testTypeCode: 'DCP' })[0].id
+    const ft = createFieldTest(t.ctx.db, tech, {
+      projectId: proj.id,
+      locationId: inlineLoc.id,
+      testTypeCode: 'DCP',
+      standardEditionId: dcpStd,
+      testDate: '2026-12-03'
+    })
+    saveFieldMeasurements(t.ctx.db, tech, {
+      id: ft.id,
+      rawInput: {
+        initialDepthMm: 0,
+        soilProfileNotes: 'Silty gravel subgrade',
+        includeEmpiricalCbrEstimate: true,
+        entryMode: 'HEARTLAND_EXCEL',
+        testPoint: 'KM 0+200',
+        zeroReadingMm: 70,
+        testStartDepthM: 0,
+        rodExtensionOffsetMm: 0,
+        cbrCorrelation: 'HEARTLAND_TRL',
+        bearingIntervalM: 0.3,
+        bearingFactorOfSafety: 3,
+        excelRows: [
+          { blows: 2, scaleReadingMm: 220 },
+          { blows: 4, scaleReadingMm: 410 }
+        ],
+        readings: []
+      }
+    })
+    calculateFieldTest(t.ctx.db, tech, { id: ft.id })
+    submitFieldTest(t.ctx.db, tech, { id: ft.id })
+
+    // Technician cannot approve their own or any submitted test
+    expect(() => approveTest(t.ctx.db, tech, { testCategory: 'FIELD', testId: ft.id })).toThrow(/permission/)
+
+    // 3. Inline Sample + Lab Test creation (zero dead-end flow from AddProjectTestModal)
+    const inlineSample = createSample(t.ctx.db, tech, {
+      projectId: proj.id,
+      reference: '',
+      sampleType: 'DISTURBED',
+      description: 'Subgrade trial pit'
+    })
+    const moistStd = listStandards(t.ctx.db, { testTypeCode: 'MOISTURE_CONTENT' })[0].id
+    const lt = createLabTest(t.ctx.db, tech, {
+      projectId: proj.id,
+      sampleId: inlineSample.id,
+      testTypeCode: 'MOISTURE_CONTENT',
+      standardEditionId: moistStd,
+      testDate: '2026-12-03'
+    })
+    saveLabMeasurements(t.ctx.db, tech, {
+      id: lt.id,
+      rawInput: {
+        trials: [{ containerId: 'T1', containerMassG: 12, wetSoilPlusContainerG: 72, drySoilPlusContainerG: 62 }]
+      }
+    })
+    calculateLabTest(t.ctx.db, tech, { id: lt.id })
+    submitLabTest(t.ctx.db, tech, { id: lt.id })
+
+    // 4. Engineer reviews & approves both tests
+    approveTest(t.ctx.db, eng, { testCategory: 'FIELD', testId: ft.id, comments: 'Verified DCP profile' })
+    approveTest(t.ctx.db, eng, { testCategory: 'LAB', testId: lt.id, comments: 'Moisture content verified' })
+
+    const analysis = getProjectAnalysis(t.ctx.db, eng, proj.id, { approvedOnly: true })
+    expect(analysis.approvedFieldCount).toBe(1)
+    expect(analysis.approvedLabCount).toBe(1)
+
+    // 5. Generate & preview Consolidated PDF report
+    const report = await generateReport(t.ctx, eng, {
+      projectId: proj.id,
+      reportKind: 'CONSOLIDATED_PROJECT',
+      approvedOnly: true
+    })
+    const pdfBytes = readFileSync(resolveReportFile(t.ctx, eng, report.revisions[0].id).path)
+    expect(pdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-')
+  })
 })

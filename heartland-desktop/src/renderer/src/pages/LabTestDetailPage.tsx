@@ -31,6 +31,7 @@ import { useAsync } from '../hooks'
 import { Alert, ConfirmDialog, Modal, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
 import { ReportPreviewModal } from '../components/ReportPreviewModal'
 import { QaActionBar } from '../components/QaActionBar'
+import { TestWorkflowProgress } from '../components/TestWorkflowProgress'
 import { MoistureTestPanel } from './lab/MoistureTestPanel'
 import { SieveTestPanel } from './lab/SieveTestPanel'
 import { AtterbergTestPanel } from './lab/AtterbergTestPanel'
@@ -142,7 +143,16 @@ export function LabTestDetailPage() {
     setBusy(true)
     try {
       await call('lab:saveMeasurements', { id: test.id, rawInput })
-      toast('success', 'Raw measurements saved')
+      if (canCalc) {
+        try {
+          await call('lab:calculate', { id: test.id })
+          toast('success', 'Measurements saved & calculated')
+        } catch (calcErr) {
+          toast('error', `Measurements saved, but calculation reported: ${(calcErr as Error).message}`)
+        }
+      } else {
+        toast('success', 'Raw measurements saved')
+      }
       setSelectedRunId(null)
       reload()
     } catch (e) {
@@ -221,17 +231,21 @@ export function LabTestDetailPage() {
     }
   }
 
+  const hasErrors = activeRun?.validation.some((v) => v.severity === 'error') ?? false
+  const canReview = can('results.review') || can('results.approve')
+  const canGenerateReport = can('reports.generate')
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="mb-1 flex items-center gap-3 text-xs font-medium text-slate-500">
-            <Link to="/laboratory" className="inline-flex items-center gap-1 hover:text-slate-800">
-              <ArrowLeft className="h-3.5 w-3.5" /> Laboratory Tests
+            <Link to={`/projects/${test.projectId}`} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline">
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to {test.projectName}
             </Link>
             <span>·</span>
-            <Link to={`/projects/${test.projectId}`} className="hover:text-brand-700 hover:underline">
-              {test.projectReference} — {test.projectName}
+            <Link to="/laboratory" className="hover:text-slate-800">
+              All Laboratory Tests
             </Link>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -256,18 +270,31 @@ export function LabTestDetailPage() {
               <FileCheck2 className="h-4 w-4" /> Certificate PDF
             </button>
           )}
-          {canCalc && (
-            <button className="btn-secondary" disabled={busy || !latestMeas} onClick={() => void handleCalculate()}>
-              <Calculator className="h-4 w-4" /> Calculate
+          {canCalc && latestMeas && (isStale || !activeRun) && (
+            <button className="btn-secondary" disabled={busy} onClick={() => void handleCalculate()}>
+              <Calculator className="h-4 w-4" /> {isStale ? 'Recalculate' : 'Calculate'}
             </button>
           )}
           {canSubmit && (
-            <button className="btn-primary" disabled={busy || !activeRun} onClick={() => setConfirmSubmit(true)}>
+            <button className="btn-primary" disabled={busy || !activeRun || isStale || hasErrors} onClick={() => setConfirmSubmit(true)}>
               <Send className="h-4 w-4" /> Submit for review
             </button>
           )}
         </div>
       </div>
+
+      <TestWorkflowProgress
+        status={test.status}
+        hasMeasurements={Boolean(latestMeas)}
+        hasResult={Boolean(activeRun)}
+        isStale={isStale}
+        hasErrors={hasErrors}
+        canEdit={canEdit}
+        canSubmit={canSubmit}
+        canReview={canReview}
+        canGenerateReport={canGenerateReport}
+        projectId={test.projectId}
+      />
 
       {isArchived && (
         <Alert kind="warning">Parent project is archived. This test record is read-only.</Alert>
@@ -543,66 +570,73 @@ export function LabTestDetailPage() {
         />
       )}
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="card p-4">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <History className="h-4 w-4 text-slate-400" /> Calculation run history
-          </div>
-          {test.resultsHistory.length === 0 ? (
-            <p className="text-xs text-slate-500">No calculations run yet.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-xs">
-              {test.resultsHistory.map((r) => (
-                <li key={r.id} className="flex items-center justify-between py-2">
-                  <div>
-                    <span className="font-mono font-medium">Run #{r.runNo}</span> · {r.standardCode}:{r.editionYear} · engine v
-                    {r.calculationVersion}
-                    <div className="text-slate-400">
-                      {r.calculatedByName ?? 'Unknown'} · {fmtDate(r.calculatedAt)}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {r.isCurrent && <StatusBadge tone="green">Current</StatusBadge>}
-                    <button
-                      className={`btn-secondary btn-sm ${activeRun?.id === r.id ? 'border-brand-500 text-brand-700' : ''}`}
-                      onClick={() => setSelectedRunId(r.id)}
-                    >
-                      {activeRun?.id === r.id ? 'Viewing' : 'View'}
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        <div className="card p-4">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <History className="h-4 w-4 text-slate-400" /> Raw measurement revisions
-          </div>
-          {test.measurements.length === 0 ? (
-            <p className="text-xs text-slate-500">No raw measurements saved yet.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-xs">
-              {test.measurements.map((m) => (
-                <li key={m.id} className="flex items-center justify-between py-2">
-                  <div>
-                    <span className="font-mono font-medium">Revision {m.revisionNo}</span>
-                    <div className="text-slate-400">
-                      {m.enteredByName ?? 'Unknown'} · {fmtDate(m.enteredAt)}
-                    </div>
-                  </div>
-                  {m.id === latestMeas?.id && <StatusBadge tone="blue">Latest</StatusBadge>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
       <QaActionBar testCategory="LAB" testId={test.id} status={test.status} readOnly={isArchived} onChanged={reload} />
 
-      <LabTestEquipmentCard labTestId={test.id} canEdit={canEdit} />
+      <details className="card p-4">
+        <summary className="cursor-pointer select-none text-sm font-semibold text-slate-800">
+          Measurement Revisions, Calculation History &amp; Equipment ({test.measurements.length} revisions · {test.resultsHistory.length} runs)
+        </summary>
+        <div className="mt-4 space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="rounded-lg border border-slate-200 p-3.5">
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <History className="h-4 w-4 text-slate-400" /> Calculation run history
+              </div>
+              {test.resultsHistory.length === 0 ? (
+                <p className="text-xs text-slate-500">No calculations run yet.</p>
+              ) : (
+                <ul className="divide-y divide-slate-100 text-xs">
+                  {test.resultsHistory.map((r) => (
+                    <li key={r.id} className="flex items-center justify-between py-2">
+                      <div>
+                        <span className="font-mono font-medium">Run #{r.runNo}</span> · {r.standardCode}:{r.editionYear} · engine v
+                        {r.calculationVersion}
+                        <div className="text-slate-400">
+                          {r.calculatedByName ?? 'Unknown'} · {fmtDate(r.calculatedAt)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {r.isCurrent && <StatusBadge tone="green">Current</StatusBadge>}
+                        <button
+                          className={`btn-secondary btn-sm ${activeRun?.id === r.id ? 'border-brand-500 text-brand-700' : ''}`}
+                          onClick={() => setSelectedRunId(r.id)}
+                        >
+                          {activeRun?.id === r.id ? 'Viewing' : 'View'}
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="rounded-lg border border-slate-200 p-3.5">
+              <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <History className="h-4 w-4 text-slate-400" /> Raw measurement revisions
+              </div>
+              {test.measurements.length === 0 ? (
+                <p className="text-xs text-slate-500">No raw measurements saved yet.</p>
+              ) : (
+                <ul className="divide-y divide-slate-100 text-xs">
+                  {test.measurements.map((m) => (
+                    <li key={m.id} className="flex items-center justify-between py-2">
+                      <div>
+                        <span className="font-mono font-medium">Revision {m.revisionNo}</span>
+                        <div className="text-slate-400">
+                          {m.enteredByName ?? 'Unknown'} · {fmtDate(m.enteredAt)}
+                        </div>
+                      </div>
+                      {m.id === latestMeas?.id && <StatusBadge tone="blue">Latest</StatusBadge>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <LabTestEquipmentCard labTestId={test.id} canEdit={canEdit} />
+        </div>
+      </details>
 
       {confirmSubmit && (
         <ConfirmDialog

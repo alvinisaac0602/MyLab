@@ -1,26 +1,23 @@
-import { app, BrowserWindow, Menu, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron'
 import { join } from 'node:path'
 import { AppContext } from './context'
 import { registerIpc } from './ipc'
 import { runAutoBackupIfDue } from './services/backup'
 import { UpdateManager } from './services/updater'
 
-let ctx: AppContext
+let ctx: AppContext | undefined
 let updater: UpdateManager | undefined
 
 // Allow a separate data directory (used for testing / portable installs).
 const override = process.env['HEARTLAND_DATA_DIR']
-if (override) app.setPath('userData', override)
-else if (!app.requestSingleInstanceLock()) {
-  app.quit()
+let gotLock = true
+if (override) {
+  app.setPath('userData', override)
 } else {
-  app.on('second-instance', () => {
-    const existing = BrowserWindow.getAllWindows()[0]
-    if (existing) {
-      if (existing.isMinimized()) existing.restore()
-      existing.focus()
-    }
-  })
+  gotLock = app.requestSingleInstanceLock()
+  if (!gotLock) {
+    app.quit()
+  }
 }
 
 function createWindow(): void {
@@ -40,7 +37,14 @@ function createWindow(): void {
       webSecurity: true
     }
   })
-  win.once('ready-to-show', () => win.show())
+  const showFallback = setTimeout(() => {
+    if (!win.isDestroyed() && !win.isVisible()) win.show()
+  }, 5000)
+  win.once('ready-to-show', () => {
+    clearTimeout(showFallback)
+    win.show()
+  })
+  win.once('closed', () => clearTimeout(showFallback))
 
   // Never let the renderer navigate away, attach webviews, or open arbitrary windows.
   win.webContents.on('did-fail-load', (_e, code, desc, url) =>
@@ -60,33 +64,63 @@ function createWindow(): void {
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
-app.whenReady().then(() => {
-  Menu.setApplicationMenu(null)
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false))
-  ctx = new AppContext(app.getPath('userData'))
-  updater = new UpdateManager(ctx)
-  registerIpc(ctx, updater)
-  createWindow()
-  updater.start()
-
-  const tick = () => runAutoBackupIfDue(ctx).catch((e) => console.error('[backup] automatic backup failed', e))
-  void tick()
-  setInterval(tick, 3_600_000)
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+if (gotLock) {
+  app.on('second-instance', () => {
+    const existing = BrowserWindow.getAllWindows()[0]
+    if (existing) {
+      if (existing.isMinimized()) existing.restore()
+      existing.focus()
+    } else if (ctx) {
+      createWindow()
+    }
   })
-})
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
+  app
+    .whenReady()
+    .then(() => {
+      Menu.setApplicationMenu(null)
+      session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false))
+      ctx = new AppContext(app.getPath('userData'))
+      updater = new UpdateManager(ctx)
+      registerIpc(ctx, updater)
+      createWindow()
+      updater.start()
 
-app.on('will-quit', () => {
-  try {
-    updater?.dispose()
-    ctx?.close()
-  } catch {
-    /* already closed */
-  }
-})
+      const tick = () => runAutoBackupIfDue(ctx!).catch((e) => console.error('[backup] automatic backup failed', e))
+      void tick()
+      setInterval(tick, 3_600_000)
+
+      app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      })
+    })
+    .catch((err) => {
+      const message = err instanceof Error ? err.message : String(err)
+      console.error('[startup] Failed to start Heartland Desktop:', err)
+      try {
+        dialog.showErrorBox('Heartland Desktop failed to start', message)
+      } catch {
+        /* headless fallback */
+      }
+      try {
+        updater?.dispose()
+        ctx?.close()
+      } catch {
+        /* already closed */
+      }
+      app.exit(1)
+    })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+
+  app.on('will-quit', () => {
+    try {
+      updater?.dispose()
+      ctx?.close()
+    } catch {
+      /* already closed */
+    }
+  })
+}

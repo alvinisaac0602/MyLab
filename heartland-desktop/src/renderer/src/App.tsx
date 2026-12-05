@@ -31,7 +31,7 @@ import type { PermissionKey } from '@shared/permissions'
 
 function Guard({ anyOf, children }: { anyOf: PermissionKey[]; children: ReactNode }) {
   const { can } = useAuth()
-  return anyOf.some(can) ? <>{children}</> : <Navigate to="/" replace />
+  return anyOf.some(can) ? <>{children}</> : <Navigate to="/projects" replace />
 }
 
 function Root() {
@@ -41,7 +41,8 @@ function Root() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<DashboardPage />} />
+        <Route index element={<Navigate to="/projects" replace />} />
+        <Route path="dashboard" element={<DashboardPage />} />
         <Route path="projects" element={<ProjectsPage />} />
         <Route path="projects/:id" element={<ProjectWorkspacePage />} />
         <Route path="clients" element={<ClientsPage />} />
@@ -64,7 +65,7 @@ function Root() {
         {NAV.filter((n) => n.phase).map((n) => (
           <Route key={n.path} path={n.path.slice(1)} element={<ModuleNotAvailablePage />} />
         ))}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/projects" replace />} />
       </Route>
     </Routes>
   )
