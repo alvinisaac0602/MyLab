@@ -4,6 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import type { UcsRawInput, UcsReadingInput, UcsResult } from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, EmptyState, Field } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_UCS_INPUT: UcsRawInput = {
   specimenId: '',
@@ -39,6 +40,19 @@ export function UcsTestPanel({
 
   const updateRow = (idx: number, patch: Partial<UcsReadingInput>) =>
     setReadings((p) => p.map((r, i) => (i === idx ? { ...r, ...patch } : r)))
+
+  useDraftAutosave(
+    () => ({
+      specimenId,
+      diameterMm,
+      heightMm,
+      loadUnit,
+      bulkDensityMgM3: numOrNull(bulkDensityMgM3),
+      moistureContentPct: numOrNull(moistureContentPct),
+      readings
+    }),
+    canEdit
+  )
 
   return (
     <div className="space-y-5">

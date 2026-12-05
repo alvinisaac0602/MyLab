@@ -5,8 +5,15 @@ import { Alert, Field, PasswordInput } from '../components/ui'
 
 function Shell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
-    <div className="flex h-full items-center justify-center bg-gradient-to-br from-navy-900 to-navy-700 p-6">
-      <div className="card w-full max-w-md p-8">
+    <div className="flex h-full flex-col bg-gradient-to-br from-navy-900 to-navy-700">
+      <div className="titlebar-drag flex h-[36px] shrink-0 items-center gap-2 border-b border-navy-800 bg-navy-900 pl-3.5 pr-[144px] text-slate-200 select-none">
+        <div className="flex h-5 w-5 items-center justify-center rounded bg-brand-600 text-white">
+          <HeartPulse className="h-3.5 w-3.5" />
+        </div>
+        <span className="text-[12px] font-semibold text-white">Heartland LIMS</span>
+      </div>
+      <div className="flex flex-1 items-center justify-center p-6 overflow-y-auto">
+        <div className="card w-full max-w-md p-8">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-brand-600 text-white">
             <HeartPulse className="h-6 w-6" />
@@ -19,6 +26,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle: string;
         <h1 className="text-lg font-semibold">{title}</h1>
         <p className="mb-4 text-sm text-slate-500">{subtitle}</p>
         {children}
+      </div>
       </div>
     </div>
   )

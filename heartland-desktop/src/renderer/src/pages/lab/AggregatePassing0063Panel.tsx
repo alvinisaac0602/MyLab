@@ -9,6 +9,7 @@ import { AGG_FA_PASSING_0063_DOC_META } from '@shared/aggregates'
 import { call } from '../../api'
 import { toStr } from '../../hooks'
 import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_PASSING_0063_INPUT: AggregatePassing0063RawInput = {
   projectName: '',
@@ -117,23 +118,27 @@ export function AggregatePassing0063Panel({
     }
   }
 
+  const buildPayload = (): AggregatePassing0063RawInput => ({
+    projectName,
+    clientName,
+    sampleReference,
+    samplingDate,
+    testingDate,
+    source,
+    sampleDescription,
+    technicianName,
+    specMaxPassingPct,
+    preparedBy,
+    checkedBy,
+    approvedBy,
+    observations,
+    trials
+  })
+
+  useDraftAutosave(buildPayload, canEdit)
+
   const handleSaveClick = async () => {
-    await onSave({
-      projectName,
-      clientName,
-      sampleReference,
-      samplingDate,
-      testingDate,
-      source,
-      sampleDescription,
-      technicianName,
-      specMaxPassingPct,
-      preparedBy,
-      checkedBy,
-      approvedBy,
-      observations,
-      trials
-    })
+    await onSave(buildPayload())
   }
 
   const handleExportXlsx = async () => {

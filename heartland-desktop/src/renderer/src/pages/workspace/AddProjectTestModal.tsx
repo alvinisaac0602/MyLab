@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ChevronDown, ChevronRight, FlaskConical, Loader2, MapPin, Plus, Search } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, FlaskConical, Loader2, MapPin, Plus, Search, Trash2 } from 'lucide-react'
 import type { FieldTestDetail, FieldTestTypeCode } from '@shared/field'
 import { FIELD_TEST_LABELS, FIELD_TEST_TYPES } from '@shared/field'
 import type { ImplementedLabTestCode, LabTestDetail, LabTestSubCategory, StandardEditionRecord } from '@shared/lab'
@@ -11,9 +11,23 @@ import { useAuth } from '../../auth'
 import { numOrNull, strOrNull, useAsync } from '../../hooks'
 import { Alert, Field, Modal, Spinner, useToast } from '../../components/ui'
 
-type SelectedTestChoice =
+export type SelectedTestChoice =
   | { kind: 'FIELD'; code: FieldTestTypeCode }
   | { kind: 'LAB'; code: ImplementedLabTestCode }
+
+interface PositionDraft {
+  key: string
+  mode: 'new' | 'existing'
+  locationName: string
+  existingLocationId: string
+  boreholeId: string
+  existingSampleId: string
+  depthFrom: string
+  depthTo: string
+  sampleRef: string
+  sampleDesc: string
+  testReference: string
+}
 
 const FIELD_DESCRIPTIONS: Record<FieldTestTypeCode, string> = {
   SPT: 'Borehole split-spoon blow counts and N-value bearing analysis',
@@ -24,46 +38,81 @@ const FIELD_DESCRIPTIONS: Record<FieldTestTypeCode, string> = {
 
 const LAB_CATEGORY_ORDER: LabTestSubCategory[] = ['SOIL', 'CONCRETE', 'FINE_AGGREGATE', 'COARSE_AGGREGATE']
 
+const LAB_SEARCH_SYNONYMS: Partial<Record<ImplementedLabTestCode, string>> = {
+  SIEVE_ANALYSIS: 'particle size distribution psd gradation sieve soil',
+  FA_SIEVE_ANALYSIS: 'particle size distribution psd gradation fine aggregate sand',
+  CA_SIEVE_ANALYSIS: 'particle size distribution psd gradation coarse aggregate gravel stone'
+}
+
+function labDisplayLabel(code: ImplementedLabTestCode): string {
+  if (code === 'SIEVE_ANALYSIS') return 'Sieve Analysis (Particle Size Distribution)'
+  return LAB_TEST_LABELS[code]
+}
+
+function suggestNextPositionName(prevName: string, count: number): string {
+  const trimmed = prevName.trim()
+  const match = /^(.*?)(\d+)$/.exec(trimmed)
+  if (match) {
+    const prefix = match[1]
+    const numStr = match[2]
+    const nextNum = Number(numStr) + 1
+    return `${prefix}${String(nextNum).padStart(numStr.length, '0')}`
+  }
+  return `TP-${String(count + 1).padStart(2, '0')}`
+}
+
+function makeDraft(index: number, overrides: Partial<PositionDraft> = {}): PositionDraft {
+  return {
+    key: `pos-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+    mode: 'new',
+    locationName: '',
+    existingLocationId: '',
+    boreholeId: '',
+    existingSampleId: '',
+    depthFrom: '',
+    depthTo: '',
+    sampleRef: '',
+    sampleDesc: '',
+    testReference: '',
+    ...overrides
+  }
+}
+
 export function AddProjectTestModal({
   projectId,
   projectLocation,
+  initialChoice = null,
   onClose,
   onCreatedField,
-  onCreatedLab
+  onCreatedLab,
+  onCreatedMany
 }: {
   projectId: number
   projectLocation: string
+  initialChoice?: SelectedTestChoice | null
   onClose: () => void
   onCreatedField: (detail: FieldTestDetail) => void
   onCreatedLab: (detail: LabTestDetail) => void
+  onCreatedMany?: (result: { kind: 'FIELD' | 'LAB'; firstId: number; count: number }) => void
 }) {
   const { can } = useAuth()
   const toast = useToast()
   const canRegisterLoc = can('locations.register')
   const canRegisterSample = can('samples.register')
 
-  const [choice, setChoice] = useState<SelectedTestChoice | null>(null)
+  const [choice, setChoice] = useState<SelectedTestChoice | null>(initialChoice)
   const [search, setSearch] = useState('')
   const [showAdvanced, setShowAdvanced] = useState(false)
 
-  // Field details state
-  const [locationId, setLocationId] = useState('')
-  const [quickAddLoc, setQuickAddLoc] = useState(false)
-  const [newLocationName, setNewLocationName] = useState(projectLocation || 'Site Location 1')
-  const [boreholeId, setBoreholeId] = useState('')
-
-  // Lab details state
-  const [sampleId, setSampleId] = useState('')
-  const [quickAddSample, setQuickAddSample] = useState(false)
   const [newSampleType, setNewSampleType] = useState<SampleType>('DISTURBED')
-  const [newSampleRef, setNewSampleRef] = useState('')
-  const [newSampleDesc, setNewSampleDesc] = useState('')
-
-  // Common details
   const [standardEditionId, setStandardEditionId] = useState('')
   const [testDate, setTestDate] = useState(new Date().toISOString().slice(0, 10))
-  const [testReference, setTestReference] = useState('')
   const [notes, setNotes] = useState('')
+  const [rows, setRows] = useState<PositionDraft[]>(() => [
+    makeDraft(0, { locationName: initialChoice ? 'TP-01' : projectLocation || 'TP-01' })
+  ])
+  const [initializedDefaults, setInitializedDefaults] = useState(false)
+
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -84,22 +133,31 @@ export function AddProjectTestModal({
     }
   }, [projectId])
 
-  // Auto-select existing location / sample or default into quick-create when empty
   useEffect(() => {
-    if (!refs) return
-    if (refs.locations.length > 0) {
-      if (!locationId && !quickAddLoc) setLocationId(String(refs.locations[0].id))
-    } else if (canRegisterLoc) {
-      setQuickAddLoc(true)
-    }
-    if (refs.samples.length > 0) {
-      if (!sampleId && !quickAddSample) setSampleId(String(refs.samples[0].id))
-    } else if (canRegisterSample) {
-      setQuickAddSample(true)
-    }
-  }, [refs, locationId, quickAddLoc, sampleId, quickAddSample, canRegisterLoc, canRegisterSample])
+    if (!refs || initializedDefaults) return
+    const nextSuggestedLoc =
+      refs.locations.length > 0
+        ? suggestNextPositionName(refs.locations[refs.locations.length - 1].name, refs.locations.length)
+        : projectLocation || 'TP-01'
 
-  // Default sample type appropriately when choosing concrete vs aggregate vs soil
+    setRows([
+      makeDraft(0, {
+        mode:
+          choice?.kind === 'FIELD'
+            ? refs.locations.length > 0 && !initialChoice
+              ? 'existing'
+              : 'new'
+            : refs.samples.length > 0 && !initialChoice
+              ? 'existing'
+              : 'new',
+        locationName: initialChoice ? nextSuggestedLoc : projectLocation || 'TP-01',
+        existingLocationId: refs.locations[0] ? String(refs.locations[0].id) : '',
+        existingSampleId: refs.samples[0] ? String(refs.samples[0].id) : ''
+      })
+    ])
+    setInitializedDefaults(true)
+  }, [refs, initializedDefaults, initialChoice, projectLocation, choice?.kind])
+
   useEffect(() => {
     if (!choice || choice.kind !== 'LAB') return
     const sub = LAB_TEST_SUBCATEGORIES[choice.code]
@@ -149,9 +207,12 @@ export function AddProjectTestModal({
       const items = IMPLEMENTED_LAB_TESTS.filter((t) => {
         if (LAB_TEST_SUBCATEGORIES[t] !== cat) return false
         if (!q) return true
+        const syn = LAB_SEARCH_SYNONYMS[t] ?? ''
         return (
-          LAB_TEST_LABELS[t].toLowerCase().includes(q) ||
+          labDisplayLabel(t).toLowerCase().includes(q) ||
+          LAB_TEST_SUBCATEGORIES[t].toLowerCase().includes(q) ||
           LAB_SUBCATEGORY_LABELS[cat].toLowerCase().includes(q) ||
+          syn.includes(q) ||
           t.toLowerCase().includes(q)
         )
       })
@@ -159,10 +220,53 @@ export function AddProjectTestModal({
     }).filter((g) => g.items.length > 0)
   }, [search])
 
-  const boreholesAtLoc = (refs?.boreholes ?? []).filter((b) => !locationId || String(b.locationId) === locationId)
+  const updateRow = (key: string, patch: Partial<PositionDraft>) => {
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  }
+
+  const addRow = () => {
+    setRows((prev) => {
+      const last = prev[prev.length - 1]
+      const suggestedName = suggestNextPositionName(last?.locationName || '', prev.length)
+      return [
+        ...prev,
+        makeDraft(prev.length, {
+          mode: 'new',
+          locationName: suggestedName,
+          existingLocationId: refs?.locations[0] ? String(refs.locations[0].id) : '',
+          existingSampleId: refs?.samples[0] ? String(refs.samples[0].id) : ''
+        })
+      ]
+    })
+  }
+
+  const addThreeTrialPits = () => {
+    setRows((prev) => {
+      const baseIndex = prev.length === 1 && !prev[0].locationName.trim() ? 0 : prev.length
+      if (baseIndex === 0) {
+        return [
+          makeDraft(0, { mode: 'new', locationName: 'TP-01' }),
+          makeDraft(1, { mode: 'new', locationName: 'TP-02' }),
+          makeDraft(2, { mode: 'new', locationName: 'TP-03' })
+        ]
+      }
+      let lastLabel = prev[prev.length - 1]?.locationName || `TP-${String(prev.length).padStart(2, '0')}`
+      const additions: PositionDraft[] = []
+      for (let i = 0; i < 3; i++) {
+        const next = suggestNextPositionName(lastLabel, prev.length + i)
+        lastLabel = next
+        additions.push(makeDraft(prev.length + i, { mode: 'new', locationName: next }))
+      }
+      return [...prev, ...additions]
+    })
+  }
+
+  const removeRow = (key: string) => {
+    setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.key !== key) : prev))
+  }
 
   const handleSubmit = async () => {
-    if (!choice) return
+    if (!choice || !refs) return
     if (!standardEditionId) {
       setErr('No verified testing standard found for this test.')
       return
@@ -170,59 +274,118 @@ export function AddProjectTestModal({
     setBusy(true)
     setErr(null)
     try {
-      if (choice.kind === 'FIELD') {
-        let targetLocationId = locationId ? Number(locationId) : null
-        if (quickAddLoc || !targetLocationId) {
-          if (!canRegisterLoc) {
-            throw new Error('Ask an Engineer or Director to add a site location for this project first.')
-          }
-          const createdLoc = await call<LocationRecord>('locations:create', {
-            projectId,
-            name: newLocationName.trim() || projectLocation || 'Site Location 1',
-            description: ''
-          })
-          targetLocationId = createdLoc.id
+      // Cache existing + newly registered location IDs by lowercase name so duplicate TP names reuse cleanly
+      const locByName = new Map<string, number>()
+      for (const l of refs.locations) {
+        locByName.set(l.name.trim().toLowerCase(), l.id)
+      }
+
+      const resolveLocationId = async (rawName: string): Promise<number | null> => {
+        const clean = rawName.trim()
+        if (!clean) return null
+        const existing = locByName.get(clean.toLowerCase())
+        if (existing) return existing
+        if (!canRegisterLoc) {
+          throw new Error('Ask an Engineer or Director to register new site locations / trial pits first.')
         }
-        const created = await call<FieldTestDetail>('field:create', {
+        const createdLoc = await call<LocationRecord>('locations:create', {
           projectId,
-          locationId: targetLocationId,
-          boreholeId: quickAddLoc ? null : numOrNull(boreholeId),
-          testTypeCode: choice.code,
-          standardEditionId: Number(standardEditionId),
-          testReference: testReference.trim(),
-          testDate: strOrNull(testDate),
-          notes: notes.trim()
+          name: clean,
+          description: ''
         })
-        toast('success', `${FIELD_TEST_LABELS[choice.code]} created (${created.testReference})`)
-        onCreatedField(created)
+        locByName.set(clean.toLowerCase(), createdLoc.id)
+        return createdLoc.id
+      }
+
+      if (choice.kind === 'FIELD') {
+        const created: FieldTestDetail[] = []
+        for (let idx = 0; idx < rows.length; idx++) {
+          const row = rows[idx]
+          let targetLocationId: number | null = null
+          if (row.mode === 'existing' && row.existingLocationId) {
+            targetLocationId = Number(row.existingLocationId)
+          } else {
+            targetLocationId = await resolveLocationId(row.locationName || projectLocation || `Point ${idx + 1}`)
+          }
+          if (!targetLocationId) {
+            throw new Error(`Row ${idx + 1}: Please select or name a test point / location.`)
+          }
+          const detail = await call<FieldTestDetail>('field:create', {
+            projectId,
+            locationId: targetLocationId,
+            boreholeId: row.mode === 'existing' ? numOrNull(row.boreholeId) : null,
+            testTypeCode: choice.code,
+            standardEditionId: Number(standardEditionId),
+            testReference: row.testReference.trim(),
+            testDate: strOrNull(testDate),
+            notes: notes.trim()
+          })
+          created.push(detail)
+        }
+
+        if (created.length === 1) {
+          toast('success', `${FIELD_TEST_LABELS[choice.code]} created (${created[0].testReference})`)
+          onCreatedField(created[0])
+        } else {
+          toast('success', `Created ${created.length} ${FIELD_TEST_LABELS[choice.code]} test points`)
+          if (onCreatedMany) onCreatedMany({ kind: 'FIELD', firstId: created[0].id, count: created.length })
+          else onCreatedField(created[0])
+        }
         return
       }
 
-      // LAB TEST
-      let targetSampleId = sampleId ? Number(sampleId) : null
-      if (quickAddSample || !targetSampleId) {
-        if (!canRegisterSample) {
-          throw new Error('Ask a Technician or Director to register a sample in this project first.')
+      // LAB TESTS (1 or N trial pits / test positions)
+      const created: LabTestDetail[] = []
+      for (let idx = 0; idx < rows.length; idx++) {
+        const row = rows[idx]
+        let targetSampleId: number | null = null
+        if (row.mode === 'existing' && row.existingSampleId) {
+          targetSampleId = Number(row.existingSampleId)
+        } else {
+          if (!canRegisterSample) {
+            throw new Error('Ask a Technician or Director to register a sample in this project first.')
+          }
+          const resolvedLocId = row.locationName.trim() ? await resolveLocationId(row.locationName) : null
+          const df = row.depthFrom.trim() ? Number(row.depthFrom) : null
+          const dt = row.depthTo.trim() ? Number(row.depthTo) : null
+          if (df != null && (!Number.isFinite(df) || df < 0)) {
+            throw new Error(`Position ${idx + 1}: Depth From must be zero or positive.`)
+          }
+          if (dt != null && (!Number.isFinite(dt) || dt < 0 || (df != null && dt < df))) {
+            throw new Error(`Position ${idx + 1}: Depth To cannot be less than Depth From.`)
+          }
+          const createdSample = await call<SampleRecord>('samples:create', {
+            projectId,
+            locationId: resolvedLocId,
+            depthFromM: df,
+            depthToM: dt,
+            reference: row.sampleRef.trim(),
+            sampleType: newSampleType,
+            description: row.sampleDesc.trim()
+          })
+          targetSampleId = createdSample.id
         }
-        const createdSample = await call<SampleRecord>('samples:create', {
+
+        const detail = await call<LabTestDetail>('lab:create', {
           projectId,
-          reference: newSampleRef.trim(),
-          sampleType: newSampleType,
-          description: newSampleDesc.trim()
+          sampleId: targetSampleId,
+          testTypeCode: choice.code,
+          standardEditionId: Number(standardEditionId),
+          testReference: row.testReference.trim(),
+          testDate: strOrNull(testDate),
+          notes: notes.trim()
         })
-        targetSampleId = createdSample.id
+        created.push(detail)
       }
-      const created = await call<LabTestDetail>('lab:create', {
-        projectId,
-        sampleId: targetSampleId,
-        testTypeCode: choice.code,
-        standardEditionId: Number(standardEditionId),
-        testReference: testReference.trim(),
-        testDate: strOrNull(testDate),
-        notes: notes.trim()
-      })
-      toast('success', `${LAB_TEST_LABELS[choice.code]} created (${created.testReference})`)
-      onCreatedLab(created)
+
+      if (created.length === 1) {
+        toast('success', `${LAB_TEST_LABELS[choice.code]} created (${created[0].testReference})`)
+        onCreatedLab(created[0])
+      } else {
+        toast('success', `Created ${created.length} ${LAB_TEST_LABELS[choice.code]} test positions`)
+        if (onCreatedMany) onCreatedMany({ kind: 'LAB', firstId: created[0].id, count: created.length })
+        else onCreatedLab(created[0])
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
       setBusy(false)
@@ -232,16 +395,32 @@ export function AddProjectTestModal({
   return (
     <Modal
       wide
-      title={choice ? 'Set up new test' : 'Add Test to Project'}
+      title={choice ? (initialChoice ? 'Add Test Positions / Trial Pits' : 'Set up test & positions') : 'Add Test to Project'}
       onClose={onClose}
       footer={
         choice ? (
           <>
-            <button type="button" className="btn-secondary" onClick={() => { setChoice(null); setErr(null) }} disabled={busy}>
-              <ArrowLeft className="h-4 w-4" /> Choose another test
-            </button>
+            {!initialChoice && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setChoice(null)
+                  setErr(null)
+                }}
+                disabled={busy}
+              >
+                <ArrowLeft className="h-4 w-4" /> Choose another test
+              </button>
+            )}
+            {initialChoice && (
+              <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>
+                Cancel
+              </button>
+            )}
             <button type="button" className="btn-primary" onClick={() => void handleSubmit()} disabled={busy}>
-              {busy && <Loader2 className="h-4 w-4 animate-spin" />} Create &amp; Enter Results
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {rows.length > 1 ? `Create ${rows.length} Test Points` : 'Create & Enter Results'}
             </button>
           </>
         ) : (
@@ -262,7 +441,7 @@ export function AddProjectTestModal({
             <input
               className="input pl-9"
               autoFocus
-              placeholder="Search test name (e.g. DCP, Cube Crushing, CBR, FDT, Sieve, Atterberg)…"
+              placeholder="Search test name (e.g. Particle Size Distribution, Sieve, CBR, Atterberg, DCP, FDT)…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -312,7 +491,7 @@ export function AddProjectTestModal({
                           }}
                           className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-left text-sm font-medium text-slate-800 transition-all hover:border-brand-400 hover:bg-brand-50/40 hover:shadow-xs"
                         >
-                          {LAB_TEST_LABELS[code]}
+                          {labDisplayLabel(code)}
                         </button>
                       ))}
                     </div>
@@ -342,142 +521,234 @@ export function AddProjectTestModal({
                   {choice.kind === 'FIELD' ? 'Field Test' : 'Laboratory Test'}
                 </div>
                 <div className="text-sm font-semibold text-slate-900">
-                  {choice.kind === 'FIELD' ? FIELD_TEST_LABELS[choice.code] : LAB_TEST_LABELS[choice.code]}
+                  {choice.kind === 'FIELD' ? FIELD_TEST_LABELS[choice.code] : labDisplayLabel(choice.code)}
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              className="text-xs font-medium text-brand-700 hover:underline"
-              onClick={() => {
-                setChoice(null)
-                setErr(null)
-              }}
-            >
-              Change
-            </button>
+            {!initialChoice && (
+              <button
+                type="button"
+                className="text-xs font-medium text-brand-700 hover:underline"
+                onClick={() => {
+                  setChoice(null)
+                  setErr(null)
+                }}
+              >
+                Change test
+              </button>
+            )}
           </div>
 
-          {choice.kind === 'FIELD' ? (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="label mb-0">Site Location *</label>
-                {refs.locations.length > 0 && canRegisterLoc && (
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"
-                    onClick={() => setQuickAddLoc((v) => !v)}
-                  >
-                    <Plus className="h-3 w-3" /> {quickAddLoc ? 'Use existing location' : 'Quick add location'}
-                  </button>
-                )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-700">
+                Test Positions / Trial Pits ({rows.length})
               </div>
+              <p className="text-xs text-slate-500">
+                Add one or more trial pits, chainages, boreholes, or sampling depths for this test.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button type="button" className="btn-secondary btn-sm" onClick={addThreeTrialPits}>
+                <Plus className="h-3.5 w-3.5" /> Add 3 Trial Pits
+              </button>
+              <button type="button" className="btn-primary btn-sm" onClick={addRow}>
+                <Plus className="h-3.5 w-3.5" /> Add Test Point
+              </button>
+            </div>
+          </div>
 
-              {quickAddLoc || refs.locations.length === 0 ? (
-                <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3">
-                  <Field label="New site location name *" hint="Saved automatically with your test">
-                    <input
-                      className="input bg-white"
-                      value={newLocationName}
-                      onChange={(e) => setNewLocationName(e.target.value)}
-                      placeholder="e.g. Abutment RHS or TP-01"
-                    />
-                  </Field>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <select
-                    className="input"
-                    value={locationId}
-                    onChange={(e) => {
-                      setLocationId(e.target.value)
-                      setBoreholeId('')
-                    }}
-                  >
-                    {refs.locations.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
-                  {boreholesAtLoc.length > 0 && (
-                    <select className="input" value={boreholeId} onChange={(e) => setBoreholeId(e.target.value)}>
-                      <option value="">Surface / No borehole</option>
-                      {boreholesAtLoc.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.reference} ({b.depthM} m)
-                        </option>
-                      ))}
-                    </select>
+          <datalist id="project-location-suggestions">
+            {refs.locations.map((l) => (
+              <option key={l.id} value={l.name} />
+            ))}
+          </datalist>
+
+          <div className="max-h-[42vh] space-y-2.5 overflow-y-auto pr-1">
+            {rows.map((row, idx) => {
+              const boreholesAtLoc = refs.boreholes.filter(
+                (b) => !row.existingLocationId || String(b.locationId) === row.existingLocationId
+              )
+              return (
+                <div key={row.key} className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700">Test Point #{idx + 1}</span>
+                    <div className="flex items-center gap-2">
+                      {((choice.kind === 'FIELD' && refs.locations.length > 0) ||
+                        (choice.kind === 'LAB' && refs.samples.length > 0)) && (
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-brand-700 hover:underline"
+                          onClick={() =>
+                            updateRow(row.key, {
+                              mode: row.mode === 'existing' ? 'new' : 'existing',
+                              existingLocationId: refs.locations[0] ? String(refs.locations[0].id) : '',
+                              existingSampleId: refs.samples[0] ? String(refs.samples[0].id) : ''
+                            })
+                          }
+                        >
+                          {row.mode === 'existing'
+                            ? choice.kind === 'FIELD'
+                              ? 'Enter new test point'
+                              : 'Enter new trial pit / position'
+                            : choice.kind === 'FIELD'
+                              ? 'Pick existing location'
+                              : 'Pick existing sample'}
+                        </button>
+                      )}
+                      {rows.length > 1 && (
+                        <button
+                          type="button"
+                          title="Remove this test point"
+                          className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          onClick={() => removeRow(row.key)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {choice.kind === 'FIELD' ? (
+                    row.mode === 'existing' && refs.locations.length > 0 ? (
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <Field label="Site location *">
+                          <select
+                            className="input bg-white"
+                            value={row.existingLocationId}
+                            onChange={(e) => updateRow(row.key, { existingLocationId: e.target.value, boreholeId: '' })}
+                          >
+                            {refs.locations.map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.name}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        {boreholesAtLoc.length > 0 && (
+                          <Field label="Borehole (optional)">
+                            <select
+                              className="input bg-white"
+                              value={row.boreholeId}
+                              onChange={(e) => updateRow(row.key, { boreholeId: e.target.value })}
+                            >
+                              <option value="">Surface / No borehole</option>
+                              {boreholesAtLoc.map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  {b.reference} ({b.depthM} m)
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                        )}
+                      </div>
+                    ) : (
+                      <Field label="Trial Pit / Chainage / Test Position *">
+                        <input
+                          className="input bg-white"
+                          list="project-location-suggestions"
+                          value={row.locationName}
+                          onChange={(e) => updateRow(row.key, { locationName: e.target.value })}
+                          placeholder="e.g. TP-01, CH 0+500, Abutment LHS"
+                        />
+                      </Field>
+                    )
+                  ) : row.mode === 'existing' && refs.samples.length > 0 ? (
+                    <Field label="Existing project sample *">
+                      <select
+                        className="input bg-white"
+                        value={row.existingSampleId}
+                        onChange={(e) => updateRow(row.key, { existingSampleId: e.target.value })}
+                      >
+                        {refs.samples.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.reference}
+                            {s.locationName ? ` — ${s.locationName}` : ''}
+                            {s.depthFromM != null || s.depthToM != null
+                              ? ` (${s.depthFromM ?? 0}–${s.depthToM ?? '?'} m)`
+                              : ''}
+                            {' — '}
+                            {SAMPLE_TYPE_LABELS[s.sampleType]}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                      <div className="sm:col-span-5">
+                        <Field label="Trial Pit / Test Position *">
+                          <input
+                            className="input bg-white"
+                            list="project-location-suggestions"
+                            value={row.locationName}
+                            onChange={(e) => updateRow(row.key, { locationName: e.target.value })}
+                            placeholder="e.g. TP-01, BH-02, KM 1+200"
+                          />
+                        </Field>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Field label="Depth From (m)">
+                          <input
+                            className="input bg-white font-mono"
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            value={row.depthFrom}
+                            onChange={(e) => updateRow(row.key, { depthFrom: e.target.value })}
+                            placeholder="0.5"
+                          />
+                        </Field>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Field label="Depth To (m)">
+                          <input
+                            className="input bg-white font-mono"
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            value={row.depthTo}
+                            onChange={(e) => updateRow(row.key, { depthTo: e.target.value })}
+                            placeholder="1.5"
+                          />
+                        </Field>
+                      </div>
+                      <div className="sm:col-span-3">
+                        <Field label="Material / Desc">
+                          <input
+                            className="input bg-white"
+                            value={row.sampleDesc}
+                            onChange={(e) => updateRow(row.key, { sampleDesc: e.target.value })}
+                            placeholder="e.g. Silty gravel"
+                          />
+                        </Field>
+                      </div>
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="label mb-0">Material / Sample *</label>
-                {refs.samples.length > 0 && canRegisterSample && (
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"
-                    onClick={() => setQuickAddSample((v) => !v)}
-                  >
-                    <Plus className="h-3 w-3" /> {quickAddSample ? 'Select existing sample' : 'Quick register new sample'}
-                  </button>
-                )}
-              </div>
+              )
+            })}
+          </div>
 
-              {quickAddSample || refs.samples.length === 0 ? (
-                <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3 sm:grid-cols-2">
-                  <Field label="Sample type *">
-                    <select
-                      className="input bg-white"
-                      value={newSampleType}
-                      onChange={(e) => setNewSampleType(e.target.value as SampleType)}
-                    >
-                      {SAMPLE_TYPES.map((t) => (
-                        <option key={t} value={t}>
-                          {SAMPLE_TYPE_LABELS[t]}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Sample reference" hint="Leave blank to auto-number">
-                    <input
-                      className="input bg-white font-mono"
-                      value={newSampleRef}
-                      onChange={(e) => setNewSampleRef(e.target.value)}
-                      placeholder="SMP-001"
-                    />
-                  </Field>
-                  <div className="sm:col-span-2">
-                    <Field label="Sample description (optional)">
-                      <input
-                        className="input bg-white"
-                        value={newSampleDesc}
-                        onChange={(e) => setNewSampleDesc(e.target.value)}
-                        placeholder="e.g. Reddish brown silty gravel or Grade 25 cubes"
-                      />
-                    </Field>
-                  </div>
-                </div>
-              ) : (
-                <select className="input" value={sampleId} onChange={(e) => setSampleId(e.target.value)}>
-                  {refs.samples.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.reference} — {SAMPLE_TYPE_LABELS[s.sampleType]}
-                      {s.description ? ` (${s.description})` : ''}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Test date">
+              <input className="input" type="date" value={testDate} onChange={(e) => setTestDate(e.target.value)} />
+            </Field>
+            {choice.kind === 'LAB' && rows.some((r) => r.mode === 'new') && (
+              <Field label="Default sample type">
+                <select
+                  className="input"
+                  value={newSampleType}
+                  onChange={(e) => setNewSampleType(e.target.value as SampleType)}
+                >
+                  {SAMPLE_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {SAMPLE_TYPE_LABELS[t]}
                     </option>
                   ))}
                 </select>
-              )}
-            </div>
-          )}
-
-          <Field label="Test date">
-            <input className="input w-48" type="date" value={testDate} onChange={(e) => setTestDate(e.target.value)} />
-          </Field>
+              </Field>
+            )}
+          </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50/70">
             <button
@@ -503,14 +774,6 @@ export function AddProjectTestModal({
                       </option>
                     ))}
                   </select>
-                </Field>
-                <Field label="Custom test reference" hint="Leave blank to auto-number">
-                  <input
-                    className="input bg-white font-mono"
-                    value={testReference}
-                    onChange={(e) => setTestReference(e.target.value)}
-                    placeholder={choice.kind === 'FIELD' ? 'FT-0001' : 'LT-0001'}
-                  />
                 </Field>
                 <Field label="Notes (optional)">
                   <textarea className="input bg-white" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />

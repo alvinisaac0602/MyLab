@@ -33,7 +33,7 @@ import { recordRecentProject } from './ProjectsPage'
 import { ProjectFormModal } from './workspace/ProjectFormModal'
 import { ProjectTestsTab } from './workspace/ProjectTestsTab'
 import { ProjectEquipmentTab } from './workspace/ProjectEquipmentTab'
-import { AddProjectTestModal } from './workspace/AddProjectTestModal'
+import { AddProjectTestModal, type SelectedTestChoice } from './workspace/AddProjectTestModal'
 import { AnalysisTab } from './workspace/AnalysisTab'
 import { ReportsTab } from './workspace/ReportsTab'
 import { LocationsTab } from './workspace/LocationsTab'
@@ -79,7 +79,7 @@ export function ProjectWorkspacePage() {
   const [moreOpen, setMoreOpen] = useState(false)
   const [showActivity, setShowActivity] = useState(false)
 
-  const [addingTest, setAddingTest] = useState(false)
+  const [addingTest, setAddingTest] = useState<{ preselect?: SelectedTestChoice } | null>(null)
   const [editing, setEditing] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [syncingBatch, setSyncingBatch] = useState(false)
@@ -175,7 +175,7 @@ export function ProjectWorkspacePage() {
           ? 'Step 1: Add your first field or laboratory test to begin recording results.'
           : 'No tests have been added to this project yet.',
         ctaLabel: canEnter ? 'Add First Test' : undefined,
-        onCta: canEnter ? () => setAddingTest(true) : undefined
+        onCta: canEnter ? () => setAddingTest({}) : undefined
       }
     }
     if (awaitingReviewTests > 0 && canReview && firstToReview) {
@@ -264,7 +264,7 @@ export function ProjectWorkspacePage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {canEnter && (
-              <button type="button" className="btn-primary" onClick={() => setAddingTest(true)}>
+              <button type="button" className="btn-primary" onClick={() => setAddingTest({})}>
                 <Plus className="h-4 w-4" /> Add Test
               </button>
             )}
@@ -485,7 +485,8 @@ export function ProjectWorkspacePage() {
               fieldTests={fieldTests}
               labTests={labTests}
               readOnly={isArchived}
-              onAddTest={() => setAddingTest(true)}
+              onAddTest={(preselect) => setAddingTest({ preselect })}
+              onDeleted={reload}
             />
           )}
           {activeSection === 'analysis' && <AnalysisTab projectId={project.id} readOnly={isArchived} defaultApprovedOnly />}
@@ -541,16 +542,22 @@ export function ProjectWorkspacePage() {
         <AddProjectTestModal
           projectId={project.id}
           projectLocation={project.location}
-          onClose={() => setAddingTest(false)}
+          initialChoice={addingTest.preselect ?? null}
+          onClose={() => setAddingTest(null)}
           onCreatedField={(created) => {
-            setAddingTest(false)
+            setAddingTest(null)
             reload()
             navigate(`/field/${created.id}`)
           }}
           onCreatedLab={(created) => {
-            setAddingTest(false)
+            setAddingTest(null)
             reload()
             navigate(`/laboratory/${created.id}`)
+          }}
+          onCreatedMany={({ kind, firstId }) => {
+            setAddingTest(null)
+            reload()
+            navigate(kind === 'FIELD' ? `/field/${firstId}` : `/laboratory/${firstId}`)
           }}
         />
       )}

@@ -35,6 +35,7 @@ import { computeDcpWorkbook, excelRowsToReadings, hydrateDcpPoints } from '@shar
 import { call } from '../../api'
 import { useAsync } from '../../hooks'
 import { NumInput, Alert, EmptyState, useToast } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_DCP_INPUT: DcpRawInput = {
   initialDepthMm: 0,
@@ -263,6 +264,8 @@ export function DcpTestPanel({
     }),
     [points, primaryPoint, analystName, qualityManagerName]
   )
+
+  useDraftAutosave(() => draftInput, canEdit)
 
   // Live instant Excel calculation on every keystroke; prefers saved run when read-only
   const liveCalc = useMemo(() => computeDcpWorkbook(draftInput), [draftInput])

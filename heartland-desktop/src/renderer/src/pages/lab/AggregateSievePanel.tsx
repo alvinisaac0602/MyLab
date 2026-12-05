@@ -4,6 +4,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import type { AggregateSieveRawInput, AggregateSieveResult, AggregateSieveRowInput } from '@shared/lab'
 import { toStr } from '../../hooks'
 import { NumInput, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const FA_DEFAULT_SIEVES = [4.75, 2.36, 1.18, 0.6, 0.3, 0.15, 0.075]
 export const CA_DEFAULT_SIEVES = [50.0, 37.5, 20.0, 14.0, 10.0, 4.75, 2.36, 0.075]
@@ -146,6 +147,19 @@ export function AggregateSievePanel({
     return { byIdx, recovered, panCumPctRetained, lossPct, totalPctRetained, washLossG, pct75, fm, curve, hasLimits }
   }, [totalDryMassG, dryMassAfterWashingG, panMassG, sieves, kind])
 
+  const buildPayload = (): AggregateSieveRawInput => ({
+    sampleDescription,
+    source,
+    specTitle,
+    totalDryMassG,
+    dryMassAfterWashingG,
+    panMassG,
+    washingUsed,
+    sieves
+  })
+
+  useDraftAutosave(buildPayload, canEdit)
+
   const handleKey = (e: KeyboardEvent<HTMLInputElement>, col: string, row: number) => {
     if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
@@ -203,18 +217,7 @@ export function AggregateSievePanel({
                 type="button"
                 className="btn-primary btn-sm"
                 disabled={busy}
-                onClick={() =>
-                  void onSave({
-                    sampleDescription,
-                    source,
-                    specTitle,
-                    totalDryMassG,
-                    dryMassAfterWashingG,
-                    panMassG,
-                    washingUsed,
-                    sieves
-                  })
-                }
+                onClick={() => void onSave(buildPayload())}
               >
                 Save raw measurements
               </button>

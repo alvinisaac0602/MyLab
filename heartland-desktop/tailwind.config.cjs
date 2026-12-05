@@ -9,7 +9,10 @@ module.exports = {
       boxShadow: {
         xs: '0 1px 2px 0 rgb(0 0 0 / 0.04)'
       },
-      fontFamily: { sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'] }
+      fontFamily: {
+        sans: ['"Segoe UI Variable Text"', '"Segoe UI"', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['"Cascadia Mono"', 'Consolas', 'ui-monospace', 'SFMono-Regular', 'monospace']
+      }
     }
   },
   plugins: []

@@ -704,18 +704,31 @@ function renderLabBody(doc: Doc, test: LabTestDetail): void {
         ])
       )
       if (r.fittedCurve.length >= 2) {
-        ensureSpace(doc, 180)
+        ensureSpace(doc, 192)
         drawLineChart(doc, {
           x: 42,
           y: doc.y,
           width: doc.page.width - 84,
-          height: 165,
+          height: 175,
           title: 'Moisture-Density Compaction Curve',
           xLabel: 'Moisture Content (%)',
           yLabel: 'Dry Density (Mg/m³)',
-          series: [{ name: 'Dry density', color: '#245cb8', points: r.fittedCurve.map((c) => ({ x: c.moisturePct, y: c.fittedDryDensityMgM3 })) }]
+          showLegend: true,
+          series: [
+            {
+              name: 'Compaction curve',
+              color: '#245cb8',
+              points: r.fittedCurve.map((c) => ({ x: c.moisturePct, y: c.fittedDryDensityMgM3 }))
+            },
+            {
+              name: 'Measured points',
+              color: '#ea580c',
+              drawLine: false,
+              points: r.points.map((p) => ({ x: p.moisturePct, y: p.dryDensityMgM3 }))
+            }
+          ]
         })
-        doc.y += 174
+        doc.y += 184
       }
       break
     }

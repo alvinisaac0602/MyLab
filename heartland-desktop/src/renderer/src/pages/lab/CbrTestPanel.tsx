@@ -1,9 +1,18 @@
 import { Fragment, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { CbrEffortSpecimenInput, CbrMode, CbrRawInput, CbrReadingInput, CbrResult, MoistureTrialInput } from '@shared/lab'
+import type {
+  CbrEffortSpecimenInput,
+  CbrMode,
+  CbrRawInput,
+  CbrReadingInput,
+  CbrResult,
+  LinkedProctorReference,
+  MoistureTrialInput
+} from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const HEL_CBR_PENETRATIONS = [
   0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5
@@ -85,12 +94,14 @@ const SPEC_COLORS = ['#dc2626', '#2563eb', '#0f172a']
 export function CbrTestPanel({
   initialInput,
   result,
+  linkedProctor,
   canEdit,
   busy,
   onSave
 }: {
   initialInput: CbrRawInput | null
   result: CbrResult | null
+  linkedProctor?: LinkedProctorReference | null
   canEdit: boolean
   busy: boolean
   onSave: (input: CbrRawInput) => Promise<void>
@@ -113,8 +124,12 @@ export function CbrTestPanel({
   const [provingRingFactor, setProvingRingFactor] = useState<number>(init.provingRingFactor ?? 0.1)
   const [std25Kn, setStd25Kn] = useState<number>(init.standardLoad25Kn ?? 13.24)
   const [std50Kn, setStd50Kn] = useState<number>(init.standardLoad50Kn ?? 19.96)
-  const [mddKgM3, setMddKgM3] = useState<string>(toStr(init.mddKgM3 ?? null))
-  const [omcPct, setOmcPct] = useState<string>(toStr(init.omcPct ?? null))
+  const [mddKgM3, setMddKgM3] = useState<string>(
+    init.mddKgM3 != null ? toStr(init.mddKgM3) : linkedProctor != null ? String(linkedProctor.mddKgM3) : ''
+  )
+  const [omcPct, setOmcPct] = useState<string>(
+    init.omcPct != null ? toStr(init.omcPct) : linkedProctor != null ? String(linkedProctor.omcPct) : ''
+  )
   const [soilBatchMassG, setSoilBatchMassG] = useState<string>(toStr(init.soilBatchMassG ?? null))
 
   const [airDryTrials, setAirDryTrials] = useState<MoistureTrialInput[]>(
@@ -328,30 +343,34 @@ export function CbrTestPanel({
     }
   }, [airDryTrials, beforeTrials, mddKgM3, omcPct, soilBatchMassG, specimens, penetrations, provingRingFactor, std25Kn, std50Kn])
 
+  const buildPayload = (): CbrRawInput => ({
+    mode,
+    specimenId: mode === 'THREE_POINT' ? 'CBR-3PT' : specimenId,
+    loadUnit,
+    soaked: mode === 'THREE_POINT' ? true : soaked,
+    soakingHours: soaked ? numOrNull(soakingHours) : null,
+    soakingDays: numOrNull(soakingDays),
+    swellPct: soaked ? numOrNull(swellPct) : null,
+    applyConcavityCorrection,
+    zeroOffsetMm: applyConcavityCorrection ? zeroOffsetMm : 0,
+    readings,
+    provingRingLabel,
+    provingRingFactor,
+    standardLoad25Kn: std25Kn,
+    standardLoad50Kn: std50Kn,
+    mddKgM3: numOrNull(mddKgM3),
+    omcPct: numOrNull(omcPct),
+    soilBatchMassG: numOrNull(soilBatchMassG),
+    airDryMoistureTrials: airDryTrials,
+    beforeSoakingMoistureTrials: beforeTrials,
+    penetrationsMm: penetrations,
+    specimens
+  })
+
+  useDraftAutosave(buildPayload, canEdit)
+
   const save = () => {
-    void onSave({
-      mode,
-      specimenId: mode === 'THREE_POINT' ? 'CBR-3PT' : specimenId,
-      loadUnit,
-      soaked: mode === 'THREE_POINT' ? true : soaked,
-      soakingHours: soaked ? numOrNull(soakingHours) : null,
-      soakingDays: numOrNull(soakingDays),
-      swellPct: soaked ? numOrNull(swellPct) : null,
-      applyConcavityCorrection,
-      zeroOffsetMm: applyConcavityCorrection ? zeroOffsetMm : 0,
-      readings,
-      provingRingLabel,
-      provingRingFactor,
-      standardLoad25Kn: std25Kn,
-      standardLoad50Kn: std50Kn,
-      mddKgM3: numOrNull(mddKgM3),
-      omcPct: numOrNull(omcPct),
-      soilBatchMassG: numOrNull(soilBatchMassG),
-      airDryMoistureTrials: airDryTrials,
-      beforeSoakingMoistureTrials: beforeTrials,
-      penetrationsMm: penetrations,
-      specimens
-    })
+    void onSave(buildPayload())
   }
 
   const handleCellKey = (e: KeyboardEvent<HTMLInputElement>, sheet: string, col: number, row: number) => {
@@ -448,7 +467,7 @@ export function CbrTestPanel({
                     <NumInput
                       className={numCls}
                       disabled={!canEdit}
-                      placeholder="1787"
+                      placeholder="kg/m³"
                       value={mddKgM3}
                       onChangeText={(v) => setMddKgM3(v)}
                     />
@@ -458,7 +477,7 @@ export function CbrTestPanel({
                     <NumInput
                       className={numCls}
                       disabled={!canEdit}
-                      placeholder="17.7"
+                      placeholder="%"
                       value={omcPct}
                       onChangeText={(v) => setOmcPct(v)}
                     />
@@ -466,6 +485,38 @@ export function CbrTestPanel({
                 </tr>
               </tbody>
             </table>
+
+            {linkedProctor && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+                {Number(mddKgM3) === linkedProctor.mddKgM3 && Number(omcPct) === linkedProctor.omcPct ? (
+                  <span className="text-emerald-700">
+                    Auto-filled from Proctor {linkedProctor.proctorTestReference}
+                    {linkedProctor.locationName ? ` (${linkedProctor.locationName})` : ''} · MDD {linkedProctor.mddKgM3} kg/m³, OMC{' '}
+                    {linkedProctor.omcPct}% · editable
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-slate-600">
+                      Linked Proctor {linkedProctor.proctorTestReference}
+                      {linkedProctor.locationName ? ` (${linkedProctor.locationName})` : ''}: MDD {linkedProctor.mddKgM3} kg/m³, OMC{' '}
+                      {linkedProctor.omcPct}%
+                    </span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="font-medium text-brand-700 hover:underline"
+                        onClick={() => {
+                          setMddKgM3(String(linkedProctor.mddKgM3))
+                          setOmcPct(String(linkedProctor.omcPct))
+                        }}
+                      >
+                        Sync from Proctor
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
 
             {/* MOISTURE CONTENT & DENSITY DETERMINATION SIDE-BY-SIDE */}
             <div className="grid gap-4 lg:grid-cols-2">

@@ -16,6 +16,7 @@ import { AGG_AIV_DOC_META } from '@shared/aggregates'
 import { call } from '../../api'
 import { toStr } from '../../hooks'
 import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_HEL_AIV_INPUT: AggregateAivRawInput = {
   sampleDescription: '',
@@ -160,23 +161,27 @@ export function AggregateAivPanel({
   const updateTrial = (idx: number, patch: Partial<AggregateFractionLossTrialInput>) =>
     setTrials((p) => p.map((x, i) => (i === idx ? { ...x, ...patch } : x)))
 
+  const buildPayload = (): AggregateAivRawInput => ({
+    projectName,
+    clientName,
+    sampleReference,
+    samplingDate,
+    testingDate,
+    technicianName,
+    sampleDescription,
+    source,
+    specifiedLimit,
+    preparedBy,
+    checkedBy,
+    approvedBy,
+    observations,
+    trials
+  })
+
+  useDraftAutosave(buildPayload, canEdit)
+
   const handleSave = () => {
-    void onSave({
-      projectName,
-      clientName,
-      sampleReference,
-      samplingDate,
-      testingDate,
-      technicianName,
-      sampleDescription,
-      source,
-      specifiedLimit,
-      preparedBy,
-      checkedBy,
-      approvedBy,
-      observations,
-      trials
-    })
+    void onSave(buildPayload())
   }
 
   const handleExportXlsx = async () => {

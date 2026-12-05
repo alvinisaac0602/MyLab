@@ -1,42 +1,81 @@
-import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron'
+import { app, BrowserWindow, Menu, session, shell } from 'electron'
 import { join } from 'node:path'
 import { AppContext } from './context'
 import { registerIpc } from './ipc'
+import { ReliabilityLogger } from './reliability/logger'
+import { showRecoveryWindow } from './reliability/recoveryWindow'
+import {
+  markActiveSessionStarted,
+  markCleanShutdown,
+  runStartupHealthChecks,
+  type StartupHealthReport
+} from './reliability/startupHealth'
+import { applyElectronStoragePaths, resolveStorageLayout } from './reliability/storageLayout'
 import { runAutoBackupIfDue } from './services/backup'
 import { UpdateManager } from './services/updater'
 
+const layout = resolveStorageLayout({
+  isPackaged: app.isPackaged,
+  appDataDir: app.getPath('appData'),
+  localAppDataDir: process.env['LOCALAPPDATA'] || app.getPath('appData'),
+  overrideUserDataDir: process.env['HEARTLAND_DATA_DIR']
+})
+
+// Must run before app.whenReady(): separates session cache from durable database & config,
+// and isolates dev sessions from installed production data unless HEARTLAND_DATA_DIR is set.
+applyElectronStoragePaths(app, layout)
+
+const logger = new ReliabilityLogger(layout.logsDir)
+
 let ctx: AppContext | undefined
 let updater: UpdateManager | undefined
+let backupInterval: ReturnType<typeof setInterval> | undefined
+let latestStartupReport: StartupHealthReport | null = null
+let startupCompletedCleanly = false
 
-// Allow a separate data directory (used for testing / portable installs).
-const override = process.env['HEARTLAND_DATA_DIR']
-let gotLock = true
-if (override) {
-  app.setPath('userData', override)
-} else {
-  gotLock = app.requestSingleInstanceLock()
-  if (!gotLock) {
-    app.quit()
-  }
+const gotLock = process.env['HEARTLAND_DATA_DIR'] ? true : app.requestSingleInstanceLock()
+if (!gotLock) {
+  logger.info('startup', 'single_instance_handoff', 'Second instance detected; focusing existing Heartland window and exiting.')
+  app.quit()
+}
+
+function getPreloadPath(): string {
+  return join(__dirname, '../preload/index.js')
+}
+
+function getRendererEntryPath(): string {
+  return join(__dirname, '../renderer/index.html')
 }
 
 function createWindow(): void {
+  const isMac = process.platform === 'darwin'
   const win = new BrowserWindow({
     width: 1280,
-    height: 700,
+    height: 760,
     minWidth: 960,
     minHeight: 600,
     show: false,
     title: 'Heartland Desktop',
-    backgroundColor: '#0b1b33',
+    backgroundColor: '#f8fafc',
+    ...(isMac
+      ? { titleBarStyle: 'hiddenInset' as const }
+      : {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: {
+            color: '#0b1b33',
+            symbolColor: '#e2e8f0',
+            height: 36
+          }
+        }),
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: getPreloadPath(),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true
     }
   })
+
   const showFallback = setTimeout(() => {
     if (!win.isDestroyed() && !win.isVisible()) win.show()
   }, 5000)
@@ -46,10 +85,52 @@ function createWindow(): void {
   })
   win.once('closed', () => clearTimeout(showFallback))
 
-  // Never let the renderer navigate away, attach webviews, or open arbitrary windows.
-  win.webContents.on('did-fail-load', (_e, code, desc, url) =>
-    console.error('[window] did-fail-load', code, desc, url)
-  )
+  win.webContents.on('did-fail-load', (_e, code, desc, url) => {
+    // Ignore benign dev aborted reloads; log & recover on real load failures
+    if (code === -3) return
+    logger.error('renderer', 'did_fail_load', `Renderer failed to load (${code}: ${desc})`, { code, desc, url })
+    if (!win.isDestroyed()) win.close()
+    const report: StartupHealthReport = {
+      checkedAt: new Date().toISOString(),
+      ok: false,
+      highestSeverity: 'CRITICAL',
+      dataSafe: true,
+      uncleanPreviousShutdown: false,
+      storageMode: layout.mode,
+      userDataDir: layout.userDataDir,
+      sessionDataDir: layout.sessionDataDir,
+      logsDir: layout.logsDir,
+      dbPath: layout.dbPath,
+      checks: [
+        ...(latestStartupReport?.checks ?? []),
+        {
+          id: 'renderer-load',
+          label: 'Application Interface Load',
+          severity: 'CRITICAL',
+          ok: false,
+          detail: `Failed to load user interface (${desc}, code ${code}).`
+        }
+      ],
+      actionsAttempted: ['Logged renderer load failure diagnostics'],
+      userSummary: `The Heartland user interface failed to load cleanly (${desc}).`,
+      recommendedAction: 'Click Retry Startup. If this repeats, Export Diagnostic Logs and reinstall Heartland Desktop.'
+    }
+    showRecoveryWindow({
+      report,
+      logger,
+      preloadPath: getPreloadPath(),
+      onRetry: async () => startApplication(),
+      onClose: () => app.exit(1)
+    })
+  })
+
+  win.webContents.on('render-process-gone', (_e, details) => {
+    logger.error('renderer', 'render_process_gone', `Renderer process exited unexpectedly: ${details.reason}`, {
+      reason: details.reason,
+      exitCode: details.exitCode
+    })
+  })
+
   win.webContents.on('will-attach-webview', (e) => e.preventDefault())
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url)
@@ -61,7 +142,64 @@ function createWindow(): void {
   })
 
   if (process.env['ELECTRON_RENDERER_URL']) void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  else void win.loadFile(join(__dirname, '../renderer/index.html'))
+  else void win.loadFile(getRendererEntryPath())
+}
+
+function startApplication(): void {
+  const requiredResources = [getPreloadPath(), ...(process.env['ELECTRON_RENDERER_URL'] ? [] : [getRendererEntryPath()])]
+  const health = runStartupHealthChecks({
+    layout,
+    logger,
+    hasSingleInstanceLock: gotLock,
+    requiredResources
+  })
+  latestStartupReport = health
+
+  if (!health.ok) {
+    showRecoveryWindow({
+      report: health,
+      logger,
+      preloadPath: getPreloadPath(),
+      onRetry: async () => startApplication(),
+      onClose: () => app.exit(1)
+    })
+    return
+  }
+
+  try {
+    markActiveSessionStarted(layout)
+    ctx?.close()
+    ctx = new AppContext(layout.userDataDir)
+    updater?.dispose()
+    updater = new UpdateManager(ctx, { logger })
+    registerIpc(ctx, updater, { logger, getStartupReport: () => latestStartupReport })
+    startupCompletedCleanly = true
+    createWindow()
+    updater.start()
+
+    if (backupInterval) clearInterval(backupInterval)
+    const tick = () => runAutoBackupIfDue(ctx!).catch((e) => logger.error('database', 'auto_backup_failed', (e as Error).message))
+    void tick()
+    backupInterval = setInterval(tick, 3_600_000)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    logger.error('startup', 'app_context_init_failed', msg, { err })
+    const failureReport: StartupHealthReport = {
+      ...health,
+      ok: false,
+      highestSeverity: 'CRITICAL',
+      userSummary: `Heartland could not initialize the laboratory database: ${msg}`,
+      recommendedAction:
+        'Review the diagnostics below or Export Diagnostic Logs before making changes. Your existing database backups remain preserved.'
+    }
+    showRecoveryWindow({
+      report: failureReport,
+      logger,
+      preloadPath: getPreloadPath(),
+      onRetry: async () => startApplication(),
+      onClose: () => app.exit(1)
+    })
+  }
 }
 
 if (gotLock) {
@@ -80,33 +218,20 @@ if (gotLock) {
     .then(() => {
       Menu.setApplicationMenu(null)
       session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false))
-      ctx = new AppContext(app.getPath('userData'))
-      updater = new UpdateManager(ctx)
-      registerIpc(ctx, updater)
-      createWindow()
-      updater.start()
-
-      const tick = () => runAutoBackupIfDue(ctx!).catch((e) => console.error('[backup] automatic backup failed', e))
-      void tick()
-      setInterval(tick, 3_600_000)
+      startApplication()
 
       app.on('activate', () => {
-        if (BrowserWindow.getAllWindows().length === 0) createWindow()
+        if (BrowserWindow.getAllWindows().length === 0 && startupCompletedCleanly) createWindow()
       })
     })
     .catch((err) => {
-      const message = err instanceof Error ? err.message : String(err)
-      console.error('[startup] Failed to start Heartland Desktop:', err)
-      try {
-        dialog.showErrorBox('Heartland Desktop failed to start', message)
-      } catch {
-        /* headless fallback */
-      }
+      const msg = err instanceof Error ? err.message : String(err)
+      logger.error('startup', 'when_ready_failed', msg, { err })
       try {
         updater?.dispose()
         ctx?.close()
       } catch {
-        /* already closed */
+        /* ignore cleanup failure */
       }
       app.exit(1)
     })
@@ -116,11 +241,15 @@ if (gotLock) {
   })
 
   app.on('will-quit', () => {
+    logger.info('shutdown', 'app_shutting_down', 'Closing Heartland Desktop cleanly')
     try {
+      if (backupInterval) clearInterval(backupInterval)
       updater?.dispose()
       ctx?.close()
-    } catch {
-      /* already closed */
+      if (startupCompletedCleanly) markCleanShutdown(layout)
+      logger.info('shutdown', 'app_shutdown_complete', 'Database checkpointed and closed cleanly')
+    } catch (err) {
+      logger.error('shutdown', 'shutdown_error', err instanceof Error ? err.message : String(err))
     }
   })
 }

@@ -4,6 +4,7 @@ import type { ReboundHammerRawInput, ReboundHammerResult, ReboundOrientation } f
 import { REBOUND_ORIENTATIONS, REBOUND_ORIENTATION_LABELS } from '@shared/field'
 import { strOrNull } from '../../hooks'
 import { NumInput, Alert, EmptyState, Field } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_REBOUND_INPUT: ReboundHammerRawInput = {
   concreteElementId: '',
@@ -36,6 +37,19 @@ export function ReboundHammerPanel({
   const [orientation, setOrientation] = useState<ReboundOrientation>(init.orientation)
   const [orientationCorrection, setOrientationCorrection] = useState(init.orientationCorrection)
   const [readings, setReadings] = useState<number[]>(init.readings)
+
+  useDraftAutosave(
+    () => ({
+      concreteElementId,
+      testLocationNote,
+      hammerSerialNo,
+      calibrationDate: strOrNull(calibrationDate),
+      orientation,
+      orientationCorrection,
+      readings
+    }),
+    canEdit
+  )
 
   return (
     <div className="space-y-5">

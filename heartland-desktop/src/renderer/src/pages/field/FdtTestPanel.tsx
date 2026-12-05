@@ -11,6 +11,7 @@ import {
 } from '@shared/field'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, EmptyState, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 const DEFAULT_CALIBRATION: FdtCalibrationInput = {
   conePours: [
@@ -377,6 +378,8 @@ export function FdtTestPanel({
       calibration
     }
   }
+
+  useDraftAutosave(buildPayload, canEdit)
 
   const handleSave = () => {
     void onSave(buildPayload())

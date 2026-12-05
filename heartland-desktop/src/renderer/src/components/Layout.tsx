@@ -15,6 +15,7 @@ import {
 import clsx from 'clsx'
 import { useAuth } from '../auth'
 import { useUpdates } from '../updates'
+import { useExcelTableNavigation } from '../utils/excelGridNav'
 import { NAV, NAV_SECTIONS, type NavModule } from '../nav'
 import { ROLE_LABELS } from '@shared/permissions'
 import { call } from '../api'
@@ -268,14 +269,60 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   )
 }
 
+export function ExcelTitleBar({
+  onOpenCommand,
+  activeSection
+}: {
+  onOpenCommand: () => void
+  activeSection: string
+}) {
+  return (
+    <div className="titlebar-drag flex h-[36px] shrink-0 items-center justify-between border-b border-navy-800 bg-navy-900 pl-3.5 pr-[144px] text-slate-200 select-none">
+      {/* Left: Brand mark + document/workspace title (Excel-style) */}
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-brand-600 text-white shadow-xs">
+          <HeartPulse className="h-3.5 w-3.5" />
+        </div>
+        <span className="text-[12px] font-semibold tracking-normal text-white whitespace-nowrap">
+          Heartland LIMS
+        </span>
+        <span className="hidden sm:inline text-[12px] text-slate-400">—</span>
+        <span className="hidden sm:inline truncate text-[12px] font-normal text-slate-300">
+          {activeSection}
+        </span>
+      </div>
+
+      {/* Center: Excel-style Search / Command trigger */}
+      <div className="flex flex-1 justify-center px-4 max-w-md">
+        <button
+          type="button"
+          onClick={onOpenCommand}
+          className="titlebar-no-drag flex h-[24px] w-full max-w-[320px] items-center justify-between rounded-md border border-navy-600/80 bg-navy-800/90 px-2.5 text-[11.5px] text-slate-300 transition-colors hover:border-navy-500 hover:bg-navy-700/80 hover:text-white"
+        >
+          <span className="flex items-center gap-1.5 truncate">
+            <Search className="h-3 w-3 shrink-0 text-slate-400" />
+            <span className="truncate">Search projects, tests, equipment...</span>
+          </span>
+          <kbd className="ml-2 hidden sm:inline-flex items-center rounded border border-navy-600 bg-navy-900/70 px-1 py-0 text-[10px] font-medium text-slate-400">
+            Ctrl+K
+          </kbd>
+        </button>
+      </div>
+
+      {/* Right spacer balances native Windows Minimize / Maximize / Close overlay via pr-[144px] */}
+      <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-400 whitespace-nowrap">
+        <span>Offline-Ready</span>
+      </div>
+    </div>
+  )
+}
+
 export function TopBar({
   collapsed,
-  onToggle,
-  onOpenCommand
+  onToggle
 }: {
   collapsed: boolean
   onToggle: () => void
-  onOpenCommand: () => void
 }) {
   const { user, logout } = useAuth()
   const { state: updateState } = useUpdates()
@@ -300,7 +347,7 @@ export function TopBar({
     : 'U'
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/90 px-6 backdrop-blur-md">
+    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/95 px-5 backdrop-blur-md">
       {/* Left: Sidebar toggle & Dynamic Breadcrumbs */}
       <div className="flex items-center gap-3">
         <button
@@ -312,38 +359,21 @@ export function TopBar({
           {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </button>
 
-        <div className="flex items-center gap-1.5 text-xs text-slate-500">
-          <span className="font-medium text-slate-700">Heartland</span>
-          <ChevronRight className="h-3 w-3 text-slate-400" />
-          <span className={clsx('font-semibold', subPath ? 'text-slate-600' : 'text-slate-900')}>
-            {activeNav?.label || 'Dashboard'}
+        <div className="flex items-center gap-1.5 text-[13px] text-slate-500">
+          <span className="font-medium text-slate-600">Heartland</span>
+          <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+          <span className={clsx('font-semibold', subPath ? 'text-slate-700' : 'text-slate-900')}>
+            {activeNav?.label || 'Projects'}
           </span>
           {subPath && (
             <>
-              <ChevronRight className="h-3 w-3 text-slate-400" />
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
               <span className="font-mono text-xs font-semibold text-brand-600">
                 #{subPath}
               </span>
             </>
           )}
         </div>
-      </div>
-
-      {/* Middle: Universal Quick Command Palette Trigger */}
-      <div className="hidden md:flex flex-1 max-w-sm mx-6">
-        <button
-          type="button"
-          onClick={onOpenCommand}
-          className="flex w-full items-center justify-between rounded-xl border border-slate-200/90 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-400 shadow-xs hover:border-slate-300 hover:bg-slate-100/70 transition-all text-left"
-        >
-          <div className="flex items-center gap-2">
-            <Search className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-slate-500 font-normal">Search modules, tests, specs...</span>
-          </div>
-          <kbd className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 shadow-xs">
-            Ctrl+K
-          </kbd>
-        </button>
       </div>
 
       {/* Right: Update status indicator, User Profile & Security */}
@@ -413,6 +443,8 @@ export function TopBar({
 }
 
 export function AppLayout() {
+  useExcelTableNavigation()
+
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('heartland.sidebarCollapsed') === '1'
@@ -450,18 +482,23 @@ export function AppLayout() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
+  const location = useLocation()
+  const activeNav = NAV.find((n) => n.path === location.pathname || location.pathname.startsWith(`${n.path}/`))
+
   return (
-    <div className="flex h-full w-full overflow-hidden bg-slate-50/70">
-      <Sidebar collapsed={collapsed} onToggle={toggleSidebar} />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <TopBar
-          collapsed={collapsed}
-          onToggle={toggleSidebar}
-          onOpenCommand={() => setCommandOpen(true)}
-        />
-        <main className="flex-1 overflow-y-auto p-5 sm:p-6 lg:p-7">
-          <Outlet />
-        </main>
+    <div className="flex h-full w-full flex-col overflow-hidden bg-slate-50/70">
+      <ExcelTitleBar
+        activeSection={activeNav?.label || 'Projects'}
+        onOpenCommand={() => setCommandOpen(true)}
+      />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <Sidebar collapsed={collapsed} onToggle={toggleSidebar} />
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <TopBar collapsed={collapsed} onToggle={toggleSidebar} />
+          <main className="flex-1 overflow-y-auto p-5 sm:p-6 lg:p-7">
+            <Outlet />
+          </main>
+        </div>
       </div>
 
       <CommandPalette isOpen={commandOpen} onClose={() => setCommandOpen(false)} />

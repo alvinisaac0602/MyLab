@@ -16,6 +16,7 @@ import { AGG_TFV_DOC_META } from '@shared/aggregates'
 import { call } from '../../api'
 import { toStr } from '../../hooks'
 import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_TFV_INPUT: AggregateTfvRawInput = {
   sampleDescription: '',
@@ -144,26 +145,30 @@ export function AggregateTfvPanel({
     }
   }
 
+  const buildPayload = (): AggregateTfvRawInput => ({
+    projectName,
+    clientName,
+    sampleReference,
+    samplingDate,
+    testingDate,
+    source,
+    technicianName,
+    sampleDescription,
+    testSieveMm,
+    specMinTfvKn,
+    specMinWetDryPct,
+    testedBy,
+    checkedBy,
+    approvedBy,
+    observations,
+    dryTrials,
+    soakedTrials
+  })
+
+  useDraftAutosave(buildPayload, canEdit)
+
   const handleSave = () => {
-    void onSave({
-      projectName,
-      clientName,
-      sampleReference,
-      samplingDate,
-      testingDate,
-      source,
-      technicianName,
-      sampleDescription,
-      testSieveMm,
-      specMinTfvKn,
-      specMinWetDryPct,
-      testedBy,
-      checkedBy,
-      approvedBy,
-      observations,
-      dryTrials,
-      soakedTrials
-    })
+    void onSave(buildPayload())
   }
 
   const handleExportXlsx = async () => {

@@ -20,8 +20,14 @@
 
   body {
     @apply bg-slate-50/70 font-sans text-slate-800 antialiased;
-    font-size: 13.5px;
-    letter-spacing: -0.01em;
+    font-size: 14px;
+    line-height: 1.5;
+    letter-spacing: 0;
+  }
+
+  table,
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 
   ::selection {
@@ -133,5 +139,15 @@
   /* KPI & Stat Widgets */
   .kpi-card {
     @apply relative overflow-hidden rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow;
+  }
+
+  /* Excel-style integrated draggable desktop titlebar */
+  .titlebar-drag {
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+
+  .titlebar-no-drag {
+    -webkit-app-region: no-drag;
   }
 }

@@ -18,6 +18,7 @@ import { AGG_FA_SG_DOC_META, AGG_SG_DOC_META } from '@shared/aggregates'
 import { toStr } from '../../hooks'
 import { NumInput, StatusBadge, useToast } from '../../components/ui'
 import { call } from '../../api'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_FINE_AGG_SG: FineAggSgRawInput = {
   sampleDescription: '',
@@ -275,6 +276,46 @@ export function AggregateSgAbsorptionPanel({
   const txtCls =
     'w-full h-7 bg-transparent px-2 text-center font-mono text-xs text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600'
 
+  const buildCoarsePayload = (): CoarseAggSgRawInput => ({
+    sampleDescription,
+    method: coarseMethod,
+    source,
+    materialDescription,
+    projectName,
+    clientName,
+    sampleNo,
+    technicianName,
+    testedBy,
+    checkedBy,
+    approvedBy,
+    trials: coarseTrials.map((t) => {
+      const bVal = t.basketSampleInWaterBG ?? t.apparentMassInWaterCG
+      const cVal = t.emptyBasketInWaterCG ?? 0
+      return { ...t, apparentMassInWaterCG: Math.max(0, bVal - cVal) }
+    })
+  })
+
+  const buildFinePayload = (): FineAggSgRawInput => ({
+    sampleDescription,
+    projectName,
+    clientName,
+    sampleNo,
+    source,
+    materialDescription,
+    samplingDate,
+    testingDate,
+    technicianName,
+    preparedBy,
+    checkedBy,
+    approvedBy,
+    trials: fineTrials
+  })
+
+  useDraftAutosave<CoarseAggSgRawInput | FineAggSgRawInput>(
+    () => (kind === 'COARSE' ? buildCoarsePayload() : buildFinePayload()),
+    canEdit
+  )
+
   if (kind === 'COARSE') {
     const isVessel = coarseMethod === 'VESSEL'
     const updateCoarse = (idx: number, patch: Partial<CoarseAggSgTrialInput>) =>
@@ -289,24 +330,7 @@ export function AggregateSgAbsorptionPanel({
       )
 
     const handleCoarseSave = () => {
-      void onSave({
-        sampleDescription,
-        method: coarseMethod,
-        source,
-        materialDescription,
-        projectName,
-        clientName,
-        sampleNo,
-        technicianName,
-        testedBy,
-        checkedBy,
-        approvedBy,
-        trials: coarseTrials.map((t) => {
-          const bVal = t.basketSampleInWaterBG ?? t.apparentMassInWaterCG
-          const cVal = t.emptyBasketInWaterCG ?? 0
-          return { ...t, apparentMassInWaterCG: Math.max(0, bVal - cVal) }
-        })
-      })
+      void onSave(buildCoarsePayload())
     }
 
     return (
@@ -827,21 +851,7 @@ export function AggregateSgAbsorptionPanel({
   const colCount = fineTrials.length
 
   const handleFineSave = () => {
-    void onSave({
-      sampleDescription,
-      projectName,
-      clientName,
-      sampleNo,
-      source,
-      materialDescription,
-      samplingDate,
-      testingDate,
-      technicianName,
-      preparedBy,
-      checkedBy,
-      approvedBy,
-      trials: fineTrials
-    })
+    void onSave(buildFinePayload())
   }
 
   return (

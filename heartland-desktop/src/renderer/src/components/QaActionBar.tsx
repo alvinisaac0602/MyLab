@@ -30,13 +30,11 @@ export function QaActionBar({
 
   const [modal, setModal] = useState<'review' | 'correction' | 'approve' | 'release' | 'reopen' | null>(null)
   const [comments, setComments] = useState('')
-  const [selfException, setSelfException] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const openModal = (kind: typeof modal) => {
     setComments('')
-    setSelfException(false)
     setErr(null)
     setModal(kind)
   }
@@ -53,7 +51,7 @@ export function QaActionBar({
         await call('qa:requestCorrection', { testCategory, testId, comments })
         toast('success', 'Correction requested')
       } else if (modal === 'approve') {
-        await call('qa:approve', { testCategory, testId, comments, selfApprovalException: selfException })
+        await call('qa:approve', { testCategory, testId, comments, selfApprovalException: user?.role === 'DIRECTOR' })
         toast('success', 'Test approved')
       } else if (modal === 'release') {
         await call('qa:release', { testCategory, testId, comments })
@@ -138,7 +136,7 @@ export function QaActionBar({
                   </span>
                   {h.selfApprovalException && (
                     <span className="ml-2">
-                      <StatusBadge tone="amber">Self-approval exception</StatusBadge>
+                      <StatusBadge tone="amber">Director self-approval</StatusBadge>
                     </span>
                   )}
                   {h.comments && <div className="mt-0.5 text-slate-700">{h.comments}</div>}
@@ -176,8 +174,7 @@ export function QaActionBar({
                 className={modal === 'correction' || modal === 'reopen' ? 'btn-danger' : 'btn-primary'}
                 disabled={
                   busy ||
-                  ((modal === 'correction' || modal === 'reopen') && comments.trim().length < 5) ||
-                  (modal === 'approve' && selfException && comments.trim().length < 5)
+                  ((modal === 'correction' || modal === 'reopen') && comments.trim().length < 5)
                 }
                 onClick={() => void runAction()}
               >
@@ -203,16 +200,9 @@ export function QaActionBar({
               />
             </Field>
             {modal === 'approve' && user?.role === 'DIRECTOR' && (
-              <label className="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-                <input
-                  type="checkbox"
-                  checked={selfException}
-                  onChange={(e) => setSelfException(e.target.checked)}
-                />
-                <span>
-                  Invoke authorized Director self-approval exception (only if you entered or submitted these measurements; requires justification above).
-                </span>
-              </label>
+              <div className="rounded border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                Authorized Director approval: you may approve results you entered or submitted. If applicable, this will be recorded as a Director self-approval in the audit log (comments optional).
+              </div>
             )}
             {err && <Alert>{err}</Alert>}
           </div>

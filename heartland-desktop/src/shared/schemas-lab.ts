@@ -60,31 +60,50 @@ export const atterbergConeReadingSchema = z.object({
   drySoilPlusContainerG: nonNeg
 })
 
-export const atterbergInputSchema = z.object({
-  method: z.enum(['CONE_PENETROMETER', 'CASAGRANDE']).optional(),
-  nonPlastic: z.boolean().default(false),
-  llTrials: z
-    .array(
-      moistureTrialSchema.extend({
-        blows: z.number().int().min(1, 'Blow count must be at least 1').max(200)
-      })
+export const atterbergInputSchema = z
+  .object({
+    method: z.enum(['CONE_PENETROMETER', 'CASAGRANDE']).optional(),
+    nonPlastic: z.boolean().default(false),
+    llTrials: z
+      .array(
+        moistureTrialSchema.extend({
+          blows: z.number().int().min(0, 'Blow count cannot be negative').max(200)
+        })
+      )
+      .max(15)
+      .default([]),
+    plTrials: z.array(moistureTrialSchema).max(15),
+    conePoints: z
+      .array(
+        z.object({
+          readings: z.array(atterbergConeReadingSchema).min(1).max(6)
+        })
+      )
+      .max(10)
+      .optional(),
+    pctPassing425Um: nonNeg.max(100).nullable().optional().default(null),
+    mouldNo: z.string().trim().max(40).default(''),
+    initialLengthMm: pos.max(1000).nullable().optional().default(null),
+    finalLengthMm: nonNeg.max(1000).nullable().optional().default(null)
+  })
+  .superRefine((d, ctx) => {
+    const isCone = d.method === 'CONE_PENETROMETER' || (d.method == null && (d.conePoints?.length ?? 0) > 0)
+    if (d.nonPlastic || isCone) return
+
+    const anyHasMassOrBlows = d.llTrials.some(
+      (t) => t.wetSoilPlusContainerG > 0 || t.drySoilPlusContainerG > 0 || t.containerMassG > 0 || t.blows > 0
     )
-    .max(15)
-    .default([]),
-  plTrials: z.array(moistureTrialSchema).max(15),
-  conePoints: z
-    .array(
-      z.object({
-        readings: z.array(atterbergConeReadingSchema).min(1).max(6)
-      })
-    )
-    .max(10)
-    .optional(),
-  pctPassing425Um: nonNeg.max(100).nullable().optional().default(null),
-  mouldNo: z.string().trim().max(40).default(''),
-  initialLengthMm: pos.max(1000).nullable().optional().default(null),
-  finalLengthMm: nonNeg.max(1000).nullable().optional().default(null)
-})
+    d.llTrials.forEach((t, idx) => {
+      const hasMasses = t.wetSoilPlusContainerG > 0 || t.drySoilPlusContainerG > 0 || t.containerMassG > 0
+      if (t.blows < 1 && (hasMasses || !anyHasMassOrBlows)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['llTrials', idx, 'blows'],
+          message: 'Blow count must be at least 1'
+        })
+      }
+    })
+  })
 
 export const cbrEffortSpecimenSchema = z.object({
   label: z.string().trim().min(1).max(60),
@@ -257,3 +276,4 @@ export const labSaveMeasurementsSchema = z.object({
 
 export const labCalculateSchema = z.object({ id })
 export const labSubmitSchema = z.object({ id })
+export const labDeleteSchema = z.object({ id, reason: z.string().trim().max(500).default('') })

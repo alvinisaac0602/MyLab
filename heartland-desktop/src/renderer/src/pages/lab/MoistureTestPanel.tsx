@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { MoistureRawInput, MoistureResult, MoistureTrialInput } from '@shared/lab'
 import { NumInput, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_MOISTURE_INPUT: MoistureRawInput = {
   trials: [
@@ -25,6 +26,7 @@ export function MoistureTestPanel({
 }) {
   const gridRef = useRef<HTMLDivElement>(null)
   const [trials, setTrials] = useState<MoistureTrialInput[]>(() => initialInput?.trials ?? DEFAULT_MOISTURE_INPUT.trials)
+  useDraftAutosave(() => ({ trials }), canEdit)
 
   const update = (idx: number, patch: Partial<MoistureTrialInput>) => {
     setTrials((prev) => prev.map((t, i) => (i === idx ? { ...t, ...patch } : t)))

@@ -11,6 +11,7 @@ import type {
 } from '@shared/lab'
 import { toStr } from '../../hooks'
 import { NumInput, Field, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 export { DEFAULT_ELONGATION_INPUT, DEFAULT_FLAKINESS_INPUT, ShapeIndexPanel } from './AggregateShapePanel'
 
 export const DEFAULT_ACV_INPUT: AggregateAcvRawInput = {
@@ -134,6 +135,11 @@ export function AcvAivPanel({
 
   const updateTrial = (idx: number, patch: Partial<AggregateFractionLossTrialInput>) =>
     setTrials((p) => p.map((x, i) => (i === idx ? { ...x, ...patch } : x)))
+
+  useDraftAutosave<AggregateAcvRawInput | AggregateAivRawInput>(
+    () => (kind === 'ACV' ? { sampleDescription, source, observations, trials } : { observations, trials }),
+    canEdit
+  )
 
   if (kind === 'ACV') {
     const commonFraction = trials[0]?.aggregateFraction ?? '10–14 mm'
@@ -507,6 +513,20 @@ export function LaAbrasionPanel({
   const [observations, setObservations] = useState(init.observations)
 
   const lossPct = initialMassG > 0 && finalRetainedMassG <= initialMassG ? ((initialMassG - finalRetainedMassG) / initialMassG) * 100 : null
+
+  useDraftAutosave(
+    () => ({
+      grading,
+      revolutions,
+      steelBallCount,
+      abrasiveChargeMassG: abrasiveChargeMassG.trim() === '' ? null : Number(abrasiveChargeMassG),
+      initialMassG,
+      finalRetainedMassG,
+      testSieveMm,
+      observations
+    }),
+    canEdit
+  )
 
   return (
     <div className="card space-y-4 p-4">

@@ -16,6 +16,7 @@ import {
   fdtInputSchema,
   fieldCalculateSchema,
   fieldCreateSchema,
+  fieldDeleteSchema,
   fieldListSchema,
   fieldSaveMeasurementsSchema,
   fieldStandardsQuerySchema,
@@ -575,4 +576,75 @@ export function submitFieldTest(db: Db, actor: SessionUser, input: z.input<typeo
     })
   })
   return getFieldTest(db, actor, d.id)
+}
+
+/** Deletes a non-approved field test (and its raw measurements/results) if no report references it. */
+export function deleteFieldTest(
+  db: Db,
+  actor: SessionUser,
+  input: z.input<typeof fieldDeleteSchema>
+): { deleted: true; id: number } {
+  const d = fieldDeleteSchema.parse(input)
+  transaction(db, () => {
+    const row = db
+      .prepare('SELECT id, project_id, location_id, test_type_code, test_reference, status FROM field_tests WHERE id = ?')
+      .get(d.id) as
+      | { id: number; project_id: number; location_id: number; test_type_code: string; test_reference: string; status: TestWorkflowStatus }
+      | undefined
+    if (!row) throw new AppError('NOT_FOUND', 'Field investigation not found')
+
+    const proj = assertReadProject(db, actor, row.project_id)
+    if (proj.status === 'ARCHIVED') {
+      throw new AppError('CONFLICT', 'This project is archived and read-only. Restore it first.')
+    }
+
+    if (row.status === 'APPROVED' || row.status === 'RELEASED') {
+      throw new AppError(
+        'CONFLICT',
+        'Approved or released field tests cannot be deleted directly. Reopen the test first if a correction is needed.'
+      )
+    }
+    const allowed =
+      row.status === 'DRAFT' || row.status === 'CORRECTION_REQUESTED'
+        ? hasPermission(actor, 'measurements.enter') ||
+          hasPermission(actor, 'results.review') ||
+          hasPermission(actor, 'results.approve') ||
+          hasPermission(actor, 'projects.edit')
+        : hasPermission(actor, 'results.review') ||
+          hasPermission(actor, 'results.approve') ||
+          hasPermission(actor, 'projects.edit')
+    if (!allowed) {
+      throw new AppError('FORBIDDEN', 'You do not have permission to delete this test in its current state.')
+    }
+
+    const rep = db
+      .prepare("SELECT 1 FROM reports WHERE report_kind = 'INDIVIDUAL_FIELD' AND target_id = ? LIMIT 1")
+      .get(row.id)
+    if (rep) {
+      throw new AppError('CONFLICT', 'Cannot delete a field test that already has an issued certificate or report.')
+    }
+
+    db.prepare('DELETE FROM field_test_results WHERE field_test_id = ?').run(row.id)
+    db.prepare('DELETE FROM field_test_measurements WHERE field_test_id = ?').run(row.id)
+    db.prepare('DELETE FROM field_tests WHERE id = ?').run(row.id)
+
+    projectTouch(db, row.project_id)
+    audit(db, {
+      userId: actor.id,
+      username: actor.username,
+      action: 'FIELD_TEST_DELETED',
+      entityType: 'field_tests',
+      entityId: row.id,
+      projectId: row.project_id,
+      testId: row.id,
+      previousValue: {
+        testReference: row.test_reference,
+        testTypeCode: row.test_type_code,
+        locationId: row.location_id,
+        status: row.status,
+        reason: d.reason
+      }
+    })
+  })
+  return { deleted: true, id: d.id }
 }

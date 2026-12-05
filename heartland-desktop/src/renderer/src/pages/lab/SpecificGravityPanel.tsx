@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import type { SpecificGravityRawInput, SpecificGravityResult, SpecificGravityTrialInput } from '@shared/lab'
 import { toStr } from '../../hooks'
 import { NumInput, EmptyState } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_SG_INPUT: SpecificGravityRawInput = {
   trials: [
@@ -24,6 +25,7 @@ export function SpecificGravityPanel({
   onSave: (input: SpecificGravityRawInput) => Promise<void>
 }) {
   const [trials, setTrials] = useState<SpecificGravityTrialInput[]>(() => initialInput?.trials ?? DEFAULT_SG_INPUT.trials)
+  useDraftAutosave(() => ({ trials }), canEdit)
   const update = (idx: number, patch: Partial<SpecificGravityTrialInput>) =>
     setTrials((p) => p.map((t, i) => (i === idx ? { ...t, ...patch } : t)))
 

@@ -143,8 +143,39 @@ describe('full QA lifecycle for lab and field tests', () => {
 })
 
 describe('self-approval prevention and post-approval protection', () => {
-  it('blocks self-approval unless Director invokes an explicit audited exception', () => {
+  it('blocks non-Director self-approval while allowing Directors to approve directly with audit tracking', () => {
     const stdId = listStandards(t.ctx.db, { testTypeCode: 'MOISTURE_CONTENT' })[0].id
+    const extraPerms: SessionUser['permissions'] = ['measurements.enter', 'results.submit']
+    const engWithEntry: SessionUser = {
+      ...eng,
+      permissions: [...new Set([...eng.permissions, ...extraPerms])]
+    }
+
+    const engLt = createLabTest(t.ctx.db, engWithEntry, {
+      projectId,
+      sampleId,
+      testTypeCode: 'MOISTURE_CONTENT',
+      standardEditionId: stdId
+    })
+    saveLabMeasurements(t.ctx.db, engWithEntry, {
+      id: engLt.id,
+      rawInput: { trials: [{ containerId: 'E1', containerMassG: 20, wetSoilPlusContainerG: 130, drySoilPlusContainerG: 120 }] }
+    })
+    calculateLabTest(t.ctx.db, engWithEntry, { id: engLt.id })
+    submitLabTest(t.ctx.db, engWithEntry, { id: engLt.id })
+
+    expect(() => approveTest(t.ctx.db, engWithEntry, { testCategory: 'LAB', testId: engLt.id, comments: '' })).toThrow(
+      /Self-approval is prohibited/
+    )
+    expect(() =>
+      approveTest(t.ctx.db, engWithEntry, {
+        testCategory: 'LAB',
+        testId: engLt.id,
+        selfApprovalException: true,
+        comments: 'Attempted bypass'
+      })
+    ).toThrow(/Only a Director/)
+
     const lt = createLabTest(t.ctx.db, dir, { projectId, sampleId, testTypeCode: 'MOISTURE_CONTENT', standardEditionId: stdId })
     saveLabMeasurements(t.ctx.db, dir, {
       id: lt.id,
@@ -153,17 +184,12 @@ describe('self-approval prevention and post-approval protection', () => {
     calculateLabTest(t.ctx.db, dir, { id: lt.id })
     submitLabTest(t.ctx.db, dir, { id: lt.id })
 
-    expect(() => approveTest(t.ctx.db, dir, { testCategory: 'LAB', testId: lt.id, comments: '' })).toThrow(/Self-approval is prohibited/)
-    expect(() =>
-      approveTest(t.ctx.db, dir, { testCategory: 'LAB', testId: lt.id, selfApprovalException: true, comments: 'ok' })
-    ).toThrow(/justification/)
-
     approveTest(t.ctx.db, dir, {
       testCategory: 'LAB',
       testId: lt.id,
-      selfApprovalException: true,
-      comments: 'Sole director on duty for urgent project'
+      comments: ''
     })
+    expect(getLabTest(t.ctx.db, dir, lt.id).status).toBe('APPROVED')
     const hist = getApprovalHistory(t.ctx.db, dir, { testCategory: 'LAB', testId: lt.id })
     expect(hist[0].selfApprovalException).toBe(true)
   })

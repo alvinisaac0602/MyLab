@@ -73,6 +73,7 @@ export const IPC_CHANNELS = [
   'lab:saveMeasurements',
   'lab:calculate',
   'lab:submit',
+  'lab:delete',
   'lab:exportAggSgXlsx',
   'lab:exportAggShapeXlsx',
   'lab:exportAggAivXlsx',
@@ -88,6 +89,7 @@ export const IPC_CHANNELS = [
   'field:saveMeasurements',
   'field:calculate',
   'field:submit',
+  'field:delete',
   'field:dcpProjectSummary',
   'field:exportDcpXlsx',
   'field:exportSptXlsx',
@@ -195,7 +197,10 @@ export const IPC_CHANNELS = [
   'updates:installAndRestart',
   'updates:history',
   'updates:migrationHistory',
-  'updates:notifyOnline'
+  'updates:notifyOnline',
+  'diagnostics:health',
+  'diagnostics:exportLogs',
+  'recovery:action'
 ] as const
 
 export const UPDATE_STATE_EVENT = 'updates:stateChanged'

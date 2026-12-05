@@ -1,6 +1,7 @@
 import type { AppContext } from '../context'
 import type { Db } from '../db/database'
 import { currentSchemaVersion } from '../db/database'
+import type { ReliabilityLogger } from '../reliability/logger'
 import type { SessionUser } from '@shared/types'
 import { UPDATE_STATE_EVENT } from '@shared/channels'
 import type {
@@ -53,6 +54,27 @@ export interface UpdateManagerOptions {
   broadcast?: (state: UpdateStateSnapshot) => void
   startupDelayMs?: number
   checkIntervalMs?: number
+  logger?: ReliabilityLogger
+}
+
+/** Validates and compares semantic versions (X.Y.Z with optional prerelease tag). */
+export function compareSemver(a: string, b: string): number {
+  const parse = (raw: string) => {
+    const clean = raw.trim().replace(/^v/i, '')
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(clean)
+    if (!m) return null
+    return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre: m[4] ?? '' }
+  }
+  const pa = parse(a)
+  const pb = parse(b)
+  if (!pa || !pb) return Number.NaN
+  if (pa.major !== pb.major) return pa.major > pb.major ? 1 : -1
+  if (pa.minor !== pb.minor) return pa.minor > pb.minor ? 1 : -1
+  if (pa.patch !== pb.patch) return pa.patch > pb.patch ? 1 : -1
+  if (pa.pre === pb.pre) return 0
+  if (!pa.pre) return 1
+  if (!pb.pre) return -1
+  return pa.pre > pb.pre ? 1 : -1
 }
 
 /** Strips HTML tags/scripts from release notes into clean, safe plain text. */
@@ -98,6 +120,9 @@ function formatUpdaterError(message: string): string {
     /https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/releases\.atom/i.test(conciseMessage)
   ) {
     return 'GitHub returned 404 for its release feed. The repository may be private, have no published releases, or have an incorrect owner/repository setting. Publish a release from a public repository or configure a public HTTPS update server.'
+  }
+  if (/EACCES|EPERM|access is denied|elevation|Program Files/i.test(conciseMessage)) {
+    return `Windows prevented replacing installed application files (${conciseMessage}). Your database is safe — download and run the latest installer directly or retry as Administrator.`
   }
   return conciseMessage || 'Update check failed.'
 }
@@ -216,6 +241,7 @@ export class UpdateManager {
   private readonly broadcastFn: (state: UpdateStateSnapshot) => void
   private readonly startupDelayMs: number
   private readonly checkIntervalMs: number
+  private readonly logger?: ReliabilityLogger
   private startupTimer: ReturnType<typeof setTimeout> | null = null
   private periodicTimer: ReturnType<typeof setInterval> | null = null
   private state: UpdateStateSnapshot
@@ -233,6 +259,7 @@ export class UpdateManager {
     this.broadcastFn = options.broadcast ?? defaultBroadcast
     this.startupDelayMs = options.startupDelayMs ?? STARTUP_CHECK_DELAY_MS
     this.checkIntervalMs = options.checkIntervalMs ?? PERIODIC_CHECK_INTERVAL_MS
+    this.logger = options.logger
 
     const s = getSettings(ctx.db)
     const online = this.isOnlineFn()
@@ -484,6 +511,12 @@ export class UpdateManager {
       }
     })
 
+    this.logger?.info('updater', 'install_initiated', `Installing update v${this.state.latestVersion ?? 'next'}`, {
+      fromVersion: this.state.currentVersion,
+      toVersion: this.state.latestVersion,
+      preUpdateBackup: backup.fileName
+    })
+
     // Dispose timers and flush/close SQLite before quitting so the installer never races open file locks.
     this.dispose()
     try {
@@ -494,6 +527,14 @@ export class UpdateManager {
 
     this.driver.quitAndInstall(false, true)
     return { installing: true, backupFile: backup.fileName }
+  }
+
+  /** Optionally defer installation until normal app exit once downloaded and verified compatible. */
+  setInstallOnQuit(enabled: boolean): void {
+    if (!this.driver) return
+    this.driver.autoInstallOnAppQuit =
+      Boolean(enabled) && this.state.status === 'DOWNLOADED' && this.state.minSchemaCompatible
+    this.logger?.info('updater', 'install_on_quit_changed', `Deferred install on quit: ${this.driver.autoInstallOnAppQuit}`)
   }
 
   private bindDriverEvents(driver: UpdaterDriver): void {
@@ -602,6 +643,11 @@ export class UpdateManager {
       }
       this.emit()
 
+      this.logger?.info('updater', 'update_downloaded', `Downloaded verified update v${this.state.latestVersion ?? 'unknown'}`, {
+        fromVersion: this.state.currentVersion,
+        toVersion: this.state.latestVersion
+      })
+
       this.recordHistory({
         eventType: 'UPDATE_DOWNLOADED',
         fromVersion: this.state.currentVersion,
@@ -622,6 +668,19 @@ export class UpdateManager {
 
   private evaluateCompatibility(info: DriverReleaseInfo | undefined): { ok: boolean; note: string | null } {
     if (!info?.version) return { ok: true, note: null }
+    const cmp = compareSemver(info.version, this.state.currentVersion)
+    if (Number.isNaN(cmp)) {
+      return {
+        ok: false,
+        note: `Update release metadata returned an invalid version string ("${info.version}").`
+      }
+    }
+    if (cmp <= 0) {
+      return {
+        ok: false,
+        note: `Update v${info.version} is not newer than installed v${this.state.currentVersion}; downgrades are blocked automatically.`
+      }
+    }
     try {
       const schemaVer = currentSchemaVersion(this.ctx.db)
       if (info.minimumSchemaVersion != null && schemaVer < info.minimumSchemaVersion) {
@@ -661,6 +720,10 @@ export class UpdateManager {
       return
     }
     const safeMessage = formatUpdaterError(msg)
+    this.logger?.error('updater', 'updater_error', safeMessage, {
+      fromVersion: this.state.currentVersion,
+      toVersion: this.state.latestVersion
+    })
     this.state = {
       ...this.state,
       status: 'ERROR',

@@ -3,6 +3,7 @@ import { Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MoistureTrialInput, SieveRawInput, SieveResult, SieveRowInput } from '@shared/lab'
 import { NumInput, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 const DEFAULT_PRE_SOAK_TRIALS: MoistureTrialInput[] = [
   { containerId: 'Tin 1', containerMassG: 0, wetSoilPlusContainerG: 0, drySoilPlusContainerG: 0 },
@@ -146,8 +147,8 @@ export function SieveTestPanel({
   const [panMassG, setPanMassG] = useState(initialInput?.panMassG ?? DEFAULT_SIEVE_INPUT.panMassG)
   const [washingUsed, setWashingUsed] = useState(initialInput?.washingUsed ?? DEFAULT_SIEVE_INPUT.washingUsed)
   const [sieves, setSieves] = useState<SieveRowInput[]>(() => initialInput?.sieves ?? DEFAULT_SIEVE_INPUT.sieves)
-  const [usePreSoakMoisture, setUsePreSoakMoisture] = useState<boolean>(
-    () => Boolean(initialInput?.wetSoilBeforeSoakingMassG != null && initialInput.wetSoilBeforeSoakingMassG > 0)
+  const [usePreSoakMoisture, setUsePreSoakMoisture] = useState<boolean>(() =>
+    initialInput ? Boolean(initialInput.wetSoilBeforeSoakingMassG != null && initialInput.wetSoilBeforeSoakingMassG > 0) : true
   )
   const [wetSoilBeforeSoakingLabel, setWetSoilBeforeSoakingLabel] = useState<string>(
     initialInput?.wetSoilBeforeSoakingLabel ?? ''
@@ -229,25 +230,31 @@ export function SieveTestPanel({
     })
   }
 
-  const save = () => {
+  const buildPayload = (): SieveRawInput => {
     const populatedPreSoak = preSoakMoistureTrials.filter(
       (t) => t.wetSoilPlusContainerG > 0 || t.drySoilPlusContainerG > 0 || t.containerMassG > 0
     )
+    const hasValidWet = usePreSoakMoisture && parsedWetMass != null && parsedWetMass > 0
     const derivedDry =
-      usePreSoakMoisture && preSoakLive.initialDryMassRaw != null
+      hasValidWet && preSoakLive.initialDryMassRaw != null
         ? Number(preSoakLive.initialDryMassRaw.toFixed(2))
         : totalDryMassG
-    void onSave({
+    return {
       totalDryMassG: derivedDry,
       dryMassAfterWashingG: parsedAfterWash,
       panMassG,
       washingUsed,
       sieves,
-      wetSoilBeforeSoakingLabel: usePreSoakMoisture ? wetSoilBeforeSoakingLabel.trim() : '',
-      wetSoilBeforeSoakingMassG:
-        usePreSoakMoisture && parsedWetMass != null && parsedWetMass > 0 ? parsedWetMass : null,
-      preSoakMoistureTrials: usePreSoakMoisture ? populatedPreSoak : []
-    })
+      wetSoilBeforeSoakingLabel: hasValidWet ? wetSoilBeforeSoakingLabel.trim() : '',
+      wetSoilBeforeSoakingMassG: hasValidWet ? parsedWetMass : null,
+      preSoakMoistureTrials: hasValidWet ? populatedPreSoak : []
+    }
+  }
+
+  useDraftAutosave(buildPayload, canEdit)
+
+  const save = () => {
+    void onSave(buildPayload())
   }
 
   const handleCellKey = (e: KeyboardEvent<HTMLInputElement>, col: string, row: number) => {
@@ -376,7 +383,7 @@ export function SieveTestPanel({
                         type="text"
                         maxLength={40}
                         disabled={!canEdit}
-                        placeholder="Tray / Pan ID (e.g. KSBP)"
+                        placeholder="Tray / Pan ID"
                         value={wetSoilBeforeSoakingLabel}
                         onChange={(e) => setWetSoilBeforeSoakingLabel(e.target.value)}
                       />
@@ -390,7 +397,7 @@ export function SieveTestPanel({
                       <NumInput
                         className="h-7 w-full bg-transparent px-2 text-center font-mono text-xs font-semibold text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-brand-600 disabled:text-slate-600"
                         disabled={!canEdit}
-                        placeholder="e.g. 2214.61"
+                        placeholder="Enter wet mass (g)"
                         value={wetSoilBeforeSoakingMassG}
                         onChangeText={(v) => setWetSoilBeforeSoakingMassG(v)}
                       />
@@ -592,7 +599,7 @@ export function SieveTestPanel({
                     <NumInput
                       className={cellInputCls}
                       disabled={!canEdit}
-                      placeholder="e.g. 1607.70"
+                      placeholder="Enter dry mass after washing (g)"
                       data-grid-col="mass"
                       data-grid-row={1}
                       onKeyDown={(e) => handleCellKey(e, 'mass', 1)}

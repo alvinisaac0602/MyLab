@@ -21,6 +21,7 @@ import {
 import { call } from '../../api'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export function buildDefaultFiFractions(): ShapeFractionRowInput[] {
   return BS812_FLAKINESS_FRACTIONS.map((f) => ({
@@ -229,10 +230,10 @@ export function ShapeIndexPanel({
     )
   }
 
-  const handleSave = () => {
+  const buildPayload = (): FlakinessRawInput | ElongationRawInput => {
     const primaryRows = isElongPrimary ? eiFractions : fiFractions
     const companionRows = isElongPrimary ? fiFractions : eiFractions
-    void onSave({
+    return {
       projectName,
       clientName,
       sampleReference,
@@ -249,7 +250,13 @@ export function ShapeIndexPanel({
       observations,
       fractions: primaryRows,
       companionFractions: companionRows
-    })
+    }
+  }
+
+  useDraftAutosave(buildPayload, canEdit)
+
+  const handleSave = () => {
+    void onSave(buildPayload())
   }
 
   const handleExportXlsx = async () => {

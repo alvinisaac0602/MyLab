@@ -227,6 +227,7 @@ export const fieldSaveMeasurementsSchema = z.object({
 
 export const fieldCalculateSchema = z.object({ id })
 export const fieldSubmitSchema = z.object({ id })
+export const fieldDeleteSchema = z.object({ id, reason: z.string().trim().max(500).default('') })
 export const sptExportXlsxSchema = z
   .object({
     id: id.optional(),

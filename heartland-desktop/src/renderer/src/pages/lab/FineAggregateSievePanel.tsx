@@ -6,6 +6,7 @@ import { AGG_FA_SIEVE_DOC_META, FA_HEL_TF_3A_SIEVES } from '@shared/aggregates'
 import { call } from '../../api'
 import { toStr } from '../../hooks'
 import { NumInput, Field, StatusBadge, useToast } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 type Bs882Zone = 'OVERALL' | 'C' | 'M' | 'F' | 'CLEAR'
 
@@ -256,26 +257,30 @@ export function FineAggregateSievePanel({
     }
   }
 
+  const buildPayload = (): AggregateSieveRawInput => ({
+    projectName,
+    clientName,
+    sampleReference,
+    samplingDate,
+    testingDate,
+    technicianName,
+    preparedBy,
+    checkedBy,
+    approvedBy,
+    sampleDescription,
+    source,
+    specTitle,
+    totalDryMassG,
+    dryMassAfterWashingG,
+    panMassG,
+    washingUsed,
+    sieves
+  })
+
+  useDraftAutosave(buildPayload, canEdit)
+
   const handleSaveClick = async () => {
-    await onSave({
-      projectName,
-      clientName,
-      sampleReference,
-      samplingDate,
-      testingDate,
-      technicianName,
-      preparedBy,
-      checkedBy,
-      approvedBy,
-      sampleDescription,
-      source,
-      specTitle,
-      totalDryMassG,
-      dryMassAfterWashingG,
-      panMassG,
-      washingUsed,
-      sieves
-    })
+    await onSave(buildPayload())
   }
 
   const handleExportXlsx = async () => {

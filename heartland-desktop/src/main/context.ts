@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { initDatabase, type Db } from './db/database'
+import { checkpointAndCloseDatabase, initDatabase, type Db } from './db/database'
 
 function resolveAppVersion(): string {
   try {
@@ -47,6 +47,9 @@ export class AppContext {
   }
 
   close(): void {
-    this.db.close()
+    const res = checkpointAndCloseDatabase(this.db)
+    if (!res.ok && res.error) {
+      console.error('[db] checkpoint/close warning:', res.error)
+    }
   }
 }

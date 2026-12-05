@@ -12,8 +12,10 @@ import {
   YAxis
 } from 'recharts'
 import type { ProctorPointInput, ProctorRawInput, ProctorResult } from '@shared/lab'
+import { analyzeSmoothProctorCurve } from '@shared/proctorCurve'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 const emptyProctorPt = (n: number): ProctorPointInput => ({
   pointId: String(n),
@@ -33,26 +35,6 @@ export const DEFAULT_PROCTOR_INPUT: ProctorRawInput = {
   mouldMassG: 0,
   specificGravityGs: null,
   points: [1, 2, 3, 4, 5].map(emptyProctorPt)
-}
-
-function solve3x3(A: number[][], b: number[]): [number, number, number] | null {
-  const m = A.map((row, i) => [...row, b[i]])
-  for (let col = 0; col < 3; col++) {
-    let pivot = col
-    for (let r = col + 1; r < 3; r++) {
-      if (Math.abs(m[r][col]) > Math.abs(m[pivot][col])) pivot = r
-    }
-    if (Math.abs(m[pivot][col]) < 1e-12) return null
-    ;[m[col], m[pivot]] = [m[pivot], m[col]]
-    const div = m[col][col]
-    for (let j = col; j < 4; j++) m[col][j] /= div
-    for (let r = 0; r < 3; r++) {
-      if (r === col) continue
-      const factor = m[r][col]
-      for (let j = col; j < 4; j++) m[r][j] -= factor * m[col][j]
-    }
-  }
-  return [m[0][3], m[1][3], m[2][3]]
 }
 
 export function ProctorTestPanel({
@@ -78,6 +60,17 @@ export function ProctorTestPanel({
 
   const updatePt = (idx: number, patch: Partial<ProctorPointInput>) =>
     setPoints((p) => p.map((pt, i) => (i === idx ? { ...pt, ...patch } : pt)))
+
+  useDraftAutosave(
+    () => ({
+      compactionEffort,
+      mouldVolumeCm3,
+      mouldMassG,
+      specificGravityGs: numOrNull(specificGravityGs),
+      points
+    }),
+    canEdit
+  )
 
   const live = useMemo(() => {
     const evalPts = points.map((pt) => {
@@ -114,69 +107,36 @@ export function ProctorTestPanel({
 
     let mddKg: number | null = null
     let omcPct: number | null = null
-    let methodUsed: 'QUADRATIC_FIT' | 'PEAK_MEASURED' | null = null
-    let curveData: { moisturePct: number; fittedKgM3?: number; measuredKgM3?: number }[] = []
+    let methodUsed: 'CURVE_PEAK' | 'PEAK_MEASURED' | null = null
+    let curveData: { moisturePct: number; curveKgM3?: number; measuredKgM3?: number }[] = []
 
-    if (validPts.length >= 3) {
-      const n = validPts.length
-      let s1 = 0, s2 = 0, s3 = 0, s4 = 0, sy = 0, sxy = 0, sx2y = 0
-      for (const p of validPts) {
-        const x = p.w
-        const x2 = x * x
-        s1 += x
-        s2 += x2
-        s3 += x2 * x
-        s4 += x2 * x2
-        sy += p.yd
-        sxy += x * p.yd
-        sx2y += x2 * p.yd
-      }
-      const coeff = solve3x3(
-        [
-          [s4, s3, s2],
-          [s3, s2, s1],
-          [s2, s1, n]
-        ],
-        [sx2y, sxy, sy]
-      )
-      const minW = validPts[0].w
-      const maxW = validPts[validPts.length - 1].w
+    const analysis =
+      validPts.length >= 2
+        ? analyzeSmoothProctorCurve(
+            validPts.map((p) => ({ x: p.w, y: p.yd })),
+            12
+          )
+        : null
 
-      if (coeff && coeff[0] < -1e-9) {
-        const [a, b, c] = coeff
-        const wOpt = -b / (2 * a)
-        if (wOpt >= minW && wOpt <= maxW) {
-          omcPct = Number(wOpt.toFixed(1))
-          mddKg = Number((a * wOpt * wOpt + b * wOpt + c).toFixed(1))
-          methodUsed = 'QUADRATIC_FIT'
-          const steps = 24
-          for (let i = 0; i <= steps; i++) {
-            const w = minW + ((maxW - minW) * i) / steps
-            curveData.push({
-              moisturePct: Number(w.toFixed(2)),
-              fittedKgM3: Number((a * w * w + b * w + c).toFixed(1))
-            })
-          }
-        }
-      }
-      if (mddKg == null) {
+    if (analysis) {
+      curveData = analysis.curve.map((pt) => ({
+        moisturePct: Number(pt.x.toFixed(2)),
+        curveKgM3: Number(pt.y.toFixed(1)),
+        ...(pt.isMeasured ? { measuredKgM3: Number(pt.y.toFixed(1)) } : {})
+      }))
+    }
+
+    if (validPts.length >= 3 && analysis) {
+      if (analysis.isInteriorPeak) {
+        omcPct = Number(analysis.peakX.toFixed(1))
+        mddKg = Number(analysis.peakY.toFixed(1))
+        methodUsed = 'CURVE_PEAK'
+      } else {
         const peak = validPts.reduce((best, cur) => (cur.yd > best.yd ? cur : best), validPts[0])
         omcPct = Number(peak.w.toFixed(1))
         mddKg = Number(peak.yd.toFixed(1))
         methodUsed = 'PEAK_MEASURED'
-        curveData = validPts.map((p) => ({
-          moisturePct: Number(p.w.toFixed(1)),
-          fittedKgM3: Number(p.yd.toFixed(1))
-        }))
       }
-      // Merge measured scatter points cleanly on top
-      for (const p of validPts) {
-        curveData.push({
-          moisturePct: Number(p.w.toFixed(2)),
-          measuredKgM3: Number(p.yd.toFixed(1))
-        })
-      }
-      curveData.sort((a, b) => a.moisturePct - b.moisturePct)
     }
 
     return { evalPts, mddKg, omcPct, methodUsed, curveData }
@@ -216,7 +176,7 @@ export function ProctorTestPanel({
               </StatusBadge>
             </div>
             <p className="text-xs text-slate-500">
-              BS 1377: Part 2:2022 or AASHTO T 180 Excel-style compaction worksheet with live OMC / MDD quadratic fit.
+              BS 1377: Part 2:2022 or AASHTO T 180 Excel-style compaction worksheet with smooth compaction curve and peak OMC / MDD.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -548,8 +508,8 @@ export function ProctorTestPanel({
               Dry density vs Moisture Content
             </span>
             {live.methodUsed && (
-              <StatusBadge tone={live.methodUsed === 'QUADRATIC_FIT' ? 'green' : 'amber'}>
-                {live.methodUsed === 'QUADRATIC_FIT' ? 'Quadratic parabolic fit' : 'Peak measured point'}
+              <StatusBadge tone={live.methodUsed === 'CURVE_PEAK' ? 'green' : 'amber'}>
+                {live.methodUsed === 'CURVE_PEAK' ? 'Smooth curve peak' : 'Peak measured point'}
               </StatusBadge>
             )}
           </div>
@@ -573,15 +533,16 @@ export function ProctorTestPanel({
                 {live.omcPct != null && <ReferenceLine x={live.omcPct} stroke="#ea580c" strokeWidth={1.5} />}
                 {live.mddKg != null && <ReferenceLine y={live.mddKg} stroke="#ea580c" strokeWidth={1.5} />}
                 <Line
-                  type="monotone"
-                  dataKey="fittedKgM3"
-                  name="Fitted Dry Density (Kg/m³)"
+                  type="linear"
+                  dataKey="curveKgM3"
+                  name="Compaction Curve (Kg/m³)"
                   stroke="#0f172a"
                   strokeWidth={2}
                   dot={false}
                   connectNulls
+                  isAnimationActive={false}
                 />
-                <Scatter dataKey="measuredKgM3" name="Measured (Kg/m³)" fill="#ea580c" />
+                <Scatter dataKey="measuredKgM3" name="Measured (Kg/m³)" fill="#ea580c" isAnimationActive={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>

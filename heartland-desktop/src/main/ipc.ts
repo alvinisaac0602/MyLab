@@ -1,5 +1,8 @@
 import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { app, ipcMain, shell, dialog, BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import type { ReliabilityLogger } from './reliability/logger'
+import type { StartupHealthReport } from './reliability/startupHealth'
 import { ZodError, type ZodType } from 'zod'
 import type { AppContext } from './context'
 import type { IpcChannel } from '@shared/channels'
@@ -149,7 +152,8 @@ import {
   fieldCreateSchema,
   fieldSaveMeasurementsSchema,
   fieldCalculateSchema,
-  fieldSubmitSchema
+  fieldSubmitSchema,
+  fieldDeleteSchema
 } from '@shared/schemas-field'
 import {
   labStandardsQuerySchema,
@@ -158,7 +162,8 @@ import {
   labCreateSchema,
   labSaveMeasurementsSchema,
   labCalculateSchema,
-  labSubmitSchema
+  labSubmitSchema,
+  labDeleteSchema
 } from '@shared/schemas-lab'
 import {
   aggSgExportXlsxSchema,
@@ -256,8 +261,13 @@ function toError(e: unknown): IpcResult<never> {
   return { ok: false, error: { code: 'INTERNAL', message: 'An unexpected error occurred. See application log.' } }
 }
 
-export function registerIpc(ctx: AppContext, updater?: updaterSvc.UpdateManager): void {
+export function registerIpc(
+  ctx: AppContext,
+  updater?: updaterSvc.UpdateManager,
+  reliability?: { logger: ReliabilityLogger; getStartupReport: () => StartupHealthReport | null }
+): void {
   const define = <I, O>(channel: IpcChannel, def: Def<I, O>) => {
+    ipcMain.removeHandler(channel)
     ipcMain.handle(channel, async (event, raw): Promise<IpcResult<O>> => {
       try {
         if (!trustedSender(event)) throw new AppError('FORBIDDEN', 'Untrusted sender')
@@ -509,6 +519,7 @@ export function registerIpc(ctx: AppContext, updater?: updaterSvc.UpdateManager)
   })
   define('lab:calculate', { schema: labCalculateSchema, run: ({ ctx, user }, i) => labTests.calculateLabTest(ctx.db, user, i) })
   define('lab:submit', { schema: labSubmitSchema, run: ({ ctx, user }, i) => labTests.submitLabTest(ctx.db, user, i) })
+  define('lab:delete', { schema: labDeleteSchema, run: ({ ctx, user }, i) => labTests.deleteLabTest(ctx.db, user, i) })
   define('lab:exportAggSgXlsx', {
     schema: aggSgExportXlsxSchema,
     run: async ({ ctx, user, event }, i) => {
@@ -645,6 +656,7 @@ export function registerIpc(ctx: AppContext, updater?: updaterSvc.UpdateManager)
   })
   define('field:calculate', { schema: fieldCalculateSchema, run: ({ ctx, user }, i) => fieldTests.calculateFieldTest(ctx.db, user, i) })
   define('field:submit', { schema: fieldSubmitSchema, run: ({ ctx, user }, i) => fieldTests.submitFieldTest(ctx.db, user, i) })
+  define('field:delete', { schema: fieldDeleteSchema, run: ({ ctx, user }, i) => fieldTests.deleteFieldTest(ctx.db, user, i) })
   define('field:previewFdtCertificatePdf', {
     schema: fieldIdSchema,
     run: ({ ctx, user }, i) => reports.previewFdtCertificatePdf(ctx.db, user, i.id)
@@ -1308,5 +1320,37 @@ export function registerIpc(ctx: AppContext, updater?: updaterSvc.UpdateManager)
   })
   define('updates:notifyOnline', {
     run: ({ ctx }) => (updater ? updater.notifyOnline() : new updaterSvc.UpdateManager(ctx).getState())
+  })
+
+  define('diagnostics:health', {
+    run: ({ ctx }) => ({
+      startupReport: reliability?.getStartupReport() ?? null,
+      logsDir: reliability?.logger.logsDir ?? null,
+      dbPath: ctx.dbPath,
+      appVersion: app.getVersion()
+    })
+  })
+
+  define('diagnostics:exportLogs', {
+    run: async ({ ctx }) => {
+      if (!reliability?.logger) {
+        throw new AppError('CONFLICT', 'Diagnostic logging is unavailable in this environment')
+      }
+      const win = BrowserWindow.getFocusedWindow()
+      const stamp = new Date().toISOString().slice(0, 10)
+      const save = await dialog.showSaveDialog(win ?? undefined!, {
+        title: 'Export Heartland Diagnostic Logs',
+        defaultPath: join(reliability.logger.logsDir, `heartland-diagnostics-${stamp}.json`),
+        filters: [{ name: 'Diagnostic Report (*.json)', extensions: ['json'] }]
+      })
+      if (save.canceled || !save.filePath) return { saved: false }
+      const out = reliability.logger.exportDiagnosticReport(save.filePath, {
+        appVersion: app.getVersion(),
+        dbPath: ctx.dbPath,
+        startupReport: reliability.getStartupReport(),
+        updateState: updater?.getState() ?? null
+      })
+      return { saved: true, ...out }
+    }
   })
 }

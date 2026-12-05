@@ -791,11 +791,16 @@ describe('Proctor compaction calculation', () => {
     })
     const res = out.results as ProctorResult
     expect(out.validation).toEqual([])
-    expect(res.methodUsed).toBe('QUADRATIC_FIT')
+    expect(res.methodUsed).toBe('CURVE_PEAK')
     expect(res.omcPct).toBe(14)
     expect(res.mddMgM3).toBe(1.9)
     expect(res.points[2].zavDryDensityMgM3).toBe(1.959)
     expect(res.fittedCurve.length).toBeGreaterThan(5)
+    for (const pt of res.points) {
+      expect(
+        res.fittedCurve.some((c) => c.moisturePct === pt.moisturePct && c.fittedDryDensityMgM3 === pt.dryDensityMgM3)
+      ).toBe(true)
+    }
   })
 
   it('falls back to peak measured point with warning instead of extrapolating non-concave data', () => {
@@ -883,12 +888,18 @@ describe('Proctor compaction calculation', () => {
     })
     const res = out.results as ProctorResult
     expect(out.validation).toEqual([])
-    expect(res.methodUsed).toBe('QUADRATIC_FIT')
+    expect(res.methodUsed).toBe('CURVE_PEAK')
     expect(res.points.map((p) => p.wetDensityKgM3)).toEqual([1823, 2037, 2101, 2082, 1998])
     expect(res.points.map((p) => p.moisturePct)).toEqual([12.1, 16.1, 17.6, 19.0, 19.9])
     expect(res.points.map((p) => p.dryDensityKgM3)).toEqual([1626.6, 1753.5, 1786.5, 1749.1, 1666.0])
-    expect(res.omcPct).toBe(16.5)
-    expect(res.mddKgM3).toBe(1778.2)
+    expect(res.mddKgM3).toBeGreaterThanOrEqual(Math.max(...res.points.map((p) => p.dryDensityKgM3!)))
+    expect(res.omcPct).toBeGreaterThan(17.0)
+    expect(res.omcPct).toBeLessThan(18.5)
+    for (const pt of res.points) {
+      expect(
+        res.fittedCurve.some((c) => c.moisturePct === pt.moisturePct && c.fittedDryDensityMgM3 === pt.dryDensityMgM3)
+      ).toBe(true)
+    }
   })
 })
 

@@ -19,9 +19,11 @@ import type {
   AtterbergMethod,
   AtterbergRawInput,
   AtterbergResult,
+  LinkedSievePassing425,
   MoistureTrialInput
 } from '@shared/lab'
 import { NumInput, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 const emptyConeReading = (id: string): AtterbergConeReadingInput => ({
   initialDialMm: 0,
@@ -71,12 +73,14 @@ function evalMoisture(t: { containerMassG: number; wetSoilPlusContainerG: number
 export function AtterbergTestPanel({
   initialInput,
   result,
+  linkedSievePassing425,
   canEdit,
   busy,
   onSave
 }: {
   initialInput: AtterbergRawInput | null
   result: AtterbergResult | null
+  linkedSievePassing425?: LinkedSievePassing425 | null
   canEdit: boolean
   busy: boolean
   onSave: (input: AtterbergRawInput) => Promise<void>
@@ -93,16 +97,29 @@ export function AtterbergTestPanel({
   const [method, setMethod] = useState<AtterbergMethod>(inferredMethod)
   const [nonPlastic, setNonPlastic] = useState(initialInput?.nonPlastic ?? false)
   const [llTrials, setLlTrials] = useState<AtterbergLlTrialInput[]>(
-    () => initialInput?.llTrials ?? DEFAULT_ATTERBERG_INPUT.llTrials
+    () =>
+      initialInput?.llTrials && initialInput.llTrials.length > 0
+        ? initialInput.llTrials
+        : DEFAULT_ATTERBERG_INPUT.llTrials
   )
   const [plTrials, setPlTrials] = useState<MoistureTrialInput[]>(
-    () => initialInput?.plTrials ?? DEFAULT_ATTERBERG_INPUT.plTrials
+    () =>
+      initialInput?.plTrials && initialInput.plTrials.length > 0
+        ? initialInput.plTrials
+        : DEFAULT_ATTERBERG_INPUT.plTrials
   )
   const [conePoints, setConePoints] = useState<AtterbergConePointInput[]>(
-    () => initialInput?.conePoints ?? DEFAULT_ATTERBERG_INPUT.conePoints!
+    () =>
+      initialInput?.conePoints && initialInput.conePoints.length > 0
+        ? initialInput.conePoints
+        : DEFAULT_ATTERBERG_INPUT.conePoints!
   )
   const [pctPassing425Um, setPctPassing425Um] = useState<string>(
-    initialInput?.pctPassing425Um != null ? String(initialInput.pctPassing425Um) : ''
+    initialInput?.pctPassing425Um != null
+      ? String(initialInput.pctPassing425Um)
+      : linkedSievePassing425 != null
+        ? String(linkedSievePassing425.pctPassing425Um)
+        : ''
   )
   const [mouldNo, setMouldNo] = useState<string>(initialInput?.mouldNo ?? '')
   const [initialLengthMm, setInitialLengthMm] = useState<string>(
@@ -263,21 +280,30 @@ export function AtterbergTestPanel({
     }
   }, [plTrials, llTrials, conePoints, method, nonPlastic, pctPassing425Um, initialLengthMm, finalLengthMm])
 
-  const save = () => {
+  const buildPayload = (): AtterbergRawInput => {
     const p425 = pctPassing425Um.trim() !== '' && Number.isFinite(Number(pctPassing425Um)) ? Number(pctPassing425Um) : null
     const initL = initialLengthMm.trim() !== '' && Number.isFinite(Number(initialLengthMm)) ? Number(initialLengthMm) : null
     const finL = finalLengthMm.trim() !== '' && Number.isFinite(Number(finalLengthMm)) ? Number(finalLengthMm) : null
-    void onSave({
+    const activeLlTrials = llTrials.filter(
+      (t) => t.blows > 0 || t.wetSoilPlusContainerG > 0 || t.drySoilPlusContainerG > 0 || t.containerMassG > 0
+    )
+    return {
       method,
       nonPlastic,
-      llTrials,
+      llTrials: method === 'CASAGRANDE' ? (activeLlTrials.length > 0 ? activeLlTrials : llTrials) : [],
       plTrials,
-      conePoints,
+      conePoints: method === 'CONE_PENETROMETER' ? conePoints : undefined,
       pctPassing425Um: p425,
       mouldNo: mouldNo.trim(),
       initialLengthMm: initL,
       finalLengthMm: finL
-    })
+    }
+  }
+
+  useDraftAutosave(buildPayload, canEdit)
+
+  const save = () => {
+    void onSave(buildPayload())
   }
 
   const handleCellKey = (e: KeyboardEvent<HTMLInputElement>, sheet: string, col: number, row: number) => {
@@ -919,13 +945,38 @@ export function AtterbergTestPanel({
           <tbody>
             <tr>
               <td className="w-60 border border-slate-300 bg-slate-100 px-2.5 py-1.5 font-semibold">
-                As received / washed on 425 µm sieve (% passing 425 µm)
+                <div>As received / washed on 425 µm sieve (% passing 425 µm)</div>
+                {linkedSievePassing425 && (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-normal">
+                    {Number(pctPassing425Um) === linkedSievePassing425.pctPassing425Um ? (
+                      <span className="text-emerald-700">
+                        Auto-filled from Sieve {linkedSievePassing425.sieveTestReference}
+                        {linkedSievePassing425.locationName ? ` (${linkedSievePassing425.locationName})` : ''} · editable
+                      </span>
+                    ) : (
+                      <>
+                        <span className="text-slate-500">
+                          Linked Sieve {linkedSievePassing425.sieveTestReference}: {linkedSievePassing425.pctPassing425Um}%
+                        </span>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="font-medium text-brand-700 hover:underline"
+                            onClick={() => setPctPassing425Um(String(linkedSievePassing425.pctPassing425Um))}
+                          >
+                            Sync from Sieve
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
               </td>
               <td className={`w-28 border border-slate-300 p-0 ${canEdit ? 'bg-sky-50/40' : 'bg-white'}`}>
                 <NumInput
                   className={numInputCls}
                   disabled={!canEdit}
-                  placeholder="e.g. 46.5"
+                  placeholder="% passing 0.425 mm"
                   data-sheet="sum"
                   data-col={0}
                   data-row={0}

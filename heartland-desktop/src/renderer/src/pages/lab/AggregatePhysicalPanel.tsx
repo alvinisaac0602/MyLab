@@ -16,6 +16,7 @@ import type {
 } from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, Field, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_SILT_CLAY: SiltClayRawInput = {
   washingMethod: 'Decantation washing over 0.075 mm sieve (ASTM C117)',
@@ -79,6 +80,7 @@ export function SiltClayPanel({
   const [washingMethod, setWashingMethod] = useState(init.washingMethod)
   const [observations, setObservations] = useState(init.observations)
   const [trials, setTrials] = useState<SiltClayTrialInput[]>(init.trials)
+  useDraftAutosave(() => ({ washingMethod, observations, trials }), canEdit)
 
   const avg = useMemo(() => {
     const vals = trials
@@ -186,6 +188,7 @@ export function SandBulkingPanel({
   const [moistureCondition, setMoistureCondition] = useState(init.moistureCondition)
   const [observations, setObservations] = useState(init.observations)
   const [trials, setTrials] = useState<SandBulkingTrialInput[]>(init.trials)
+  useDraftAutosave(() => ({ moistureCondition, observations, trials }), canEdit)
 
   const avg = useMemo(() => {
     const vals = trials.filter((t) => t.saturatedVolumeMl > 0).map((t) => ((t.initialWetVolumeMl - t.saturatedVolumeMl) / t.saturatedVolumeMl) * 100)
@@ -289,6 +292,10 @@ export function OrganicImpuritiesPanel({
   const [standardReference, setStandardReference] = useState(init.standardReference)
   const [observations, setObservations] = useState(init.observations)
   const [conclusion, setConclusion] = useState<OrganicImpuritiesRawInput['conclusion']>(init.conclusion)
+  useDraftAutosave(
+    () => ({ preparationMethod, colourObserved, standardReference, observations, conclusion }),
+    canEdit
+  )
 
   return (
     <div className="card space-y-4 p-4">
@@ -423,7 +430,7 @@ export function BulkDensityVoidsPanel({
     }
   }
 
-  const handleSave = () => {
+  const buildPayload = (): BulkDensityVoidsRawInput => {
     const sgVal = numOrNull(aggregateSg)
     const syncList = (list: BulkDensityTrialInput[]) =>
       list.map((t) => {
@@ -435,14 +442,20 @@ export function BulkDensityVoidsPanel({
           aggregateSg: sgVal
         }
       })
-    void onSave({
+    return {
       compactionMethod: 'COMPACTED',
       sampleSource,
       sampleDescription,
       observations,
       trials: syncList(roddedTrials),
       looseTrials: syncList(looseTrials)
-    })
+    }
+  }
+
+  useDraftAutosave(buildPayload, canEdit)
+
+  const handleSave = () => {
+    void onSave(buildPayload())
   }
 
   const renderSection = (

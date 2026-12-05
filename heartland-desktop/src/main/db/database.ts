@@ -212,3 +212,135 @@ export function initDatabase(file: string, options: MigrateOptions = {}): Db {
   migrate(db, { ...options, dbPath: options.dbPath ?? file })
   return db
 }
+
+export const LATEST_SCHEMA_VERSION = migrations[migrations.length - 1].version
+
+export interface DatabaseHealthProbe {
+  exists: boolean
+  ok: boolean
+  schemaVersion: number
+  incompatibleSchema: boolean
+  integrityOk: boolean
+  writable: boolean
+  detail: string
+}
+
+/**
+ * Safely opens an on-disk database (without modifying any data) to verify
+ * connectivity, schema compatibility, structural integrity, and write access.
+ */
+export function probeDatabaseHealth(
+  dbPath: string,
+  maxSupportedVersion = LATEST_SCHEMA_VERSION,
+  fullIntegrityCheck = false
+): DatabaseHealthProbe {
+  if (!existsSync(dbPath)) {
+    const testDir = dirname(dbPath)
+    try {
+      mkdirSync(testDir, { recursive: true })
+      const probe = join(testDir, `.db-dir-probe-${process.pid}-${Date.now()}`)
+      writeFileSync(probe, 'ok', 'utf8')
+      rmSync(probe, { force: true })
+      return {
+        exists: false,
+        ok: true,
+        schemaVersion: 0,
+        incompatibleSchema: false,
+        integrityOk: true,
+        writable: true,
+        detail: 'First-time launch: database directory is ready for initialization'
+      }
+    } catch (err) {
+      return {
+        exists: false,
+        ok: false,
+        schemaVersion: 0,
+        incompatibleSchema: false,
+        integrityOk: true,
+        writable: false,
+        detail: `Database folder is not writable: ${(err as Error).message}`
+      }
+    }
+  }
+
+  let probeDb: DatabaseSync | null = null
+  try {
+    probeDb = new DatabaseSync(dbPath)
+    probeDb.exec('PRAGMA busy_timeout = 3000')
+    const schemaVersion = currentSchemaVersion(probeDb)
+    if (schemaVersion > maxSupportedVersion) {
+      return {
+        exists: true,
+        ok: false,
+        schemaVersion,
+        incompatibleSchema: true,
+        integrityOk: true,
+        writable: false,
+        detail: `Database schema version v${schemaVersion} is newer than this version of Heartland supports (v${maxSupportedVersion}). Install the latest Heartland release to open this database safely.`
+      }
+    }
+
+    const pragmaName = fullIntegrityCheck ? 'integrity_check' : 'quick_check'
+    const rows = probeDb.prepare(`PRAGMA ${pragmaName}`).all() as Record<string, string>[]
+    const msgs = rows.map((r) => r[pragmaName] ?? Object.values(r)[0] ?? '').filter(Boolean)
+    if (msgs.length !== 1 || msgs[0] !== 'ok') {
+      return {
+        exists: true,
+        ok: false,
+        schemaVersion,
+        incompatibleSchema: false,
+        integrityOk: false,
+        writable: false,
+        detail: `SQLite ${pragmaName} reported issues: ${msgs.join('; ') || 'unknown corruption'}`
+      }
+    }
+
+    probeDb.exec('BEGIN IMMEDIATE')
+    probeDb.exec('ROLLBACK')
+
+    return {
+      exists: true,
+      ok: true,
+      schemaVersion,
+      incompatibleSchema: false,
+      integrityOk: true,
+      writable: true,
+      detail: fullIntegrityCheck
+        ? `Verified SQLite full integrity check (schema v${schemaVersion})`
+        : `Database healthy and writable (schema v${schemaVersion})`
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return {
+      exists: true,
+      ok: false,
+      schemaVersion: 0,
+      incompatibleSchema: false,
+      integrityOk: !/malformed|corrupt|not a database/i.test(msg),
+      writable: false,
+      detail: msg
+    }
+  } finally {
+    try {
+      probeDb?.close()
+    } catch {
+      /* ignore close errors during probe */
+    }
+  }
+}
+
+/** Flushes WAL frames cleanly into the database file and closes the handle. */
+export function checkpointAndCloseDatabase(db: Db): { ok: boolean; error?: string } {
+  let checkpointError: string | undefined
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  } catch (err) {
+    checkpointError = err instanceof Error ? err.message : String(err)
+  }
+  try {
+    db.close()
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+  return checkpointError ? { ok: false, error: checkpointError } : { ok: true }
+}

@@ -586,7 +586,7 @@ export interface ProctorResult {
   mddMgM3: number | null
   mddKgM3?: number | null
   omcPct: number | null
-  methodUsed: 'QUADRATIC_FIT' | 'PEAK_MEASURED' | null
+  methodUsed: 'CURVE_PEAK' | 'QUADRATIC_FIT' | 'PEAK_MEASURED' | null
   fittedCurve: { moisturePct: number; fittedDryDensityMgM3: number; zavDryDensityMgM3: number | null }[]
 }
 
@@ -652,6 +652,12 @@ export interface LabTestSummary {
   projectName: string
   sampleId: number
   sampleReference: string
+  locationId?: number | null
+  locationName?: string | null
+  boreholeReference?: string | null
+  depthFromM?: number | null
+  depthToM?: number | null
+  sampleDescription?: string | null
   testTypeCode: LabTestTypeCode
   subCategory?: LabTestSubCategory
   testTypeName: string
@@ -693,9 +699,29 @@ export interface LabResultRecord {
   calculatedAt: string
 }
 
+export interface LinkedSievePassing425 {
+  sieveTestId: number
+  sieveTestReference: string
+  locationName: string | null
+  pctPassing425Um: number
+  matchBasis: 'SAMPLE' | 'LOCATION_DEPTH' | 'LOCATION'
+}
+
+export interface LinkedProctorReference {
+  proctorTestId: number
+  proctorTestReference: string
+  locationName: string | null
+  mddKgM3: number
+  omcPct: number
+  compactionEffort: 'STANDARD' | 'MODIFIED'
+  matchBasis: 'SAMPLE' | 'LOCATION_DEPTH' | 'LOCATION'
+}
+
 export interface LabTestDetail extends LabTestSummary {
   notes: string
   projectStatus: string
   measurements: LabMeasurementRecord[]
   resultsHistory: LabResultRecord[]
+  linkedSievePassing425?: LinkedSievePassing425 | null
+  linkedProctor?: LinkedProctorReference | null
 }

@@ -33,6 +33,7 @@ import {
 } from '@shared/sptMath'
 import { call } from '../../api'
 import { NumInput, EmptyState, useToast } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_SPT_INPUT: SptRawInput = {
   depthFromM: 0,
@@ -268,33 +269,37 @@ export function SptTestPanel({
     }
   }
 
+  const buildPayload = (): SptRawInput => ({
+    depthFromM: excelRows[0]?.depthFromM ?? 1.5,
+    seatingBlows: computedRows[0]?.seatingBlows ?? 3,
+    seatingPenetrationMm: 150,
+    increment1Blows: computedRows[0]?.driveBlows1 ?? 5,
+    increment1PenetrationMm: 150,
+    increment2Blows: computedRows[0]?.driveBlows2 ?? 6,
+    increment2PenetrationMm: 150,
+    groundwaterDepthM: null,
+    soilDescription: excelRows[0]?.soilConsistency ?? 'Very Dense',
+    hammerType: 'Automatic trip hammer',
+    energyRatioPct: null,
+    cbFactor: null,
+    csFactor: null,
+    crFactor: null,
+    entryMode: 'HEARTLAND_EXCEL',
+    bhNo,
+    projectTitle,
+    clientName,
+    location,
+    testingDate,
+    technicianName,
+    qualityManagerName,
+    excelRows
+  })
+
+  useDraftAutosave(buildPayload, canEdit)
+
   // Save handler
   const handleSaveAll = async () => {
-    const rawToSave: SptRawInput = {
-      depthFromM: excelRows[0]?.depthFromM ?? 1.5,
-      seatingBlows: computedRows[0]?.seatingBlows ?? 3,
-      seatingPenetrationMm: 150,
-      increment1Blows: computedRows[0]?.driveBlows1 ?? 5,
-      increment1PenetrationMm: 150,
-      increment2Blows: computedRows[0]?.driveBlows2 ?? 6,
-      increment2PenetrationMm: 150,
-      groundwaterDepthM: null,
-      soilDescription: excelRows[0]?.soilConsistency ?? 'Very Dense',
-      hammerType: 'Automatic trip hammer',
-      energyRatioPct: null,
-      cbFactor: null,
-      csFactor: null,
-      crFactor: null,
-      entryMode: 'HEARTLAND_EXCEL',
-      bhNo,
-      projectTitle,
-      clientName,
-      location,
-      testingDate,
-      technicianName,
-      qualityManagerName,
-      excelRows
-    }
+    const rawToSave = buildPayload()
     await onSave(rawToSave)
     toast('success', `Saved ${excelRows.length} SPT test interval(s) to test form HLE/TF/FD/06.`)
   }

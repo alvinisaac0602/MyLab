@@ -3,6 +3,7 @@ import { Download, FileCheck2, Plus, Trash2 } from 'lucide-react'
 import type { CubeCrushingRawInput, CubeCrushingResult, CubeSpecimenInput } from '@shared/lab'
 import { numOrNull, toStr } from '../../hooks'
 import { NumInput, EmptyState, Field, StatusBadge } from '../../components/ui'
+import { useDraftAutosave } from '../../utils/testDrafts'
 
 export const DEFAULT_CUBE_INPUT: CubeCrushingRawInput = {
   certificateNo: '',
@@ -183,6 +184,8 @@ export function CubeCrushingPanel({
       specimens
     }
   }
+
+  useDraftAutosave(buildPayload, canEdit)
 
   const handleSaveClick = () => {
     void onSave(buildPayload())

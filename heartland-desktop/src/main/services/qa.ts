@@ -437,14 +437,13 @@ export function approveTest(db: Db, actor: SessionUser, input: z.input<typeof qa
 
     let usedException = false
     if (isOriginator) {
-      if (!d.selfApprovalException) {
-        throw new AppError('FORBIDDEN', 'Self-approval is prohibited: you cannot approve results you entered or submitted')
-      }
       if (actor.role !== 'DIRECTOR') {
-        throw new AppError('FORBIDDEN', 'Only a Director may invoke an authorized self-approval exception')
-      }
-      if (d.comments.trim().length < 5) {
-        throw new AppError('VALIDATION', 'A justification (at least 5 characters) is required for a self-approval exception')
+        throw new AppError(
+          'FORBIDDEN',
+          d.selfApprovalException
+            ? 'Only a Director may invoke an authorized self-approval exception'
+            : 'Self-approval is prohibited: you cannot approve results you entered or submitted'
+        )
       }
       usedException = true
     }

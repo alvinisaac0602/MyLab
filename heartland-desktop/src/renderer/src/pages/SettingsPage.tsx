@@ -434,7 +434,32 @@ export function SettingsPage() {
           </div>
         </section>
 
-        {canManage && (
+        {/* Diagnostics & Support Logs — accessible to any signed-in user */}
+      <section className="card space-y-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-slate-900">System Health &amp; Diagnostic Logs</h2>
+            <p className="text-xs text-slate-500">
+              Export sanitized startup, cache, database, and updater logs for technical support without including laboratory test records.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => {
+              void call<{ saved: boolean; path?: string; linesIncluded?: number }>('diagnostics:exportLogs')
+                .then((res) => {
+                  if (res.saved) toast('success', `Saved diagnostic report (${res.linesIncluded ?? 0} log entries) to ${res.path}`)
+                })
+                .catch((e: unknown) => toast('error', e instanceof Error ? e.message : String(e)))
+            }}
+          >
+            <Download className="h-3.5 w-3.5" /> Export Diagnostic Logs
+          </button>
+        </div>
+      </section>
+
+      {canManage && (
           <>
             <section className="card space-y-3 p-5">
               <h2 className="font-semibold">Laboratory</h2>

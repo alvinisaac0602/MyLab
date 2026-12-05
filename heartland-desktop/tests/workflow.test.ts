@@ -431,9 +431,6 @@ describe('intelligent project-centric workflow engine', () => {
   })
 
   it('supports streamlined project creation, inline location/sample onboarding, auto-calc submit, RBAC approval, and PDF reporting', async () => {
-    const dir = await seedDirector(t.ctx)
-    const eng = await seedUser(t.ctx, dir, 'eng_ux', 'ENGINEER')
-    const tech = await seedUser(t.ctx, dir, 'tech_ux', 'TECHNICIAN')
     const client = createClient(t.ctx.db, dir, { name: 'KCCA Roads' })
 
     // 1. Minimal Project Creation (matching simplified ProjectFormModal essential fields + ACTIVE default)

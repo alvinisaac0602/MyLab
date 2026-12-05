@@ -1,26 +1,6 @@
 import type { CalculationOutput, ProctorPointResult, ProctorRawInput, ProctorResult, ValidationIssue } from '@shared/lab'
+import { analyzeSmoothProctorCurve, buildSmoothProctorCurve } from '@shared/proctorCurve'
 import { round } from './moisture'
-
-/** Solves 3x3 linear system A * x = b via Gaussian elimination with partial pivoting. */
-function solve3x3(A: number[][], b: number[]): [number, number, number] | null {
-  const m = A.map((row, i) => [...row, b[i]])
-  for (let col = 0; col < 3; col++) {
-    let pivot = col
-    for (let r = col + 1; r < 3; r++) {
-      if (Math.abs(m[r][col]) > Math.abs(m[pivot][col])) pivot = r
-    }
-    if (Math.abs(m[pivot][col]) < 1e-12) return null
-    ;[m[col], m[pivot]] = [m[pivot], m[col]]
-    const div = m[col][col]
-    for (let j = col; j < 4; j++) m[col][j] /= div
-    for (let r = 0; r < 3; r++) {
-      if (r === col) continue
-      const factor = m[r][col]
-      for (let j = col; j < 4; j++) m[r][j] -= factor * m[col][j]
-    }
-  }
-  return [m[0][3], m[1][3], m[2][3]]
-}
 
 export function calculateProctor(
   input: ProctorRawInput,
@@ -115,75 +95,21 @@ export function calculateProctor(
     }
   }
 
-  const s0 = rawPoints.length
-  let s1 = 0, s2 = 0, s3 = 0, s4 = 0, sy = 0, sxy = 0, sx2y = 0
-  for (const pt of rawPoints) {
-    const x = pt.w
-    const x2 = x * x
-    s1 += x
-    s2 += x2
-    s3 += x2 * x
-    s4 += x2 * x2
-    sy += pt.yd
-    sxy += x * pt.yd
-    sx2y += x2 * pt.yd
-  }
-
-  const coeff = solve3x3(
-    [
-      [s4, s3, s2],
-      [s3, s2, s1],
-      [s2, s1, s0]
-    ],
-    [sx2y, sxy, sy]
+  const analysis = analyzeSmoothProctorCurve(
+    rawPoints.map((pt) => ({ x: pt.w, y: pt.yd })),
+    12
   )
-
-  const minW = rawPoints[0].w
-  const maxW = rawPoints[rawPoints.length - 1].w
 
   let mddMgM3: number
   let mddKgM3: number
   let omcPct: number
-  let methodUsed: 'QUADRATIC_FIT' | 'PEAK_MEASURED'
-  let fittedCurve: { moisturePct: number; fittedDryDensityMgM3: number; zavDryDensityMgM3: number | null }[] = []
+  let methodUsed: 'CURVE_PEAK' | 'PEAK_MEASURED'
 
-  if (coeff && coeff[0] < -1e-9) {
-    const [a, b, c] = coeff
-    const wOpt = -b / (2 * a)
-    if (wOpt >= minW && wOpt <= maxW) {
-      const peakDensity = a * wOpt * wOpt + b * wOpt + c
-      omcPct = round(wOpt, 1)
-      mddMgM3 = round(peakDensity, 3)
-      mddKgM3 = round(peakDensity * 1000, 1)
-      methodUsed = 'QUADRATIC_FIT'
-      const steps = 24
-      for (let i = 0; i <= steps; i++) {
-        const w = minW + ((maxW - minW) * i) / steps
-        const fd = a * w * w + b * w + c
-        const zav = input.specificGravityGs != null ? input.specificGravityGs / (1 + (w / 100) * input.specificGravityGs) : null
-        fittedCurve.push({
-          moisturePct: round(w, 2),
-          fittedDryDensityMgM3: round(fd, 3),
-          zavDryDensityMgM3: zav != null ? round(zav, 3) : null
-        })
-      }
-    } else {
-      const peak = rawPoints.reduce((best, cur) => (cur.yd > best.yd ? cur : best), rawPoints[0])
-      omcPct = round(peak.w, 1)
-      mddMgM3 = round(peak.yd, 3)
-      mddKgM3 = round(peak.yd * 1000, 1)
-      methodUsed = 'PEAK_MEASURED'
-      validation.push({
-        severity: 'warning',
-        field: 'points',
-        message: 'Fitted peak lies outside the measured moisture range; reporting highest measured point without extrapolation'
-      })
-      fittedCurve = points.map((pt) => ({
-        moisturePct: pt.moisturePct,
-        fittedDryDensityMgM3: pt.dryDensityMgM3,
-        zavDryDensityMgM3: pt.zavDryDensityMgM3
-      }))
-    }
+  if (analysis && analysis.isInteriorPeak) {
+    omcPct = round(analysis.peakX, 1)
+    mddMgM3 = round(analysis.peakY, 3)
+    mddKgM3 = round(analysis.peakY * 1000, 1)
+    methodUsed = 'CURVE_PEAK'
   } else {
     const peak = rawPoints.reduce((best, cur) => (cur.yd > best.yd ? cur : best), rawPoints[0])
     omcPct = round(peak.w, 1)
@@ -193,14 +119,22 @@ export function calculateProctor(
     validation.push({
       severity: 'warning',
       field: 'points',
-      message: 'Compaction points do not form a concave parabola; reporting highest measured point'
+      message: 'Compaction curve peak lies at the boundary of the measured moisture range; reporting highest measured point without extrapolation'
     })
-    fittedCurve = points.map((pt) => ({
-      moisturePct: pt.moisturePct,
-      fittedDryDensityMgM3: pt.dryDensityMgM3,
-      zavDryDensityMgM3: pt.zavDryDensityMgM3
-    }))
   }
+
+  const fittedCurve = buildSmoothProctorCurve(
+    points.map((pt) => ({ x: pt.moisturePct, y: pt.dryDensityMgM3 })),
+    12
+  ).map((pt) => {
+    const zav =
+      input.specificGravityGs != null ? input.specificGravityGs / (1 + (pt.x / 100) * input.specificGravityGs) : null
+    return {
+      moisturePct: pt.isMeasured ? pt.x : round(pt.x, 2),
+      fittedDryDensityMgM3: pt.isMeasured ? pt.y : round(pt.y, 3),
+      zavDryDensityMgM3: zav != null ? round(zav, 3) : null
+    }
+  })
 
   return {
     engineVersion,
