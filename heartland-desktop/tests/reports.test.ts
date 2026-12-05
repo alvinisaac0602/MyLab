@@ -828,4 +828,163 @@ describe('migration from Phase 6 and v14 databases', () => {
     expect(fdtPdfText).toContain('KENAS/TEST/882')
     expect(fdtPdfText).not.toMatch(/Heartland|Namugongo|UNBS\/LRS\/0046/i)
   })
+
+  it('generates updated 33-column Summary Sheet TEST REPORT certificate for soil, individual lab, and consolidated project reports', async () => {
+    const extractPdfText = (buf: Buffer): string => {
+      const raw = buf.toString('latin1')
+      const out: string[] = [raw]
+      let pos = 0
+      while ((pos = raw.indexOf('stream', pos)) !== -1) {
+        const nl = raw.indexOf('\n', pos)
+        const end = raw.indexOf('endstream', nl)
+        if (nl < 0 || end < 0) break
+        const s = buf.subarray(nl + 1, end)
+        for (const cand of [s, s.subarray(0, Math.max(0, s.length - 1))]) {
+          try {
+            const inflated = inflateSync(cand).toString('latin1')
+            out.push(inflated)
+            const decodedLines = inflated
+              .split('\n')
+              .map((line) =>
+                [...line.matchAll(/<([0-9a-fA-F]+)>/g)].map((m) => Buffer.from(m[1], 'hex').toString('latin1')).join('')
+              )
+              .filter(Boolean)
+            out.push(decodedLines.join('\n'))
+            break
+          } catch {
+            /* skip non-zlib streams */
+          }
+        }
+        pos = end + 9
+      }
+      return out.join('\n')
+    }
+
+    const createApprovedSoil = (testTypeCode: LabTestTypeCode, targetSampleId: number, rawInput: LabRawInput) => {
+      const stdId = listStandards(t.ctx.db, { testTypeCode })[0].id
+      const test = createLabTest(t.ctx.db, tech, { projectId, sampleId: targetSampleId, testTypeCode, standardEditionId: stdId })
+      saveLabMeasurements(t.ctx.db, tech, { id: test.id, rawInput })
+      calculateLabTest(t.ctx.db, tech, { id: test.id })
+      submitLabTest(t.ctx.db, tech, { id: test.id })
+      approveTest(t.ctx.db, eng, { testCategory: 'LAB', testId: test.id, comments: 'Approved for TEST REPORT' })
+      return getLabTest(t.ctx.db, eng, test.id)
+    }
+
+    const loc2 = createLocation(t.ctx.db, tech, { projectId, name: 'SPOT 2' }).id
+    const sample2 = createSample(t.ctx.db, tech, {
+      projectId,
+      locationId: loc2,
+      sampleType: 'BULK',
+      description: 'REDDISH BROWN SILTY SAND'
+    }).id
+
+    // Approve Atterberg (Cone + LS), Moisture, and Proctor on sampleId + Sieve + Atterberg on sample2
+    createApprovedSoil('ATTERBERG_LIMITS', sampleId, {
+      method: 'CONE_PENETROMETER',
+      nonPlastic: false,
+      pctPassing425Um: 47.9,
+      mouldNo: '007',
+      initialLengthMm: 140,
+      finalLengthMm: 123.45,
+      llTrials: [],
+      plTrials: [
+        { containerId: '008', containerMassG: 23.28, wetSoilPlusContainerG: 52.36, drySoilPlusContainerG: 46.78 },
+        { containerId: 'OQ', containerMassG: 23.38, wetSoilPlusContainerG: 52.83, drySoilPlusContainerG: 47.21 }
+      ],
+      conePoints: [
+        { readings: [{ initialDialMm: 0, finalDialMm: 15.35, containerId: 'C1', containerMassG: 4.2, wetSoilPlusContainerG: 14.43, drySoilPlusContainerG: 11.39 }] },
+        { readings: [{ initialDialMm: 0, finalDialMm: 17.19, containerId: 'C2', containerMassG: 4.17, wetSoilPlusContainerG: 15.34, drySoilPlusContainerG: 11.92 }] },
+        { readings: [{ initialDialMm: 0, finalDialMm: 21.04, containerId: 'C3', containerMassG: 3.15, wetSoilPlusContainerG: 16.73, drySoilPlusContainerG: 12.38 }] },
+        { readings: [{ initialDialMm: 0, finalDialMm: 23.35, containerId: 'C4', containerMassG: 4.19, wetSoilPlusContainerG: 16.75, drySoilPlusContainerG: 12.63 }] }
+      ]
+    })
+    createApprovedSoil('MOISTURE_CONTENT', sampleId, {
+      trials: [
+        { containerId: 'BT', containerMassG: 37.2, wetSoilPlusContainerG: 244.5, drySoilPlusContainerG: 216.0 },
+        { containerId: 'BW', containerMassG: 36.2, wetSoilPlusContainerG: 225.7, drySoilPlusContainerG: 198.7 }
+      ]
+    })
+    createApprovedSoil('PROCTOR', sampleId, {
+      compactionEffort: 'MODIFIED',
+      mouldVolumeCm3: 940.3,
+      mouldMassG: 3455,
+      specificGravityGs: 2.68,
+      points: [
+        { pointId: 'P1', wetSoilPlusMouldG: 5345, moistureMode: 'DIRECT', directMoisturePct: 19.9, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null },
+        { pointId: 'P2', wetSoilPlusMouldG: 5375, moistureMode: 'DIRECT', directMoisturePct: 20.9, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null },
+        { pointId: 'P3', wetSoilPlusMouldG: 5395, moistureMode: 'DIRECT', directMoisturePct: 21.85, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null },
+        { pointId: 'P4', wetSoilPlusMouldG: 5290, moistureMode: 'DIRECT', directMoisturePct: 22.98, containerMassG: null, wetSoilPlusContainerG: null, drySoilPlusContainerG: null }
+      ]
+    })
+    createApprovedSoil('SIEVE_ANALYSIS', sample2, {
+      totalDryMassG: 2340,
+      panMassG: 5,
+      washingUsed: false,
+      sieves: [
+        { sieveSizeMm: 75, massRetainedG: 0 },
+        { sieveSizeMm: 63, massRetainedG: 0 },
+        { sieveSizeMm: 50, massRetainedG: 0 },
+        { sieveSizeMm: 37.5, massRetainedG: 0 },
+        { sieveSizeMm: 28, massRetainedG: 0 },
+        { sieveSizeMm: 19, massRetainedG: 86 },
+        { sieveSizeMm: 9.5, massRetainedG: 124 },
+        { sieveSizeMm: 6.3, massRetainedG: 119 },
+        { sieveSizeMm: 4.75, massRetainedG: 98 },
+        { sieveSizeMm: 2, massRetainedG: 329 },
+        { sieveSizeMm: 1.18, massRetainedG: 180 },
+        { sieveSizeMm: 0.6, massRetainedG: 119 },
+        { sieveSizeMm: 0.425, massRetainedG: 46 },
+        { sieveSizeMm: 0.3, massRetainedG: 49 },
+        { sieveSizeMm: 0.15, massRetainedG: 73 },
+        { sieveSizeMm: 0.075, massRetainedG: 38 }
+      ]
+    })
+
+    // 1) Soil Summary TEST REPORT with custom certificate metadata
+    const summaryReport = await generateReport(t.ctx, eng, {
+      projectId,
+      reportKind: 'SOIL_SUMMARY',
+      certificateNo: 'CERT/26/02/09',
+      quantityReceived: '3 BAGS @ 10KG',
+      sampler: 'CLIENT',
+      testMethod: 'BS 1377: PART 2:2022'
+    })
+    const summaryBytes = readFileSync(resolveReportFile(t.ctx, eng, summaryReport.revisions[0].id).path)
+    expect(summaryBytes.toString('latin1')).toContain('/MediaBox [0 0 841.89 595.28]')
+    const summaryText = extractPdfText(summaryBytes)
+    expect(summaryText).toContain('TEST REPORT')
+    expect(summaryText).toContain('PARTICLE SIZE DISTRIBUTION')
+    expect(summaryText).toContain('ATTERBERG LIMITS')
+    expect(summaryText).toContain('AASHTO T 19')
+    expect(summaryText).toContain('USCS')
+    expect(summaryText).toContain('CERT/26/02/09')
+    expect(summaryText).toContain('3 BAGS @ 10KG')
+    expect(summaryText).toContain('COMPACTION, CBR, PARTICLE DENSITY')
+    expect(summaryText).toContain('Keys:')
+    expect(summaryText).toContain('Laboratory Analyst')
+    expect(summaryText).toContain('Quality Manager')
+    expect(summaryText).toContain('**END OF TEST REPORT**')
+
+    // 2) Consolidated Project Report also renders the updated Summary Sheet TEST REPORT
+    const projectCert = await generateReport(t.ctx, dir, {
+      projectId,
+      reportKind: 'CONSOLIDATED_PROJECT',
+      approvedOnly: false
+    })
+    const projectBytes = readFileSync(resolveReportFile(t.ctx, dir, projectCert.revisions[0].id).path)
+    expect(projectBytes.toString('latin1')).toContain('/MediaBox [0 0 841.89 595.28]')
+    const projectText = extractPdfText(projectBytes)
+    expect(projectText).toContain('TEST REPORT')
+    expect(projectText).toContain('ADDITIONAL FIELD & MATERIAL TEST RESULTS')
+
+    // 3) Individual Soil Lab Report renders as the updated Landscape Summary Sheet TEST REPORT
+    const indivSoil = await generateReport(t.ctx, eng, {
+      projectId,
+      reportKind: 'INDIVIDUAL_LAB',
+      targetId: labId
+    })
+    const indivBytes = readFileSync(resolveReportFile(t.ctx, eng, indivSoil.revisions[0].id).path)
+    expect(indivBytes.toString('latin1')).toContain('/MediaBox [0 0 841.89 595.28]')
+    expect(extractPdfText(indivBytes)).toContain('PARTICLE SIZE DISTRIBUTION')
+  })
 })

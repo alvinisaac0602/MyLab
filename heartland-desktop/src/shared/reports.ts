@@ -11,10 +11,10 @@ export type ReportKind = (typeof REPORT_KINDS)[number]
 export const REPORT_KIND_LABELS: Record<ReportKind, string> = {
   INDIVIDUAL_LAB: 'Individual Laboratory Test Report',
   INDIVIDUAL_FIELD: 'Individual Field Investigation Report',
-  CONSOLIDATED_PROJECT: 'Consolidated Project Engineering Report',
+  CONSOLIDATED_PROJECT: 'Project Test Report / Certificate (Summary Sheet)',
   COARSE_AGGREGATE_CERTIFICATE: 'Coarse Aggregate Test Certificate',
   FINE_AGGREGATE_CERTIFICATE: 'Fine Aggregate Test Certificate',
-  SOIL_SUMMARY: 'Soil Laboratory Summary'
+  SOIL_SUMMARY: 'Soil Test Report / Certificate (Summary Sheet)'
 }
 
 export type ReportRevisionStatus = 'DRAFT' | 'ISSUED' | 'SUPERSEDED'

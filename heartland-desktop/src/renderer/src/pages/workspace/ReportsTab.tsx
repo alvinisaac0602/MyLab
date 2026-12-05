@@ -20,11 +20,16 @@ export function GenerateReportModal({
   onGenerated: (report: ReportRecord) => void
 }) {
   const toast = useToast()
-  const [reportKind, setReportKind] = useState<ReportKind>('CONSOLIDATED_PROJECT')
+  const [reportKind, setReportKind] = useState<ReportKind>('SOIL_SUMMARY')
   const [targetId, setTargetId] = useState<string>('')
   const [approvedOnly, setApprovedOnly] = useState(true)
   const [title, setTitle] = useState('')
   const [notes, setNotes] = useState('')
+  const [certificateNo, setCertificateNo] = useState('')
+  const [testMethod, setTestMethod] = useState('')
+  const [quantityReceived, setQuantityReceived] = useState('')
+  const [sampler, setSampler] = useState('')
+  const [sampleReceptionDate, setSampleReceptionDate] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -47,7 +52,12 @@ export function GenerateReportModal({
         targetId: needsTarget ? Number(targetId) : null,
         approvedOnly: reportKind === 'CONSOLIDATED_PROJECT' ? approvedOnly : false,
         title: title.trim() || undefined,
-        notes: notes.trim() || undefined
+        notes: notes.trim() || undefined,
+        certificateNo: certificateNo.trim() || undefined,
+        testMethod: testMethod.trim() || undefined,
+        quantityReceived: quantityReceived.trim() || undefined,
+        sampler: sampler.trim() || undefined,
+        sampleReceptionDate: sampleReceptionDate.trim() || undefined
       })
       toast('success', `Generated ${report.reportReference} (Rev ${report.revisions[0]?.revisionNo ?? 1})`)
       onGenerated(report)
@@ -119,14 +129,19 @@ export function GenerateReportModal({
         )}
 
         {reportKind === 'CONSOLIDATED_PROJECT' && (
-          <label className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-            <input
-              type="checkbox"
-              checked={approvedOnly}
-              onChange={(e) => setApprovedOnly(e.target.checked)}
-            />
-            <span>Include strictly approved field &amp; laboratory tests</span>
-          </label>
+          <div className="space-y-2">
+            <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              Generates the Landscape Summary Sheet <strong>TEST REPORT</strong> certificate combining PSD, Atterberg, Bulk Density, NMC, USCS, plus Compaction/CBR/Field summaries when present.
+            </p>
+            <label className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={approvedOnly}
+                onChange={(e) => setApprovedOnly(e.target.checked)}
+              />
+              <span>Include strictly approved field &amp; laboratory tests</span>
+            </label>
+          </div>
         )}
 
         {reportKind === 'COARSE_AGGREGATE_CERTIFICATE' && (
@@ -143,8 +158,58 @@ export function GenerateReportModal({
 
         {reportKind === 'SOIL_SUMMARY' && (
           <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-            Summarizes the latest approved soil laboratory test results for each sample in this project.
+            Generates the Summary Sheet <strong>TEST REPORT</strong> certificate combining QA-approved PSD (75–0.075 mm), Atterberg (LL/PL/PI/LS/PM/SP), BD, NMC, USCS, plus Compaction/CBR/Particle Density when tested.
           </p>
+        )}
+
+        {(reportKind === 'SOIL_SUMMARY' || reportKind === 'CONSOLIDATED_PROJECT' || reportKind === 'INDIVIDUAL_LAB') && (
+          <details className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+            <summary className="cursor-pointer select-none text-xs font-semibold uppercase tracking-wide text-slate-600">
+              Certificate Metadata (Optional)
+            </summary>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Certificate No." hint="Defaults to report reference">
+                <input
+                  className="input bg-white"
+                  value={certificateNo}
+                  onChange={(e) => setCertificateNo(e.target.value)}
+                  placeholder="e.g. LAB-CERT/26/02/09"
+                />
+              </Field>
+              <Field label="Test Method" hint="Auto-filled from test standards">
+                <input
+                  className="input bg-white"
+                  value={testMethod}
+                  onChange={(e) => setTestMethod(e.target.value)}
+                  placeholder="e.g. BS 1377: PART 2:2022"
+                />
+              </Field>
+              <Field label="Quantity of Sample Received">
+                <input
+                  className="input bg-white"
+                  value={quantityReceived}
+                  onChange={(e) => setQuantityReceived(e.target.value)}
+                  placeholder="e.g. 3 Bags @ 10 kg"
+                />
+              </Field>
+              <Field label="Sampler">
+                <input
+                  className="input bg-white"
+                  value={sampler}
+                  onChange={(e) => setSampler(e.target.value)}
+                  placeholder="e.g. CLIENT"
+                />
+              </Field>
+              <Field label="Date of Reception of Sample">
+                <input
+                  type="date"
+                  className="input bg-white"
+                  value={sampleReceptionDate}
+                  onChange={(e) => setSampleReceptionDate(e.target.value)}
+                />
+              </Field>
+            </div>
+          </details>
         )}
 
         <details className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">

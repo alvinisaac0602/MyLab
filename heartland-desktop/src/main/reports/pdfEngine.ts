@@ -46,7 +46,12 @@ import type { AppSettings, AttachmentRecord, BoreholeRecord, LocationRecord, Pro
 import { drawLineChart } from './charts'
 import type { CoarseAggregateCertificateData, CoarseAggregateCertificateSample } from './coarseAggregateCertificate'
 import type { FineAggregateCertificateData, FineAggregateCertificateSample } from './fineAggregateCertificate'
-import type { SoilSummaryData, SoilSummarySample } from './soilSummary'
+import {
+  buildSoilSummaryData,
+  SUMMARY_SIEVE_SIZES_MM,
+  type SoilSummaryData
+} from './soilSummary'
+import { LAB_TEST_SUBCATEGORIES } from '@shared/lab'
 
 type Doc = InstanceType<typeof PDFDocument>
 
@@ -93,8 +98,14 @@ export interface IndividualLabReportPayload {
   clientAddress?: string
   clientContact?: string
   sampleReference: string
+  sampleRecord?: SampleRecord
   sampleReceivedAt?: string | null
   sampleSampledBy?: string | null
+  certificateNo?: string
+  testMethod?: string
+  quantityReceived?: string
+  sampler?: string
+  sampleReceptionDate?: string | null
   test: LabTestDetail
   signOff: ReportSignOff
 }
@@ -135,7 +146,15 @@ export interface SoilSummaryPayload {
   clientName: string
   clientAddress?: string
   clientContact?: string
+  certificateNo?: string
+  testMethod?: string
+  quantityReceived?: string
+  sampler?: string
+  sampleReceptionDate?: string | null
   data: SoilSummaryData
+  extraLabTests?: LabTestDetail[]
+  extraFieldTests?: FieldTestDetail[]
+  approvedOnly?: boolean
   signOff: ReportSignOff
 }
 
@@ -143,6 +162,13 @@ export interface ConsolidatedReportPayload {
   settings: AppSettings
   project: ProjectDetail
   clientName: string
+  clientAddress?: string
+  clientContact?: string
+  certificateNo?: string
+  testMethod?: string
+  quantityReceived?: string
+  sampler?: string
+  sampleReceptionDate?: string | null
   locations: LocationRecord[]
   boreholes: BoreholeRecord[]
   samples: SampleRecord[]
@@ -2462,224 +2488,653 @@ export function renderFineAggregateCertificatePdf(p: FineAggregateCertificatePay
   })
 }
 
-function soilSummaryMetric(value: number | null | undefined, decimals = 1): string {
+function fmtSummaryNum(value: number | null | undefined, decimals = 1): string {
   return value != null && Number.isFinite(value) ? value.toFixed(decimals) : '—'
 }
 
-function soilTestResultSummary(test: LabTestDetail | undefined): string {
-  if (!test) return '—'
-  const result = test.resultsHistory.find((item) => item.isCurrent)?.results
-  if (!result) return '—'
+function fmtSummaryPassing(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—'
+  if (Math.abs(value - 100) < 0.05) return '100'
+  return value.toFixed(1)
+}
 
+function summarizeNonSoilTestForCertificate(test: LabTestDetail | FieldTestDetail): string {
+  const res = test.resultsHistory.find((r) => r.isCurrent)?.results as Record<string, unknown> | undefined
+  if (!res) return '—'
+  if ('readings' in res || test.testTypeCode === 'DCP' || test.testTypeCode === 'SPT' || test.testTypeCode === 'FDT' || test.testTypeCode === 'REBOUND_HAMMER') {
+    if (test.testTypeCode === 'DCP') {
+      const r = res as unknown as DcpResult
+      const dcps = (r.points ?? []).map((pt) => pt.averageDpiMmPerBlow).filter((v): v is number => v != null)
+      const avg = dcps.length > 0 ? dcps.reduce((a, b) => a + b, 0) / dcps.length : r.averageDpiMmPerBlow
+      return avg != null ? `Mean DPI ${avg.toFixed(2)} mm/blow` : 'Calculated'
+    }
+    if (test.testTypeCode === 'SPT') {
+      const r = res as unknown as SptResult
+      return `N=${r.measuredN ?? '—'}, N60=${r.n60 ?? '—'}`
+    }
+    if (test.testTypeCode === 'FDT') {
+      const r = res as unknown as FdtResult
+      return r.statistics?.meanCompactionPct != null
+        ? `Mean RC ${r.statistics.meanCompactionPct.toFixed(2)}% (${r.statistics.status ?? '—'})`
+        : r.compactionPct != null
+          ? `RC ${r.compactionPct.toFixed(1)}%`
+          : 'Calculated'
+    }
+    if (test.testTypeCode === 'REBOUND_HAMMER') {
+      const r = res as unknown as ReboundHammerResult
+      return `Corrected R = ${r.correctedReboundNumber ?? '—'}`
+    }
+  }
   switch (test.testTypeCode) {
-    case 'SIEVE_ANALYSIS': {
-      const r = result as SieveResult
-      return `${soilSummaryMetric(r.finesPct)}/${soilSummaryMetric(r.sandPct)}/${soilSummaryMetric(r.gravelPct)}; FM ${soilSummaryMetric(r.finenessModulus, 2)}`
+    case 'CUBE_CRUSHING': {
+      const r = res as unknown as CubeCrushingResult
+      return `Avg ${fmtSummaryNum(r.averageStrengthMpa, 2)} MPa (${r.concreteGrade})`
     }
-    case 'ATTERBERG_LIMITS': {
-      const r = result as AtterbergResult
-      if (r.nonPlastic) return 'NP'
-      const classification = r.uscsPlasticityClass ? `; ${r.uscsPlasticityClass}` : ''
-      return `${soilSummaryMetric(r.liquidLimitPct)}/${soilSummaryMetric(r.plasticLimitPct)}/${soilSummaryMetric(r.plasticityIndexPct)}${classification}`
+    case 'CA_ACV':
+    case 'CA_AIV':
+      return `Avg ${fmtSummaryNum((res as unknown as AcvAivResult).averagePct, 2)}%`
+    case 'CA_TFV': {
+      const r = res as unknown as AggregateTfvResult
+      return `Dry ${fmtSummaryNum(r.dry?.tfvKn, 1)} kN / Soaked ${fmtSummaryNum(r.soaked?.tfvKn, 1)} kN`
     }
-    case 'MOISTURE_CONTENT':
-      return soilSummaryMetric((result as MoistureResult).averageMoisturePct)
-    case 'PROCTOR': {
-      const r = result as ProctorResult
-      return `${soilSummaryMetric(r.mddMgM3, 3)}/${soilSummaryMetric(r.omcPct)}`
-    }
-    case 'CBR': {
-      const r = result as CbrResult
-      return r.reportedCbrPct != null
-        ? `${soilSummaryMetric(r.reportedCbrPct)} @ ${r.governingPenetrationMm ?? '—'} mm`
-        : '—'
-    }
-    case 'SPECIFIC_GRAVITY':
-      return soilSummaryMetric((result as SpecificGravityResult).averageGs, 3)
-    case 'UCS': {
-      const r = result as UcsResult
-      return `${soilSummaryMetric(r.peakStrengthKpa, 0)}/${soilSummaryMetric(r.undrainedShearStrengthKpa, 0)}`
-    }
+    case 'CA_FLAKINESS':
+    case 'CA_ELONGATION':
+      return `${fmtSummaryNum((res as unknown as ShapeIndexResult).indexPct, 2)}%`
+    case 'CA_LA_ABRASION':
+      return `Loss ${fmtSummaryNum((res as unknown as LaAbrasionResult).abrasionLossPct, 1)}%`
+    case 'CA_SPECIFIC_GRAVITY':
+      return `SSD ${fmtSummaryNum((res as unknown as AggregateSgResult).averageBulkSgSsd, 3)}`
     default:
-      return '—'
+      return `${test.testTypeName} calculated`
   }
 }
 
-function soilSampleMaterialDescription(sample: SoilSummarySample): string {
-  const rawInput = sample.tests.SIEVE_ANALYSIS?.measurements[0]?.rawInput
-  const description =
-    rawInput && 'sampleDescription' in rawInput && typeof rawInput.sampleDescription === 'string'
-      ? rawInput.sampleDescription
-      : ''
-  return description.trim() || sample.sampleDescription.trim() || 'SOIL'
-}
-
-function drawSoilSummarySection(
+function drawSummaryCell(
   doc: Doc,
-  settings: AppSettings,
-  left: number,
-  right: number,
-  contentW: number,
-  title: string,
-  headers: string[],
-  rows: string[][],
-  widths: number[]
+  text: string,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  opts?: { fontSize?: number; bold?: boolean; align?: 'left' | 'center' | 'right'; color?: string; padX?: number }
 ): void {
-  const drawContinuation = () => {
-    drawCertificateLetterhead(doc, settings, left, right, contentW)
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(`${title} (CONTINUED)`, left, 105, {
-      width: contentW,
-      align: 'center',
-      underline: true
-    })
-    doc.y = 124
+  const padX = opts?.padX ?? 1.5
+  const fontSize = opts?.fontSize ?? 5.4
+  doc.font(opts?.bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(fontSize).fillColor(opts?.color ?? '#0f172a')
+  const innerW = Math.max(4, width - padX * 2)
+  const textH = doc.heightOfString(text, { width: innerW, align: opts?.align ?? 'center' })
+  const textY = y + Math.max(1.5, (height - Math.min(textH, height - 2)) / 2)
+  doc.text(text, x + padX, textY, {
+    width: innerW,
+    height: Math.max(8, height - 2),
+    align: opts?.align ?? 'center',
+    ellipsis: true
+  })
+}
+
+function drawSummaryReportTableHeader(doc: Doc, left: number, topY: number, contentW: number): {
+  nextY: number
+  widths: number[]
+} {
+  // 33 columns summing strictly to 794.0 pt on Landscape A4 (left=24..right=818)
+  const widths = [
+    16, 46, 76,
+    19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5, 19.5,
+    24, 24, 24, 22,
+    22, 22, 22, 22, 24, 22,
+    28, 34,
+    26,
+    28
+  ]
+  const h1 = 18
+  const h2 = 18
+  const h3 = 11
+  const totalH = h1 + h2 + h3
+
+  doc.rect(left, topY, contentW, totalH).fill('#f1f5f9').strokeColor('#0f172a').lineWidth(0.75).stroke()
+
+  const colX: number[] = []
+  let acc = left
+  for (const w of widths) {
+    colX.push(acc)
+    acc += w
   }
 
-  if (doc.y + 52 > doc.page.height - 80) {
-    doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
-    drawContinuation()
-  } else {
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(title, left)
-    doc.moveDown(0.35)
+  // Row 1 group boxes
+  const psdStart = colX[3]
+  const psdW = widths.slice(3, 23).reduce((s, w) => s + w, 0) // 406
+  const attStart = colX[23]
+  const attW = widths.slice(23, 29).reduce((s, w) => s + w, 0) // 134
+  const aashtoStart = colX[29]
+  const aashtoW = widths[29] + widths[30] // 62
+  const nmcStart = colX[31]
+  const nmcW = widths[31] // 26
+  const uscsStart = colX[32]
+  const uscsW = widths[32] // 28
+
+  // Vertical spans for No, Location, Description, USCS
+  for (const i of [0, 1, 2]) {
+    if (i > 0) doc.moveTo(colX[i], topY).lineTo(colX[i], topY + totalH).strokeColor('#0f172a').lineWidth(0.5).stroke()
   }
-  drawTable(doc, headers, rows, widths, drawContinuation)
+  doc.moveTo(psdStart, topY).lineTo(psdStart, topY + totalH).strokeColor('#0f172a').lineWidth(0.6).stroke()
+  doc.moveTo(attStart, topY).lineTo(attStart, topY + totalH).strokeColor('#0f172a').lineWidth(0.6).stroke()
+  doc.moveTo(aashtoStart, topY).lineTo(aashtoStart, topY + totalH).strokeColor('#0f172a').lineWidth(0.6).stroke()
+  doc.moveTo(nmcStart, topY).lineTo(nmcStart, topY + totalH).strokeColor('#0f172a').lineWidth(0.6).stroke()
+  doc.moveTo(uscsStart, topY).lineTo(uscsStart, topY + totalH).strokeColor('#0f172a').lineWidth(0.6).stroke()
+
+  // Horizontal line below Group Title row (only from PSD to NMC; No/Location/Desc and USCS span full header)
+  doc.moveTo(psdStart, topY + h1).lineTo(uscsStart, topY + h1).strokeColor('#0f172a').lineWidth(0.5).stroke()
+  // Horizontal line below Subheader label row
+  doc.moveTo(psdStart, topY + h1 + h2).lineTo(uscsStart, topY + h1 + h2).strokeColor('#0f172a').lineWidth(0.5).stroke()
+
+  // Internal column dividers across row 2 & 3
+  for (let i = 4; i < 32; i++) {
+    if (i === 23 || i === 29 || i === 31) continue
+    doc.moveTo(colX[i], topY + h1).lineTo(colX[i], topY + totalH).strokeColor('#0f172a').lineWidth(0.45).stroke()
+  }
+
+  // Row 1 Labels
+  drawSummaryCell(doc, 'No', colX[0], topY, widths[0], totalH, { bold: true, fontSize: 5.8 })
+  drawSummaryCell(doc, 'Location', colX[1], topY, widths[1], totalH, { bold: true, fontSize: 6.0 })
+  drawSummaryCell(doc, 'Description', colX[2], topY, widths[2], totalH, { bold: true, fontSize: 6.0 })
+  drawSummaryCell(doc, 'PARTICLE SIZE DISTRIBUTION\nBS EN ISO 17892-4', psdStart, topY, psdW, h1, { bold: true, fontSize: 5.8 })
+  drawSummaryCell(doc, 'ATTERBERG LIMITS\nBS EN ISO 17892-12-2018', attStart, topY, attW, h1, { bold: true, fontSize: 5.6 })
+  drawSummaryCell(doc, 'AASHTO T 19', aashtoStart, topY, aashtoW, h1, { bold: true, fontSize: 5.4 })
+  drawSummaryCell(doc, 'BS 1377\nPart 2', nmcStart, topY, nmcW, h1, { bold: true, fontSize: 4.8 })
+  drawSummaryCell(doc, 'USCS', uscsStart, topY, uscsW, totalH, { bold: true, fontSize: 5.8 })
+
+  // Row 2 Sub-labels
+  const subLabels = [
+    ...SUMMARY_SIEVE_SIZES_MM.map((s) => String(s)),
+    'GRAVEL', 'SAND', 'FINES', 'GM',
+    'LL', 'PL', 'PI', 'LS', 'PM', 'SP',
+    'BD', 'BD\nUNDIST.',
+    'NMC'
+  ]
+  for (let i = 0; i < subLabels.length; i++) {
+    const ci = i + 3
+    drawSummaryCell(doc, subLabels[i], colX[ci], topY + h1, widths[ci], h2, {
+      bold: true,
+      fontSize: subLabels[i].length > 5 ? 4.8 : 5.2,
+      padX: 0.8
+    })
+  }
+
+  // Row 3 Units
+  const unitLabels = [
+    ...SUMMARY_SIEVE_SIZES_MM.map(() => '(%)'),
+    '(%)', '(%)', '(%)', '',
+    '(%)', '(%)', '(%)', '(%)', '', '',
+    'kg/m³', 'kg/m³',
+    '(%)'
+  ]
+  for (let i = 0; i < unitLabels.length; i++) {
+    const ci = i + 3
+    if (unitLabels[i]) {
+      drawSummaryCell(doc, unitLabels[i], colX[ci], topY + h1 + h2, widths[ci], h3, {
+        bold: false,
+        fontSize: 4.6,
+        padX: 0.5,
+        color: '#334155'
+      })
+    }
+  }
+
+  return { nextY: topY + totalH, widths }
+}
+
+function drawSummaryReportMeta(
+  doc: Doc,
+  p: SoilSummaryPayload,
+  left: number,
+  contentW: number,
+  startY: number
+): number {
+  const allSoilTests = p.data.samples.flatMap((s) => Object.values(s.tests).filter((t): t is LabTestDetail => Boolean(t)))
+  const allTests = [...allSoilTests, ...(p.extraLabTests ?? []), ...(p.extraFieldTests ?? [])]
+  const methods = [...new Set(allTests.map((t) => `${t.standardCode}:${t.editionYear}`))].slice(0, 3)
+  const receivedDates = [...new Set(p.data.samples.map((s) => s.receivedAt).filter((v): v is string => Boolean(v)))]
+  const samplers = [...new Set(p.data.samples.map((s) => s.sampledByName).filter((v): v is string => Boolean(v)))]
+
+  const certNo = (p.certificateNo?.trim() || p.signOff.reportReference).toUpperCase()
+  const testMethod = (p.testMethod?.trim() || (methods.length > 0 ? methods.join(', ') : 'BS 1377: PART 2:2022')).toUpperCase()
+  const receptionStr = p.sampleReceptionDate?.trim()
+    ? formatCertificateDate(p.sampleReceptionDate.trim())
+    : receivedDates.length === 1
+      ? formatCertificateDate(receivedDates[0])
+      : receivedDates.length > 1
+        ? 'MULTIPLE SAMPLE DATES'
+        : '—'
+  const qtyStr = (
+    p.quantityReceived?.trim() ||
+    (p.data.samples.length > 0 ? `${p.data.samples.length} SAMPLE${p.data.samples.length === 1 ? '' : 'S'}` : `${allTests.length} TEST${allTests.length === 1 ? '' : 'S'}`)
+  ).toUpperCase()
+  const samplerStr = (p.sampler?.trim() || (samplers.length === 1 ? samplers[0] : samplers.length > 1 ? 'MULTIPLE' : 'CLIENT')).toUpperCase()
+
+  const leftRows: [string, string][] = [
+    ['PROJECT NAME:', (p.project.name || '—').toUpperCase()],
+    ["CLIENT'S NAME:", (p.clientName || '—').toUpperCase()],
+    ["CLIENT'S CONTACT:", (p.clientContact?.trim() || '—').toUpperCase()],
+    ["CLIENT'S ADDRESS:", (p.clientAddress?.trim() || p.project.location || '—').toUpperCase()],
+    ['TEST METHOD:', testMethod]
+  ]
+  const rightRows: [string, string][] = [
+    ['CERTIFICATE NO.:', certNo],
+    ['DATE OF ISSUE OF REPORT:', formatCertificateDate(p.signOff.reportDate)],
+    ['DATE OF RECEPTION OF SAMPLE:', receptionStr],
+    ['QUANTITY OF SAMPLE RECEIVED:', qtyStr],
+    ['SAMPLER:', samplerStr]
+  ]
+
+  let curY = startY
+  const leftLabelW = 104
+  const leftValW = 368
+  const rightX = left + 484
+  const rightLabelW = 166
+  const rightValW = contentW - 484 - rightLabelW
+
+  for (let i = 0; i < leftRows.length; i++) {
+    const [lk, lv] = leftRows[i]
+    const [rk, rv] = rightRows[i]
+    doc.font('Helvetica-Bold').fontSize(7.0).fillColor('#0f172a')
+    const lh = doc.heightOfString(lv, { width: leftValW })
+    const rh = doc.heightOfString(rv, { width: rightValW })
+    const rowH = Math.max(11.5, lh + 2, rh + 2)
+
+    doc.text(lk, left, curY, { width: leftLabelW })
+    doc.font('Helvetica').fontSize(7.0).text(lv, left + leftLabelW, curY, { width: leftValW })
+
+    doc.font('Helvetica-Bold').fontSize(7.0).text(rk, rightX, curY, { width: rightLabelW })
+    doc.font(i === 0 ? 'Helvetica-Bold' : 'Helvetica').fontSize(7.0).text(rv, rightX + rightLabelW, curY, {
+      width: rightValW,
+      underline: i === 0
+    })
+
+    curY += rowH
+  }
+  return curY + 4
 }
 
 export function renderSoilSummaryPdf(p: SoilSummaryPayload): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true })
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 24, bufferPages: true })
     const chunks: Buffer[] = []
     doc.on('data', (c: Buffer) => chunks.push(c))
     doc.on('end', () => resolve(Buffer.concat(chunks)))
     doc.on('error', reject)
 
-    const left = 60
-    const right = 782
-    const contentW = right - left
-    const receivedDates = [...new Set(p.data.samples.map((sample) => sample.receivedAt).filter((value): value is string => Boolean(value)))]
-    const samplerNames = [...new Set(p.data.samples.map((sample) => sample.sampledByName).filter((value): value is string => Boolean(value)))]
+    const left = 24
+    const right = 818
+    const contentW = right - left // 794 pt
+    const maxTableBottomY = doc.page.height - 40
+    const prof = resolveLabProfile(p.settings)
 
     drawCertificateLetterhead(doc, p.settings, left, right, contentW)
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0f172a').text(
-      `REPORT No: ${p.signOff.reportReference}`,
-      left,
-      100,
-      { width: contentW, align: 'right', underline: true }
-    )
+    let curY = drawSummaryReportMeta(doc, p, left, contentW, 97)
 
-    const metadata: [string, string][] = [
-      ['PROJECT:', (p.project.name || '—').toUpperCase()],
-      ["CLIENT'S NAME:", (p.clientName || '—').toUpperCase()],
-      ["CLIENT'S ADDRESS:", (p.clientAddress?.trim() || p.project.location || '—').toUpperCase()],
-      ["CLIENT'S CONTACT:", (p.clientContact?.trim() || '—').toUpperCase()],
-      [
-        'DATE OF RECEPTION OF SAMPLE:',
-        receivedDates.length === 1 ? formatCertificateDate(receivedDates[0]) : receivedDates.length > 1 ? 'MULTIPLE SAMPLE DATES' : '—'
-      ],
-      ['DATE OF ISSUE OF REPORT:', formatCertificateDate(p.signOff.reportDate)],
-      ['NUMBER OF SOIL SAMPLES:', String(p.data.samples.length)],
-      ['SAMPLER:', samplerNames.length === 1 ? samplerNames[0].toUpperCase() : samplerNames.length > 1 ? 'MULTIPLE' : 'CLIENT']
-    ]
-
-    let curY = 118
-    const labelW = 170
-    const valueW = contentW - labelW
-    for (const [label, value] of metadata) {
-      doc.font('Helvetica-Bold').fontSize(7.4).fillColor('#0f172a')
-      const height = Math.max(12, doc.heightOfString(value, { width: valueW }) + 2)
-      doc.text(label, left, curY, { width: labelW })
-      doc.text(value, left + labelW, curY, { width: valueW })
-      curY += height
-    }
-
-    curY += 8
-    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text('SOIL LABORATORY TEST SUMMARY', left, curY, {
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0f172a').text('TEST REPORT', left, curY, {
       width: contentW,
       align: 'center',
       underline: true
     })
-    doc.y = curY + 16
+    curY += 14
 
-    const summaryWidths = [70, 95, 98, 105, 60, 95, 82, 70, 82]
-    drawSoilSummarySection(
-      doc,
-      p.settings,
-      left,
-      right,
-      contentW,
-      'SUMMARY OF QA-APPROVED RESULTS',
-      ['Sample', 'Material', 'F/S/G %; FM', 'LL/PL/PI %', 'MC %', 'MDD/OMC', 'CBR %', 'Gs', 'qu/cu kPa'],
-      p.data.samples.map((sample) => [
-        sample.sampleReference,
-        soilSampleMaterialDescription(sample),
-        soilTestResultSummary(sample.tests.SIEVE_ANALYSIS),
-        soilTestResultSummary(sample.tests.ATTERBERG_LIMITS),
-        soilTestResultSummary(sample.tests.MOISTURE_CONTENT),
-        soilTestResultSummary(sample.tests.PROCTOR),
-        soilTestResultSummary(sample.tests.CBR),
-        soilTestResultSummary(sample.tests.SPECIFIC_GRAVITY),
-        soilTestResultSummary(sample.tests.UCS)
-      ]),
-      summaryWidths
-    )
+    // 1. Primary 33-Column Summary Sheet Table (matches Excel TEST REPORT Summary Sheet)
+    if (p.data.samples.length > 0) {
+      let headerState = drawSummaryReportTableHeader(doc, left, curY, contentW)
+      let tableTopY = curY
+      curY = headerState.nextY
 
-    doc.font('Helvetica').fontSize(7).fillColor('#475569').text(
-      'Gradation values are fines/sand/gravel; MDD is Mg/m³; UCS values are peak strength/undrained shear strength. — indicates no matching current QA-approved result.',
-      42
-    )
+      p.data.samples.forEach((sample, idx) => {
+        const c = sample.computed
+        const attNp = c.nonPlastic === true
+        const cells = [
+          String(idx + 1),
+          c.locationLabel,
+          c.materialDescription,
+          ...SUMMARY_SIEVE_SIZES_MM.map((mm) => fmtSummaryPassing(c.sievePassingByMm[mm])),
+          fmtSummaryNum(c.gravelPct, 1),
+          fmtSummaryNum(c.sandPct, 1),
+          fmtSummaryNum(c.finesPct, 1),
+          fmtSummaryNum(c.gradingModulus, 2),
+          attNp ? 'NP' : fmtSummaryNum(c.llPct, 1),
+          attNp ? 'NP' : fmtSummaryNum(c.plPct, 1),
+          attNp ? 'NP' : fmtSummaryNum(c.piPct, 1),
+          attNp ? 'NP' : fmtSummaryNum(c.lsPct, 1),
+          attNp ? '—' : fmtSummaryNum(c.pm, 0),
+          attNp ? '—' : fmtSummaryNum(c.sp, 0),
+          fmtSummaryNum(c.bdKgM3, 1),
+          fmtSummaryNum(c.bdUndisturbedKgM3, 1),
+          fmtSummaryNum(c.nmcPct, 1),
+          c.uscsSymbol ?? '—'
+        ]
 
-    const testRows = p.data.samples.flatMap((sample) =>
-      Object.values(sample.tests)
-        .filter((test): test is LabTestDetail => Boolean(test))
-        .map((test) => [
-          sample.sampleReference,
-          test.testTypeName,
-          test.testReference,
-          `${test.standardCode}:${test.editionYear}`,
-          formatCertificateDate(test.testDate),
-          soilTestResultSummary(test)
-        ])
-    )
-    if (testRows.length > 0) {
-      doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 })
-      drawCertificateLetterhead(doc, p.settings, left, right, contentW)
-      doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(
-        'LATEST QA-APPROVED SOIL TESTS',
-        left,
-        105,
-        { width: contentW, align: 'center', underline: true }
-      )
-      doc.font('Helvetica').fontSize(7).fillColor('#334155').text(
-        'One current approved or released result per sample and soil laboratory test type.',
-        left,
-        120,
-        { width: contentW, align: 'center' }
-      )
-      drawTable(
-        doc,
-        ['Sample', 'Test', 'Test Reference', 'Standard', 'Test Date', 'Result Summary'],
-        testRows,
-        [75, 125, 110, 110, 75, 262],
-        () => {
+        doc.font('Helvetica').fontSize(5.4)
+        const locH = doc.heightOfString(cells[1], { width: headerState.widths[1] - 3 })
+        const descH = doc.heightOfString(cells[2], { width: headerState.widths[2] - 3 })
+        const rowH = Math.max(16, Math.min(34, Math.max(locH, descH) + 6))
+
+        if (curY + rowH > maxTableBottomY) {
+          doc.rect(left, tableTopY, contentW, curY - tableTopY).strokeColor('#0f172a').lineWidth(0.9).stroke()
+          doc.addPage({ size: 'A4', layout: 'landscape', margin: 24 })
           drawCertificateLetterhead(doc, p.settings, left, right, contentW)
-          doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(
-            'LATEST QA-APPROVED SOIL TESTS (CONTINUED)',
-            left,
-            105,
-            { width: contentW, align: 'center', underline: true }
-          )
-          doc.font('Helvetica').fontSize(7).fillColor('#334155').text(
-            'One current approved or released result per sample and soil laboratory test type.',
-            left,
-            120,
-            { width: contentW, align: 'center' }
-          )
-          doc.y = 132
+          doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text('TEST REPORT (CONTINUED)', left, 98, {
+            width: contentW,
+            align: 'center',
+            underline: true
+          })
+          tableTopY = 113
+          headerState = drawSummaryReportTableHeader(doc, left, tableTopY, contentW)
+          curY = headerState.nextY
         }
-      )
+
+        if (idx % 2 === 1) {
+          doc.rect(left, curY, contentW, rowH).fill('#f8fafc')
+        }
+        doc.rect(left, curY, contentW, rowH).strokeColor('#0f172a').lineWidth(0.45).stroke()
+
+        let cx = left
+        cells.forEach((val, colIdx) => {
+          const cw = headerState.widths[colIdx]
+          if (colIdx > 0) doc.moveTo(cx, curY).lineTo(cx, curY + rowH).strokeColor('#0f172a').lineWidth(0.45).stroke()
+          drawSummaryCell(doc, val, cx, curY, cw, rowH, {
+            fontSize: colIdx >= 3 && colIdx <= 18 ? 5.2 : 5.4,
+            bold: colIdx === 0 || colIdx === 32,
+            align: colIdx === 1 || colIdx === 2 ? 'left' : 'center',
+            padX: colIdx >= 3 && colIdx <= 28 ? 0.8 : 1.8
+          })
+          cx += cw
+        })
+        curY += rowH
+      })
+
+      doc.rect(left, tableTopY, contentW, curY - tableTopY).strokeColor('#0f172a').lineWidth(0.95).stroke()
+      curY += 10
     }
 
-    drawAggregateCertificateSignOff(doc, p.settings, left, right, contentW, doc.y + 8, p.signOff)
+    // 2. Optional Compaction, CBR, Particle Density & UCS Summary Table (only when project has those tests)
+    const compSamples = p.data.samples.filter(
+      (s) => s.tests.PROCTOR || s.tests.CBR || s.tests.SPECIFIC_GRAVITY || s.tests.UCS
+    )
+    if (p.data.hasCompactionOrStrengthData && compSamples.length > 0) {
+      const compWidths = [20, 64, 114, 62, 48, 68, 68, 68, 68, 52, 54, 54, 54] // sums to 794 pt
+      const compHeaders = [
+        'No',
+        'Location',
+        'Material Description',
+        'MDD\n(kg/m³)',
+        'OMC\n(%)',
+        'CBR @ 98%\n(%)',
+        'CBR @ 95%\n(%)',
+        'CBR @ 93%\n(%)',
+        'Reported CBR\n(%)',
+        'Swell\n(%)',
+        'Gs\n(Mg/m³)',
+        'ρs\n(kg/m³)',
+        'UCS qu\n(kPa)'
+      ]
+
+      const drawCompHeader = (topY: number): number => {
+        const hh = 24
+        doc.rect(left, topY, contentW, hh).fill('#f1f5f9').strokeColor('#0f172a').lineWidth(0.75).stroke()
+        let x = left
+        compHeaders.forEach((lbl, i) => {
+          if (i > 0) doc.moveTo(x, topY).lineTo(x, topY + hh).strokeColor('#0f172a').lineWidth(0.45).stroke()
+          drawSummaryCell(doc, lbl, x, topY, compWidths[i], hh, { bold: true, fontSize: 5.7 })
+          x += compWidths[i]
+        })
+        return topY + hh
+      }
+
+      if (curY + 52 > maxTableBottomY) {
+        doc.addPage({ size: 'A4', layout: 'landscape', margin: 24 })
+        drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+        curY = 98
+      }
+
+      doc.font('Helvetica-Bold').fontSize(7.6).fillColor('#0f172a').text(
+        'COMPACTION, CBR, PARTICLE DENSITY & STRENGTH SUMMARY',
+        left,
+        curY,
+        { width: contentW, align: 'left' }
+      )
+      curY += 11
+      let compTableTop = curY
+      curY = drawCompHeader(curY)
+
+      compSamples.forEach((sample, idx) => {
+        const c = sample.computed
+        const rowVals = [
+          String(idx + 1),
+          c.locationLabel,
+          c.materialDescription,
+          fmtSummaryNum(c.mddKgM3, 1),
+          fmtSummaryNum(c.omcPct, 1),
+          fmtSummaryNum(c.cbr98Pct, 1),
+          fmtSummaryNum(c.cbr95Pct, 1),
+          fmtSummaryNum(c.cbr93Pct, 1),
+          fmtSummaryNum(c.reportedCbrPct, 1),
+          fmtSummaryNum(c.swellPct, 2),
+          fmtSummaryNum(c.particleDensityGs, 3),
+          fmtSummaryNum(c.particleDensityKgM3, 1),
+          fmtSummaryNum(c.ucsPeakKpa, 1)
+        ]
+        doc.font('Helvetica').fontSize(5.8)
+        const descH = doc.heightOfString(rowVals[2], { width: compWidths[2] - 4 })
+        const rowH = Math.max(16, Math.min(30, descH + 6))
+
+        if (curY + rowH > maxTableBottomY) {
+          doc.rect(left, compTableTop, contentW, curY - compTableTop).strokeColor('#0f172a').lineWidth(0.9).stroke()
+          doc.addPage({ size: 'A4', layout: 'landscape', margin: 24 })
+          drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+          doc.font('Helvetica-Bold').fontSize(7.6).fillColor('#0f172a').text(
+            'COMPACTION, CBR, PARTICLE DENSITY & STRENGTH SUMMARY (CONTINUED)',
+            left,
+            98
+          )
+          compTableTop = 110
+          curY = drawCompHeader(compTableTop)
+        }
+
+        if (idx % 2 === 1) doc.rect(left, curY, contentW, rowH).fill('#f8fafc')
+        doc.rect(left, curY, contentW, rowH).strokeColor('#0f172a').lineWidth(0.45).stroke()
+        let cx = left
+        rowVals.forEach((val, colIdx) => {
+          const cw = compWidths[colIdx]
+          if (colIdx > 0) doc.moveTo(cx, curY).lineTo(cx, curY + rowH).strokeColor('#0f172a').lineWidth(0.45).stroke()
+          drawSummaryCell(doc, val, cx, curY, cw, rowH, {
+            fontSize: 5.8,
+            bold: colIdx === 0 || colIdx === 8,
+            align: colIdx === 1 || colIdx === 2 ? 'left' : 'center',
+            padX: 2
+          })
+          cx += cw
+        })
+        curY += rowH
+      })
+      doc.rect(left, compTableTop, contentW, curY - compTableTop).strokeColor('#0f172a').lineWidth(0.95).stroke()
+      curY += 10
+    }
+
+    // 3. Optional Field / Non-Soil Tests Table (when consolidated project includes them)
+    const extraTests: { ref: string; type: string; target: string; standard: string; date: string; summary: string; status: string }[] = [
+      ...(p.extraLabTests ?? []).map((t) => ({
+        ref: t.testReference,
+        type: t.testTypeName,
+        target: t.sampleReference,
+        standard: `${t.standardCode}:${t.editionYear}`,
+        date: formatCertificateDate(t.testDate),
+        summary: summarizeNonSoilTestForCertificate(t),
+        status: t.status
+      })),
+      ...(p.extraFieldTests ?? []).map((t) => ({
+        ref: t.testReference,
+        type: t.testTypeName,
+        target: t.boreholeReference ? `${t.locationName} / ${t.boreholeReference}` : t.locationName,
+        standard: `${t.standardCode}:${t.editionYear}`,
+        date: formatCertificateDate(t.testDate),
+        summary: summarizeNonSoilTestForCertificate(t),
+        status: t.status
+      }))
+    ]
+    if (extraTests.length > 0) {
+      const extWidths = [88, 140, 128, 92, 62, 214, 70] // sums to 794 pt
+      const extHeaders = ['Test Ref', 'Test Type', 'Location / Sample', 'Standard', 'Test Date', 'Summary Result', 'Status']
+      const drawExtHeader = (topY: number): number => {
+        const hh = 18
+        doc.rect(left, topY, contentW, hh).fill('#f1f5f9').strokeColor('#0f172a').lineWidth(0.75).stroke()
+        let x = left
+        extHeaders.forEach((lbl, i) => {
+          if (i > 0) doc.moveTo(x, topY).lineTo(x, topY + hh).strokeColor('#0f172a').lineWidth(0.45).stroke()
+          drawSummaryCell(doc, lbl, x, topY, extWidths[i], hh, { bold: true, fontSize: 6.0 })
+          x += extWidths[i]
+        })
+        return topY + hh
+      }
+
+      if (curY + 46 > maxTableBottomY) {
+        doc.addPage({ size: 'A4', layout: 'landscape', margin: 24 })
+        drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+        curY = 98
+      }
+      doc.font('Helvetica-Bold').fontSize(7.6).fillColor('#0f172a').text('ADDITIONAL FIELD & MATERIAL TEST RESULTS', left, curY)
+      curY += 11
+      let extTop = curY
+      curY = drawExtHeader(curY)
+      extraTests.forEach((item, idx) => {
+        const vals = [item.ref, item.type, item.target, item.standard, item.date, item.summary, item.status]
+        const rowH = 16
+        if (curY + rowH > maxTableBottomY) {
+          doc.rect(left, extTop, contentW, curY - extTop).strokeColor('#0f172a').lineWidth(0.9).stroke()
+          doc.addPage({ size: 'A4', layout: 'landscape', margin: 24 })
+          drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+          doc.font('Helvetica-Bold').fontSize(7.6).fillColor('#0f172a').text('ADDITIONAL FIELD & MATERIAL TEST RESULTS (CONTINUED)', left, 98)
+          extTop = 110
+          curY = drawExtHeader(extTop)
+        }
+        if (idx % 2 === 1) doc.rect(left, curY, contentW, rowH).fill('#f8fafc')
+        doc.rect(left, curY, contentW, rowH).strokeColor('#0f172a').lineWidth(0.45).stroke()
+        let cx = left
+        vals.forEach((val, colIdx) => {
+          const cw = extWidths[colIdx]
+          if (colIdx > 0) doc.moveTo(cx, curY).lineTo(cx, curY + rowH).strokeColor('#0f172a').lineWidth(0.45).stroke()
+          drawSummaryCell(doc, val, cx, curY, cw, rowH, {
+            fontSize: 5.8,
+            align: colIdx === 0 || colIdx === 4 || colIdx === 6 ? 'center' : 'left',
+            padX: 3
+          })
+          cx += cw
+        })
+        curY += rowH
+      })
+      doc.rect(left, extTop, contentW, curY - extTop).strokeColor('#0f172a').lineWidth(0.95).stroke()
+      curY += 10
+    }
+
+    // 4. Keys Legend Section (matching Summary Sheet)
+    const leftKeys: [string, string][] = [
+      ['LL', 'Liquid Limit'],
+      ['PL', 'Plastic Limit'],
+      ['PI', 'Plasticity Index'],
+      ['LS', 'Linear Shrinkage'],
+      ['GM', 'Grading Modulus'],
+      ['NMC', 'Natural Moisture Content']
+    ]
+    const rightKeys: [string, string][] = [
+      ...p.data.uscsLegend.map((u) => [u.symbol, u.groupName] as [string, string]),
+      ['SP', 'Shrinkage Product'],
+      ['PM', 'Plastic Modulus'],
+      ['BD', 'Bulk Density'],
+      ['USCS', 'Unified Soil Classification System'],
+      ...(p.data.hasCompactionOrStrengthData
+        ? ([
+            ['MDD', 'Maximum Dry Density'],
+            ['OMC', 'Optimum Moisture Content']
+          ] as [string, string][])
+        : [])
+    ]
+    const keyRowsCount = Math.max(leftKeys.length, rightKeys.length)
+    const keysHeight = 14 + keyRowsCount * 9.5 + 8
+    const footerHeight = 122
+
+    if (curY + keysHeight + footerHeight > doc.page.height - 20) {
+      doc.addPage({ size: 'A4', layout: 'landscape', margin: 24 })
+      drawCertificateLetterhead(doc, p.settings, left, right, contentW)
+      curY = 102
+    }
+
+    doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text('Keys:', left + 18, curY)
+    curY += 11
+    for (let i = 0; i < keyRowsCount; i++) {
+      const lk = leftKeys[i]
+      const rk = rightKeys[i]
+      if (lk) {
+        doc.font('Helvetica-Bold').fontSize(6.5).fillColor('#0f172a').text(lk[0], left + 18, curY, { width: 32 })
+        doc.font('Helvetica').fontSize(6.5).fillColor('#334155').text(lk[1], left + 52, curY, { width: 190 })
+      }
+      if (rk) {
+        doc.font('Helvetica-Bold').fontSize(6.5).fillColor('#0f172a').text(rk[0], left + 275, curY, { width: 42 })
+        doc.font('Helvetica').fontSize(6.5).fillColor('#334155').text(rk[1], left + 320, curY, { width: 340 })
+      }
+      curY += 9.5
+    }
+
+    // 5. Sign-Off, Disclaimers & End Bar
+    const sigY = Math.max(curY + 8, doc.page.height - 134)
+    const signers = [
+      {
+        title: 'Laboratory Analyst',
+        name: p.signOff.preparedBy || '—',
+        cx: left + 115,
+        sig: p.signOff.preparedBySignature,
+        stamp: null
+      },
+      {
+        title: 'Quality Manager',
+        name: p.signOff.approvedBy || p.signOff.checkedBy || 'Pending approval',
+        cx: right - 115,
+        sig: p.signOff.approvedBySignature || p.signOff.checkedBySignature,
+        stamp: p.signOff.approvedBy ? p.signOff.approvedByStamp || p.signOff.laboratoryStamp : null
+      }
+    ]
+    for (const signer of signers) {
+      const blockW = 180
+      const bx = signer.cx - blockW / 2
+      doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text(signer.title, bx, sigY, { width: blockW, align: 'center' })
+      if (prof.showSignatures) {
+        drawDataUrlImage(doc, signer.sig, signer.cx - 46, sigY + 9, 92, 22)
+      }
+      if (prof.showStamp) {
+        drawDataUrlImage(doc, signer.stamp, signer.cx + 46, sigY - 4, 48, 48)
+      }
+      doc.moveTo(signer.cx - 48, sigY + 32).lineTo(signer.cx + 48, sigY + 32).strokeColor('#334155').lineWidth(0.55).stroke()
+      doc.font('Helvetica-Bold').fontSize(7.0).fillColor('#0f172a').text(signer.name, bx, sigY + 36, { width: blockW, align: 'center' })
+    }
+
+    const notesY = sigY + 50
+    doc.font('Helvetica-Bold').fontSize(6.5).fillColor('#0f172a').text('NOTES:', left + 18, notesY)
+    doc.font('Helvetica').fontSize(6.3).fillColor('#334155').text(prof.disclaimer1, left + 18, notesY + 8, { width: contentW - 36 })
+    doc.text(prof.disclaimer2, left + 18, notesY + 16, { width: contentW - 36 })
+    if (p.signOff.notes) {
+      doc.text(`Revision notes: ${p.signOff.notes}`, left + 18, notesY + 24, { width: contentW - 36 })
+    }
+
+    const endY = doc.page.height - 30
+    doc.font('Helvetica').fontSize(6.2).fillColor('#64748b').text(`Generated with MyLab · ${prof.name}`, left, endY, {
+      width: 260,
+      align: 'left'
+    })
+    doc.font('Helvetica-Bold').fontSize(7.4).fillColor('#0f172a').text('**END OF TEST REPORT**', left, endY - 1, {
+      width: contentW,
+      align: 'center'
+    })
+    if (prof.accreditationInfo) {
+      doc.font('Helvetica-Bold').fontSize(7.2).fillColor('#0f172a').text(prof.accreditationInfo, left, endY - 1, {
+        width: contentW,
+        align: 'right'
+      })
+    }
+
     doc.end()
   })
 }
@@ -3109,6 +3564,45 @@ export function renderIndividualLabPdf(p: IndividualLabReportPayload): Promise<B
   if (p.test.testTypeCode === 'CUBE_CRUSHING') {
     return renderConcreteCubeCertificatePdf(p)
   }
+  if (LAB_TEST_SUBCATEGORIES[p.test.testTypeCode] === 'SOIL') {
+    const sampleStub: SampleRecord = p.sampleRecord ?? {
+      id: p.test.sampleId,
+      projectId: p.project.id,
+      projectReference: p.project.reference,
+      projectName: p.project.name,
+      reference: p.sampleReference,
+      locationId: p.test.locationId ?? null,
+      locationName: p.test.locationName ?? null,
+      boreholeId: null,
+      boreholeReference: p.test.boreholeReference ?? null,
+      sampleType: 'BULK',
+      depthFromM: p.test.depthFromM ?? null,
+      depthToM: p.test.depthToM ?? null,
+      dateSampled: p.sampleReceivedAt ?? null,
+      sampledById: null,
+      sampledByName: p.sampleSampledBy ?? null,
+      receivedAt: p.sampleReceivedAt ?? null,
+      description: p.test.sampleDescription ?? '',
+      storageLocation: '',
+      status: 'TESTED',
+      createdAt: p.test.updatedAt
+    }
+    const data = buildSoilSummaryData([p.test], [sampleStub], { approvedOnly: false })
+    return renderSoilSummaryPdf({
+      settings: p.settings,
+      project: p.project,
+      clientName: p.clientName,
+      clientAddress: p.clientAddress,
+      clientContact: p.clientContact,
+      certificateNo: p.certificateNo,
+      testMethod: p.testMethod || `${p.test.standardCode}:${p.test.editionYear}`,
+      quantityReceived: p.quantityReceived,
+      sampler: p.sampler || p.sampleSampledBy || undefined,
+      sampleReceptionDate: p.sampleReceptionDate || p.sampleReceivedAt,
+      data,
+      signOff: p.signOff
+    })
+  }
   return renderToBuffer((doc) => {
     drawHeader(doc, p.settings, `${p.test.testTypeName} Report`, p.signOff)
     sectionTitle(doc, 'Project & Test Identification')
@@ -3152,177 +3646,29 @@ export function renderIndividualFieldPdf(p: IndividualFieldReportPayload): Promi
 }
 
 export function renderConsolidatedProjectPdf(p: ConsolidatedReportPayload): Promise<Buffer> {
-  return renderToBuffer((doc) => {
-    drawHeader(doc, p.settings, `Consolidated Project Report — ${p.project.reference}`, p.signOff)
-    sectionTitle(doc, 'Project Overview')
-    drawKeyValueGrid(doc, [
-      ['Project name', p.project.name],
-      ['Project reference', p.project.reference],
-      ['Client', p.clientName],
-      ['Project type', p.project.projectType],
-      ['Location', p.project.location],
-      ['Status', p.project.status],
-      ['Start / Completion', `${p.project.startDate ?? '—'} → ${p.project.completionDate ?? '—'}`],
-      ['Consulting engineer', p.project.consultingEngineerName ?? '—'],
-      ['Data Basis', p.approvedOnly ? 'Approved Project Data Only' : 'All Calculated Project Data']
-    ])
+  const data = buildSoilSummaryData(p.labTests, p.samples, { approvedOnly: p.approvedOnly ?? false })
+  const soilSampleIds = new Set(data.samples.map((s) => s.sampleId))
+  const extraLabTests = p.labTests.filter(
+    (t) =>
+      LAB_TEST_SUBCATEGORIES[t.testTypeCode] !== 'SOIL' &&
+      !(t.testTypeCode === 'CA_BULK_DENSITY_VOIDS' && soilSampleIds.has(t.sampleId))
+  )
 
-    if (
-      p.project.scopeOfWork ||
-      p.project.clientRequirements ||
-      (p.project.applicableStandards && p.project.applicableStandards.length > 0) ||
-      p.project.projectSpecifications
-    ) {
-      sectionTitle(doc, 'Scope of Investigation, Standards & Specifications')
-      drawKeyValueGrid(doc, [
-        ['Scope of Work', p.project.scopeOfWork || '—'],
-        ['Client Requirements', p.project.clientRequirements || '—'],
-        ['Applicable Standards', p.project.applicableStandards?.length ? p.project.applicableStandards.join(', ') : '—'],
-        ['Project Specifications', p.project.projectSpecifications || '—']
-      ])
-    }
-
-    sectionTitle(doc, 'Site Locations & Boreholes')
-    if (p.locations.length === 0) {
-      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text('No site locations registered.', 42)
-    } else {
-      drawTable(
-        doc,
-        ['Location', 'Elevation (m)', 'Boreholes', 'Samples', 'Description'],
-        p.locations.map((l) => [l.name, l.elevationM != null ? l.elevationM.toFixed(2) : '—', String(l.boreholeCount), String(l.sampleCount), l.description || '—'])
-      )
-    }
-    if (p.boreholes.length > 0) {
-      drawTable(
-        doc,
-        ['Borehole', 'Location', 'Depth (m)', 'Groundwater (m)', 'Method'],
-        p.boreholes.map((b) => [b.reference, b.locationName, b.depthM.toFixed(2), b.groundwaterDepthM != null ? b.groundwaterDepthM.toFixed(2) : '—', b.drillingMethod || '—'])
-      )
-    }
-
-    sectionTitle(doc, 'Sample Register')
-    if (p.samples.length === 0) {
-      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text('No samples registered.', 42)
-    } else {
-      drawTable(
-        doc,
-        ['Sample Ref', 'Type', 'Location / Borehole', 'Origin Field Test', 'Depth (m)', 'Status'],
-        p.samples.map((s) => [
-          s.reference,
-          s.sampleType,
-          s.boreholeReference ?? s.locationName ?? '—',
-          s.originFieldTestRef ?? '—',
-          s.depthFromM != null && s.depthToM != null ? `${s.depthFromM}–${s.depthToM}` : '—',
-          s.status
-        ])
-      )
-    }
-
-    sectionTitle(doc, 'Combined USCS Soil Classifications (ASTM D2487)')
-    if (p.analysis.uscsClassifications.length === 0) {
-      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text('No combined USCS classifications available.', 42)
-    } else {
-      drawTable(
-        doc,
-        ['Sample', 'Sieve / Atterberg', '% < 0.075mm', 'LL / PI', 'USCS Symbol', 'Group Name'],
-        p.analysis.uscsClassifications.map((u) => [
-          u.sampleReference,
-          `${u.sieveTestRef ?? '—'} / ${u.atterbergTestRef ?? '—'}`,
-          u.pctPassing075 != null ? `${u.pctPassing075.toFixed(1)}%` : '—',
-          u.nonPlastic ? 'NP' : u.liquidLimitPct != null ? `${u.liquidLimitPct}/${u.plasticityIndexPct}` : '—',
-          u.symbol ?? 'INCOMPLETE',
-          u.groupName
-        ])
-      )
-    }
-
-    sectionTitle(doc, 'Specification Compliance Checks')
-    if (p.analysis.specEvaluations.length === 0) {
-      doc.font('Helvetica').fontSize(8.5).fillColor('#64748b').text('No specification evaluations recorded.', 42)
-    } else {
-      drawTable(
-        doc,
-        ['Specification', 'Test Ref', 'Parameter', 'Range', 'Actual', 'Result'],
-        p.analysis.specEvaluations.map((e) => [
-          e.specName,
-          e.testReference,
-          e.parameterKey,
-          `${e.minValue ?? '−∞'} to ${e.maxValue ?? '+∞'} ${e.units}`,
-          e.actualValue != null ? `${e.actualValue} ${e.units}` : '—',
-          e.status
-        ])
-      )
-    }
-
-    if (p.analysis.interpretations.length > 0) {
-      sectionTitle(doc, 'Engineering Interpretations')
-      for (const interp of p.analysis.interpretations) {
-        ensureSpace(doc, 32)
-        doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#0f172a').text(`${interp.interpretedByName ?? 'Engineer'} (${interp.interpretedAt.slice(0, 10)}):`, 42)
-        doc.font('Helvetica').fontSize(8.5).fillColor('#334155').text(interp.summary, 42, doc.y, { width: doc.page.width - 84 })
-        if (interp.recommendation) {
-          doc.font('Helvetica-Oblique').fontSize(8).fillColor('#475569').text(`Recommendation: ${interp.recommendation}`, 42, doc.y, { width: doc.page.width - 84 })
-        }
-        doc.moveDown(0.3)
-      }
-    }
-
-    for (const lt of p.labTests) {
-      doc.addPage()
-      drawHeader(doc, p.settings, `Appendix — ${lt.testReference} (${lt.testTypeName})`, p.signOff)
-      drawKeyValueGrid(doc, [
-        ['Sample', lt.sampleReference],
-        ['Standard', `${lt.standardCode}:${lt.editionYear}`],
-        ['Status', lt.status],
-        ['Test date', lt.testDate ?? '—']
-      ])
-      renderLabBody(doc, lt)
-    }
-
-    for (const ft of p.fieldTests) {
-      doc.addPage()
-      drawHeader(doc, p.settings, `Appendix — ${ft.testReference} (${ft.testTypeName})`, p.signOff)
-      drawKeyValueGrid(doc, [
-        ['Location / Borehole', `${ft.locationName}${ft.boreholeReference ? ` / ${ft.boreholeReference}` : ''}`],
-        ['Standard', `${ft.standardCode}:${ft.editionYear}`],
-        ['Status', ft.status],
-        ['Test date', ft.testDate ?? '—']
-      ])
-      renderFieldBody(doc, ft)
-    }
-
-    if (p.qaApprovals && p.qaApprovals.length > 0) {
-      sectionTitle(doc, 'Quality Assurance & Approval Records')
-      drawTable(
-        doc,
-        ['Category', 'Test ID', 'Action', 'Resulting Status', 'Acted By', 'Date / Comments'],
-        p.qaApprovals.slice(0, 25).map((a) => [
-          a.testCategory,
-          String(a.testId),
-          a.action,
-          a.toStatus,
-          a.actedByName,
-          `${a.actedAt.slice(0, 10)}${a.comments ? ` — ${a.comments}` : ''}`
-        ])
-      )
-    }
-
-    if (p.attachments && p.attachments.length > 0) {
-      sectionTitle(doc, 'Appendices & Project Attachments')
-      drawTable(
-        doc,
-        ['File Name', 'Target', 'Description', 'Uploaded By', 'SHA-256 (prefix)'],
-        p.attachments.map((att) => [
-          att.fileName,
-          att.entityLabel,
-          att.description || '—',
-          att.uploadedByName ?? '—',
-          att.sha256.slice(0, 12)
-        ])
-      )
-    }
-
-    drawSignOffBlock(doc, p.signOff, p.settings)
-    stampFooters(doc, p.signOff, p.settings)
+  return renderSoilSummaryPdf({
+    settings: p.settings,
+    project: p.project,
+    clientName: p.clientName,
+    clientAddress: p.clientAddress,
+    clientContact: p.clientContact,
+    certificateNo: p.certificateNo,
+    testMethod: p.testMethod,
+    quantityReceived: p.quantityReceived,
+    sampler: p.sampler,
+    sampleReceptionDate: p.sampleReceptionDate,
+    data,
+    extraLabTests,
+    extraFieldTests: p.fieldTests,
+    approvedOnly: p.approvedOnly,
+    signOff: p.signOff
   })
 }

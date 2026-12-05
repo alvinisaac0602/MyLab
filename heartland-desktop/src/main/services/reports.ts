@@ -335,9 +335,16 @@ export async function generateReport(
     preparedBy = selectedTests[0]?.technicianName || actor.fullName
     checkedBy = project.consultingEngineerName ?? ''
     approvedBy = approvals[0]?.actedByName ?? ''
-    defaultTitle = `${project.reference} — Soil Laboratory Summary`
+    defaultTitle = `${d.certificateNo?.trim() || project.reference} — Soil Test Report`
   } else {
-    defaultTitle = `${project.reference} — Consolidated Engineering Report`
+    const isApproved = (s: string) => s === 'APPROVED' || s === 'RELEASED'
+    const labApprovals = listLabTests(db, actor, { projectId: d.projectId })
+      .filter((t) => t.hasCurrentResult && (!d.approvedOnly || isApproved(t.status)))
+      .flatMap((t) => getApprovalHistory(db, actor, { testCategory: 'LAB', testId: t.id }))
+      .filter((a) => a.action === 'APPROVED' || a.action === 'RELEASED')
+      .sort((a, b) => b.actedAt.localeCompare(a.actedAt))
+    approvedBy = labApprovals[0]?.actedByName ?? ''
+    defaultTitle = `${d.certificateNo?.trim() || project.reference} — Project Test Report`
   }
 
   // Determine report row & next revision number before rendering PDF so header stamps match DB row
@@ -384,6 +391,7 @@ export async function generateReport(
   if (d.reportKind === 'INDIVIDUAL_LAB') {
     const test = getLabTest(db, actor, d.targetId!)
     const meta = loadClientAndSampleMeta(db, project.clientId, test.sampleId)
+    const sampleRecord = listSamples(db, actor, { projectId: d.projectId }).find((s) => s.id === test.sampleId)
     pdfBuffer = await renderIndividualLabPdf({
       settings,
       project,
@@ -391,8 +399,14 @@ export async function generateReport(
       clientAddress: meta.clientAddress,
       clientContact: meta.clientContact,
       sampleReference: test.sampleReference,
+      sampleRecord,
       sampleReceivedAt: meta.sampleReceivedAt,
       sampleSampledBy: meta.sampleSampledBy,
+      certificateNo: d.certificateNo,
+      testMethod: d.testMethod,
+      quantityReceived: d.quantityReceived,
+      sampler: d.sampler,
+      sampleReceptionDate: d.sampleReceptionDate || null,
       test,
       signOff
     })
@@ -444,6 +458,11 @@ export async function generateReport(
       clientName: project.clientName,
       clientAddress: soilSummary.clientAddress,
       clientContact: soilSummary.clientContact,
+      certificateNo: d.certificateNo,
+      testMethod: d.testMethod,
+      quantityReceived: d.quantityReceived,
+      sampler: d.sampler,
+      sampleReceptionDate: d.sampleReceptionDate || null,
       data: soilSummary.data,
       signOff
     })
@@ -452,6 +471,7 @@ export async function generateReport(
     const boreholes = listBoreholes(db, actor, { projectId: d.projectId })
     const samples = listSamples(db, actor, { projectId: d.projectId })
     const analysis = getProjectAnalysis(db, actor, d.projectId, { approvedOnly: d.approvedOnly })
+    const meta = loadClientAndSampleMeta(db, project.clientId)
     const isApproved = (s: string) => s === 'APPROVED' || s === 'RELEASED'
     const labSummaries = listLabTests(db, actor, { projectId: d.projectId }).filter(
       (t) => t.hasCurrentResult && (!d.approvedOnly || isApproved(t.status))
@@ -483,6 +503,13 @@ export async function generateReport(
       settings,
       project,
       clientName: project.clientName,
+      clientAddress: meta.clientAddress,
+      clientContact: meta.clientContact,
+      certificateNo: d.certificateNo,
+      testMethod: d.testMethod,
+      quantityReceived: d.quantityReceived,
+      sampler: d.sampler,
+      sampleReceptionDate: d.sampleReceptionDate || null,
       locations,
       boreholes,
       samples,
