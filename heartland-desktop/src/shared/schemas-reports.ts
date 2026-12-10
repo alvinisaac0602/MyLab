@@ -12,6 +12,8 @@ export const reportGenerateSchema = z.object({
   reportKind: z.enum(REPORT_KINDS),
   targetId: id.nullable().optional().default(null),
   approvedOnly: z.boolean().optional().default(false),
+  specificationSetId: id.nullable().optional().default(null),
+  assessmentId: id.nullable().optional().default(null),
   title: z.string().trim().max(180).default(''),
   notes: z.string().trim().max(1000).default(''),
   certificateNo: z.string().trim().max(80).optional().default(''),

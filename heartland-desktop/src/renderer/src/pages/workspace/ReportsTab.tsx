@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CheckCircle2, Download, ExternalLink, Eye, FilePlus2, FileText, RefreshCw } from 'lucide-react'
 import type { FieldTestSummary } from '@shared/field'
 import type { LabTestSummary } from '@shared/lab'
+import type { EngineeringAssessmentRecord, SpecificationSetRecord } from '@shared/engineeringAnalysis'
 import type { ProjectDetail } from '@shared/types'
 import { REPORT_KINDS, REPORT_KIND_LABELS, type ReportKind, type ReportRecord, type ReportRevisionRecord } from '@shared/reports'
 import { call } from '../../api'
@@ -12,17 +13,25 @@ import { Alert, ConfirmDialog, EmptyState, Field, Modal, Spinner, StatusBadge, f
 
 export function GenerateReportModal({
   projectId,
+  defaultKind = 'SOIL_SUMMARY',
+  defaultSpecSetId = null,
+  defaultApprovedOnly = true,
   onClose,
   onGenerated
 }: {
   projectId: number
+  defaultKind?: ReportKind
+  defaultSpecSetId?: number | null
+  defaultApprovedOnly?: boolean
   onClose: () => void
   onGenerated: (report: ReportRecord) => void
 }) {
   const toast = useToast()
-  const [reportKind, setReportKind] = useState<ReportKind>('SOIL_SUMMARY')
+  const [reportKind, setReportKind] = useState<ReportKind>(defaultKind)
   const [targetId, setTargetId] = useState<string>('')
-  const [approvedOnly, setApprovedOnly] = useState(true)
+  const [approvedOnly, setApprovedOnly] = useState(defaultApprovedOnly)
+  const [specificationSetId, setSpecificationSetId] = useState<string>(defaultSpecSetId != null ? String(defaultSpecSetId) : '')
+  const [assessmentId, setAssessmentId] = useState<string>('')
   const [title, setTitle] = useState('')
   const [notes, setNotes] = useState('')
   const [certificateNo, setCertificateNo] = useState('')
@@ -35,6 +44,14 @@ export function GenerateReportModal({
 
   const { data: labTests } = useAsync(() => call<LabTestSummary[]>('lab:list', { projectId }), [projectId])
   const { data: fieldTests } = useAsync(() => call<FieldTestSummary[]>('field:list', { projectId }), [projectId])
+  const { data: specSets } = useAsync(
+    () => call<SpecificationSetRecord[]>('analysis:specSets:list', { projectId }),
+    [projectId]
+  )
+  const { data: assessments } = useAsync(
+    () => call<EngineeringAssessmentRecord[]>('analysis:assessments:list', { projectId }),
+    [projectId]
+  )
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -50,7 +67,10 @@ export function GenerateReportModal({
         projectId,
         reportKind,
         targetId: needsTarget ? Number(targetId) : null,
-        approvedOnly: reportKind === 'CONSOLIDATED_PROJECT' ? approvedOnly : false,
+        approvedOnly: reportKind === 'CONSOLIDATED_PROJECT' || reportKind === 'ENGINEERING_ANALYSIS' ? approvedOnly : false,
+        specificationSetId:
+          reportKind === 'ENGINEERING_ANALYSIS' && specificationSetId ? Number(specificationSetId) : null,
+        assessmentId: reportKind === 'ENGINEERING_ANALYSIS' && assessmentId ? Number(assessmentId) : null,
         title: title.trim() || undefined,
         notes: notes.trim() || undefined,
         certificateNo: certificateNo.trim() || undefined,
@@ -160,6 +180,52 @@ export function GenerateReportModal({
           <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
             Generates the Summary Sheet <strong>TEST REPORT</strong> certificate combining QA-approved PSD (75–0.075 mm), Atterberg (LL/PL/PI/LS/PM/SP), BD, NMC, USCS, plus Compaction/CBR/Particle Density when tested.
           </p>
+        )}
+
+        {reportKind === 'ENGINEERING_ANALYSIS' && (
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+            <p className="text-xs text-slate-700">
+              Generates a technical Engineering Analysis report synthesizing material compliance, site-wide variations, engineering charts, unsuitable material flags, investigation gaps, and authorised engineer assessment sign-off.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Specification Set" hint="Applies project or global standard limits">
+                <select
+                  className="input bg-white"
+                  value={specificationSetId}
+                  onChange={(e) => setSpecificationSetId(e.target.value)}
+                >
+                  <option value="">Default (All applicable limits)</option>
+                  {(specSets ?? []).map((ss) => (
+                    <option key={ss.id} value={ss.id}>
+                      {ss.name} ({ss.projectId == null ? 'Global' : 'Project'})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Engineering Assessment" hint="Defaults to latest approved / project-wide">
+                <select
+                  className="input bg-white"
+                  value={assessmentId}
+                  onChange={(e) => setAssessmentId(e.target.value)}
+                >
+                  <option value="">Auto-select preferred assessment</option>
+                  {(assessments ?? []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title} [{a.status}]
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <label className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={approvedOnly}
+                onChange={(e) => setApprovedOnly(e.target.checked)}
+              />
+              <span>Include strictly QA-approved field &amp; laboratory test results only</span>
+            </label>
+          </div>
         )}
 
         {(reportKind === 'SOIL_SUMMARY' || reportKind === 'CONSOLIDATED_PROJECT' || reportKind === 'INDIVIDUAL_LAB') && (

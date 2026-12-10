@@ -28,6 +28,9 @@ import { enqueueSyncEvent } from './sync'
 import { buildCoarseAggregateCertificateData, type CoarseAggregateCertificateData } from '../reports/coarseAggregateCertificate'
 import { buildFineAggregateCertificateData, type FineAggregateCertificateData } from '../reports/fineAggregateCertificate'
 import { buildSoilSummaryData, type SoilSummaryData } from '../reports/soilSummary'
+import { getEngineeringAnalysisReportData } from './engineeringAnalysis'
+import type { EngineeringAnalysisReportPayload } from '@shared/engineeringAnalysis'
+import { renderEngineeringAnalysisPdf } from '../reports/engineeringAnalysisReport'
 import {
   renderCoarseAggregateCertificatePdf,
   renderConcreteCubeCertificatePdf,
@@ -216,6 +219,11 @@ export async function generateReport(
     clientAddress: string
     clientContact: string
   } | null = null
+  let engineeringAnalysisReport: {
+    data: EngineeringAnalysisReportPayload
+    clientAddress: string
+    clientContact: string
+  } | null = null
 
   if (d.reportKind === 'INDIVIDUAL_LAB') {
     if (!d.targetId) throw new AppError('VALIDATION', 'Select a laboratory test for an individual lab report')
@@ -336,6 +344,31 @@ export async function generateReport(
     checkedBy = project.consultingEngineerName ?? ''
     approvedBy = approvals[0]?.actedByName ?? ''
     defaultTitle = `${d.certificateNo?.trim() || project.reference} — Soil Test Report`
+  } else if (d.reportKind === 'ENGINEERING_ANALYSIS') {
+    const data = getEngineeringAnalysisReportData(db, actor, {
+      projectId: d.projectId,
+      approvedOnly: d.approvedOnly,
+      specificationSetId: d.specificationSetId ?? null,
+      assessmentId: d.assessmentId ?? null
+    })
+    const totalAnalyzedTests = data.materialSummaries
+      .filter((c) => c.category !== 'ROAD_MATERIALS')
+      .reduce((acc, c) => acc + c.testCount, 0)
+    if (totalAnalyzedTests === 0 && !data.selectedAssessment) {
+      throw new AppError(
+        'VALIDATION',
+        'No calculated test results or engineering assessments are available to generate an Engineering Analysis report'
+      )
+    }
+
+    engineeringAnalysisReport = {
+      data,
+      ...loadClientAndSampleMeta(db, project.clientId)
+    }
+    preparedBy = data.selectedAssessment?.preparedByName?.trim() || actor.fullName
+    checkedBy = data.selectedAssessment?.reviewedByName?.trim() || project.consultingEngineerName || ''
+    approvedBy = data.selectedAssessment?.approvedByName?.trim() || ''
+    defaultTitle = `${d.certificateNo?.trim() || project.reference} — Engineering Analysis & Technical Assessment Report`
   } else {
     const isApproved = (s: string) => s === 'APPROVED' || s === 'RELEASED'
     const labApprovals = listLabTests(db, actor, { projectId: d.projectId })
@@ -464,6 +497,19 @@ export async function generateReport(
       sampler: d.sampler,
       sampleReceptionDate: d.sampleReceptionDate || null,
       data: soilSummary.data,
+      signOff
+    })
+  } else if (d.reportKind === 'ENGINEERING_ANALYSIS') {
+    if (!engineeringAnalysisReport) {
+      throw new AppError('INTERNAL', 'Engineering analysis report data was not prepared')
+    }
+    pdfBuffer = await renderEngineeringAnalysisPdf({
+      settings,
+      project,
+      clientName: project.clientName,
+      clientAddress: engineeringAnalysisReport.clientAddress,
+      clientContact: engineeringAnalysisReport.clientContact,
+      data: engineeringAnalysisReport.data,
       signOff
     })
   } else {

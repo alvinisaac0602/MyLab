@@ -4,7 +4,8 @@ export const REPORT_KINDS = [
   'CONSOLIDATED_PROJECT',
   'COARSE_AGGREGATE_CERTIFICATE',
   'FINE_AGGREGATE_CERTIFICATE',
-  'SOIL_SUMMARY'
+  'SOIL_SUMMARY',
+  'ENGINEERING_ANALYSIS'
 ] as const
 export type ReportKind = (typeof REPORT_KINDS)[number]
 
@@ -14,7 +15,8 @@ export const REPORT_KIND_LABELS: Record<ReportKind, string> = {
   CONSOLIDATED_PROJECT: 'Project Test Report / Certificate (Summary Sheet)',
   COARSE_AGGREGATE_CERTIFICATE: 'Coarse Aggregate Test Certificate',
   FINE_AGGREGATE_CERTIFICATE: 'Fine Aggregate Test Certificate',
-  SOIL_SUMMARY: 'Soil Test Report / Certificate (Summary Sheet)'
+  SOIL_SUMMARY: 'Soil Test Report / Certificate (Summary Sheet)',
+  ENGINEERING_ANALYSIS: 'Engineering Analysis & Technical Assessment Report'
 }
 
 export type ReportRevisionStatus = 'DRAFT' | 'ISSUED' | 'SUPERSEDED'

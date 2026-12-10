@@ -1571,6 +1571,32 @@ BEGIN SELECT RAISE(ABORT, 'engineering_assessment_reviews is append-only'); END;
 CREATE TRIGGER eng_assess_reviews_no_delete BEFORE DELETE ON engineering_assessment_reviews
 BEGIN SELECT RAISE(ABORT, 'engineering_assessment_reviews is append-only'); END;
 `
+  },
+  {
+    version: 22,
+    name: 'engineering analysis report kind',
+    disableForeignKeys: true,
+    sql: `
+CREATE TABLE reports_new (
+  id               INTEGER PRIMARY KEY,
+  project_id       INTEGER NOT NULL REFERENCES projects(id),
+  report_kind      TEXT NOT NULL CHECK (report_kind IN ('INDIVIDUAL_LAB','INDIVIDUAL_FIELD','CONSOLIDATED_PROJECT','COARSE_AGGREGATE_CERTIFICATE','FINE_AGGREGATE_CERTIFICATE','SOIL_SUMMARY','ENGINEERING_ANALYSIS')),
+  target_id        INTEGER,
+  report_reference TEXT NOT NULL COLLATE NOCASE,
+  title            TEXT NOT NULL,
+  created_by       INTEGER REFERENCES users(id),
+  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (project_id, report_reference)
+);
+
+INSERT INTO reports_new (id, project_id, report_kind, target_id, report_reference, title, created_by, created_at)
+SELECT id, project_id, report_kind, target_id, report_reference, title, created_by, created_at
+FROM reports;
+
+DROP TABLE reports;
+ALTER TABLE reports_new RENAME TO reports;
+CREATE INDEX idx_reports_project ON reports(project_id);
+`
   }
 ]
 

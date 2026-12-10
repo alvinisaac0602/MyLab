@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardList,
+  FileText,
   Layers,
   Loader2,
   MapPin,
@@ -18,9 +19,12 @@ import type {
   EngineeringAnalysisWorkspaceData,
   EngineeringAssessmentRecord
 } from '@shared/engineeringAnalysis'
+import type { ReportRecord, ReportRevisionRecord } from '@shared/reports'
 import { call } from '../../api'
 import { useAuth } from '../../auth'
 import { useAsync } from '../../hooks'
+import { GenerateReportModal } from '../../pages/workspace/ReportsTab'
+import { ReportPreviewModal } from '../ReportPreviewModal'
 import { Alert, ConfirmDialog, Field, Modal, Spinner, StatusBadge, fmtDate, useToast } from '../ui'
 import { CoarseAggregateAnalysisPanel, FineAggregateAnalysisPanel } from './AggregateAnalysisPanel'
 import { CementReadinessPanel, ConcreteAnalysisPanel } from './ConcreteAnalysisPanel'
@@ -373,6 +377,8 @@ export function AnalysisWorkspace({
   const [sampleId, setSampleId] = useState<number | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<AnalysisMaterialCategory | 'ALL'>('ALL')
   const [showSpecsModal, setShowSpecsModal] = useState(false)
+  const [showReportModal, setShowReportModal] = useState(false)
+  const [reportPreview, setReportPreview] = useState<{ report: ReportRecord; revision: ReportRevisionRecord } | null>(null)
   const [assessModal, setAssessModal] = useState<{
     initial?: EngineeringAssessmentRecord
     prefill?: Partial<ProjectAssessmentDraftSeed>
@@ -381,6 +387,7 @@ export function AnalysisWorkspace({
 
   const canReview = can('results.review') && !readOnly
   const canApprove = can('results.approve') && !readOnly
+  const canGenerateReport = can('reports.generate') && !readOnly
 
   const { data, error, reload } = useAsync(
     () =>
@@ -479,6 +486,11 @@ export function AnalysisWorkspace({
           <button type="button" className="btn-secondary btn-sm" onClick={() => setShowSpecsModal(true)}>
             <Settings2 className="h-3.5 w-3.5" /> Configure Specifications
           </button>
+          {canGenerateReport && (
+            <button type="button" className="btn-secondary btn-sm" onClick={() => setShowReportModal(true)}>
+              <FileText className="h-3.5 w-3.5" /> Generate Analysis PDF
+            </button>
+          )}
           {canReview && (
             <button type="button" className="btn-primary btn-sm" onClick={() => setAssessModal({})}>
               <Plus className="h-3.5 w-3.5" /> New Assessment
@@ -880,6 +892,29 @@ export function AnalysisWorkspace({
           readOnly={readOnly}
           onClose={() => setInspectAssessmentId(null)}
           onChanged={reload}
+        />
+      )}
+
+      {showReportModal && (
+        <GenerateReportModal
+          projectId={projectId}
+          defaultKind="ENGINEERING_ANALYSIS"
+          defaultSpecSetId={data.selectedSpecificationSetId}
+          defaultApprovedOnly={data.approvedOnly}
+          onClose={() => setShowReportModal(false)}
+          onGenerated={(r) => {
+            setShowReportModal(false)
+            if (r.revisions[0]) setReportPreview({ report: r, revision: r.revisions[0] })
+          }}
+        />
+      )}
+
+      {reportPreview && (
+        <ReportPreviewModal
+          reportReference={reportPreview.report.reportReference}
+          reportTitle={reportPreview.report.title}
+          revision={reportPreview.revision}
+          onClose={() => setReportPreview(null)}
         />
       )}
     </div>
