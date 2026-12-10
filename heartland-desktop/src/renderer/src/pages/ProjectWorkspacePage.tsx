@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -32,6 +33,7 @@ import { recordRecentProject } from './ProjectsPage'
 import { ProjectFormModal } from './workspace/ProjectFormModal'
 import { ProjectTestsTab } from './workspace/ProjectTestsTab'
 import { ProjectEquipmentTab } from './workspace/ProjectEquipmentTab'
+import { AnalysisWorkspace } from '../components/analysis/AnalysisWorkspace'
 import { AddProjectTestModal, type SelectedTestChoice } from './workspace/AddProjectTestModal'
 import { ReportsTab } from './workspace/ReportsTab'
 import { LocationsTab } from './workspace/LocationsTab'
@@ -46,7 +48,7 @@ import { ActivityDetailModal } from './workspace/workflow/ActivityDetailModal'
 import { FieldTestCreateModal } from './field/FieldTestCreateModal'
 import { LabTestCreateModal } from './lab/LabTestCreateModal'
 
-type PrimarySectionId = 'tests' | 'equipment' | 'reports'
+type PrimarySectionId = 'tests' | 'analysis' | 'equipment' | 'reports'
 type AdvancedToolId = 'locations' | 'boreholes' | 'samples' | 'documents' | 'workflow7' | 'activity'
 
 const ADVANCED_TOOL_LABELS: Record<AdvancedToolId, string> = {
@@ -68,7 +70,7 @@ export function ProjectWorkspacePage() {
 
   const initialTabParam = searchParams.get('tab')
   const [activeSection, setActiveSection] = useState<PrimarySectionId>(
-    initialTabParam === 'equipment' || initialTabParam === 'reports'
+    initialTabParam === 'analysis' || initialTabParam === 'equipment' || initialTabParam === 'reports'
       ? initialTabParam
       : 'tests'
   )
@@ -231,6 +233,7 @@ export function ProjectWorkspacePage() {
 
   const primaryTabs: { id: PrimarySectionId; label: string; count?: number; icon: typeof FlaskConical }[] = [
     { id: 'tests', label: 'Tests', count: totalTests, icon: FlaskConical },
+    { id: 'analysis', label: 'Engineering Analysis', icon: BarChart3 },
     { id: 'equipment', label: 'Equipment', icon: Wrench },
     { id: 'reports', label: 'Reports', icon: FileText }
   ]
@@ -485,6 +488,9 @@ export function ProjectWorkspacePage() {
               onAddTest={(preselect) => setAddingTest({ preselect })}
               onDeleted={reload}
             />
+          )}
+          {activeSection === 'analysis' && (
+            <AnalysisWorkspace projectId={project.id} readOnly={isArchived} />
           )}
           {activeSection === 'equipment' && <ProjectEquipmentTab labTests={labTests} />}
           {activeSection === 'reports' && (

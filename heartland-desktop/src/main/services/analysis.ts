@@ -26,7 +26,7 @@ import { assertReadProject, assertWriteProject, mapDbError, projectTouch } from 
 import { audit } from './audit'
 import { requirePermission, hasPermission } from './permissions'
 import { classifyUscs } from '../engineering/analysis/uscs'
-import { evaluateSpecLimit } from '../engineering/analysis/specs'
+import { evaluateSpecLimit, extractParameterValue } from '../engineering/analysis/specs'
 import { syncWorkflowOnInterpretationSavedInTx } from './workflow'
 
 export function listAllStandards(db: Db): {
@@ -170,6 +170,11 @@ export function setStandardVerification(
 interface SpecRow {
   id: number
   project_id: number | null
+  specification_set_id: number | null
+  material_category: string
+  standard_edition_id: number | null
+  comparison_mode: 'RANGE' | 'QUALITATIVE_ALLOWLIST'
+  allowed_values_json: string
   name: string
   test_type_code: string
   test_type_name: string
@@ -189,21 +194,36 @@ FROM specification_limits sl
 JOIN test_types tt ON tt.code = sl.test_type_code
 LEFT JOIN users u ON u.id = sl.created_by`
 
-const toSpec = (r: SpecRow): SpecificationLimitRecord => ({
-  id: r.id,
-  projectId: r.project_id,
-  name: r.name,
-  testTypeCode: r.test_type_code,
-  testTypeName: r.test_type_name,
-  parameterKey: r.parameter_key,
-  minValue: r.min_value,
-  maxValue: r.max_value,
-  units: r.units,
-  standardReference: r.standard_reference,
-  notes: r.notes,
-  createdByName: r.created_by_name,
-  createdAt: r.created_at
-})
+export const toSpecRecord = (r: SpecRow): SpecificationLimitRecord => {
+  const mode = r.comparison_mode === 'QUALITATIVE_ALLOWLIST' ? 'QUALITATIVE_ALLOWLIST' : 'RANGE'
+  let allowedValues: string[] = []
+  try {
+    const parsed = JSON.parse(r.allowed_values_json || '[]')
+    if (Array.isArray(parsed)) allowedValues = parsed.map((v) => String(v))
+  } catch {
+    allowedValues = []
+  }
+  return {
+    id: r.id,
+    projectId: r.project_id,
+    specificationSetId: r.specification_set_id ?? null,
+    materialCategory: r.material_category ?? '',
+    standardEditionId: r.standard_edition_id ?? null,
+    comparisonMode: mode,
+    allowedValues,
+    name: r.name,
+    testTypeCode: r.test_type_code,
+    testTypeName: r.test_type_name,
+    parameterKey: r.parameter_key,
+    minValue: mode === 'QUALITATIVE_ALLOWLIST' ? null : r.min_value,
+    maxValue: mode === 'QUALITATIVE_ALLOWLIST' ? null : r.max_value,
+    units: r.units,
+    standardReference: r.standard_reference,
+    notes: r.notes,
+    createdByName: r.created_by_name,
+    createdAt: r.created_at
+  }
+}
 
 export function listSpecLimits(
   db: Db,
@@ -217,13 +237,13 @@ export function listSpecLimits(
       db
         .prepare(`${SPEC_SELECT} WHERE sl.project_id IS NULL OR sl.project_id = ? ORDER BY sl.project_id NULLS FIRST, sl.test_type_code, sl.name`)
         .all(projectId) as unknown as SpecRow[]
-    ).map(toSpec)
+    ).map(toSpecRecord)
   }
   return (
     db
       .prepare(`${SPEC_SELECT} WHERE sl.project_id IS NULL ORDER BY sl.test_type_code, sl.name`)
       .all() as unknown as SpecRow[]
-  ).map(toSpec)
+  ).map(toSpecRecord)
 }
 
 export function createSpecLimit(
@@ -233,7 +253,8 @@ export function createSpecLimit(
 ): SpecificationLimitRecord {
   const d = specLimitCreateSchema.parse(input)
   const catalog = SPEC_PARAMETER_CATALOG[d.testTypeCode]
-  if (!catalog || !catalog.some((p) => p.key === d.parameterKey)) {
+  const paramDef = catalog?.find((p) => p.key === d.parameterKey)
+  if (!paramDef) {
     throw new AppError('VALIDATION', 'Invalid test type or parameter key for specification limit')
   }
 
@@ -248,19 +269,39 @@ export function createSpecLimit(
       }
     }
 
+    if (d.specificationSetId != null) {
+      const setRow = db
+        .prepare('SELECT id, project_id FROM specification_sets WHERE id = ?')
+        .get(d.specificationSetId) as { id: number; project_id: number | null } | undefined
+      if (!setRow) throw new AppError('NOT_FOUND', 'Specification set not found')
+      if (setRow.project_id !== (d.projectId ?? null)) {
+        throw new AppError('VALIDATION', 'Specification limit project scope must match specification set project scope')
+      }
+    }
+
+    const isQual = d.comparisonMode === 'QUALITATIVE_ALLOWLIST'
+    const storedMin = isQual ? 0 : d.minValue ?? null
+    const storedMax = isQual ? 0 : d.maxValue ?? null
+
     const res = db
       .prepare(
         `INSERT INTO specification_limits
-         (project_id, name, test_type_code, parameter_key, min_value, max_value, units, standard_reference, notes, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (project_id, specification_set_id, material_category, standard_edition_id, comparison_mode, allowed_values_json,
+          name, test_type_code, parameter_key, min_value, max_value, units, standard_reference, notes, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         d.projectId ?? null,
+        d.specificationSetId ?? null,
+        d.materialCategory ?? '',
+        d.standardEditionId ?? null,
+        d.comparisonMode,
+        JSON.stringify(d.allowedValues ?? []),
         d.name,
         d.testTypeCode,
         d.parameterKey,
-        d.minValue ?? null,
-        d.maxValue ?? null,
+        storedMin,
+        storedMax,
         d.units,
         d.standardReference,
         d.notes,
@@ -280,7 +321,7 @@ export function createSpecLimit(
     return sid
   })
 
-  return toSpec(db.prepare(`${SPEC_SELECT} WHERE sl.id = ?`).get(id) as unknown as SpecRow)
+  return toSpecRecord(db.prepare(`${SPEC_SELECT} WHERE sl.id = ?`).get(id) as unknown as SpecRow)
 }
 
 export function deleteSpecLimit(db: Db, actor: SessionUser, input: z.input<typeof specLimitDeleteSchema>): void {
@@ -501,9 +542,10 @@ export function getProjectAnalysis(
 
   const specEvaluations: SpecEvaluationRow[] = []
   for (const sp of specs) {
+    if (sp.comparisonMode === 'QUALITATIVE_ALLOWLIST') continue
     const matching = allTests.filter((t) => t.type === sp.testTypeCode)
     for (const t of matching) {
-      const rawVal = t.res[sp.parameterKey]
+      const rawVal = extractParameterValue(t.res, sp.parameterKey)
       const actualValue = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : null
       specEvaluations.push({
         specId: sp.id,

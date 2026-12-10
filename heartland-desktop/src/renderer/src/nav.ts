@@ -15,6 +15,7 @@ import {
   Thermometer,
   Scale,
   Ruler,
+  BarChart3,
   type LucideIcon
 } from 'lucide-react'
 import type { PermissionKey } from '@shared/permissions'
@@ -96,6 +97,14 @@ export const NAV: NavModule[] = [
     description: 'Test submissions, technical reviews, correction requests, approvals and certificate signing.',
     badge: 'Approvals',
     keywords: ['review', 'approve', 'reject', 'signoff', 'quality']
+  },
+  {
+    path: '/analysis',
+    label: 'Engineering Analysis',
+    icon: BarChart3,
+    description: 'Material-level & project-wide engineering interpretation, specification compliance, standards registry & assessments.',
+    badge: 'Analysis',
+    keywords: ['engineering', 'analysis', 'specs', 'uscs', 'compliance', 'assessment', 'standards']
   },
   {
     path: '/quality',
@@ -190,7 +199,7 @@ export const NAV_SECTIONS: NavSection[] = [
     id: 'workspace',
     title: 'Workspace',
     defaultOpen: true,
-    items: ['/projects', '/dashboard', '/qa', '/reports', '/clients'].map(navByPath)
+    items: ['/projects', '/dashboard', '/analysis', '/qa', '/reports', '/clients'].map(navByPath)
   },
   {
     id: 'registers',

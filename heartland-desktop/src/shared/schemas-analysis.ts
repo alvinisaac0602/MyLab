@@ -26,6 +26,11 @@ export const specLimitListSchema = z.object({
 export const specLimitCreateSchema = z
   .object({
     projectId: id.nullable().optional().default(null),
+    specificationSetId: id.nullable().optional().default(null),
+    materialCategory: z.string().trim().max(40).optional().default(''),
+    standardEditionId: id.nullable().optional().default(null),
+    comparisonMode: z.enum(['RANGE', 'QUALITATIVE_ALLOWLIST']).optional().default('RANGE'),
+    allowedValues: z.array(z.string().trim().min(1)).max(20).optional().default([]),
     name: z.string().trim().min(2, 'Specification name is required').max(120),
     testTypeCode: z.string().trim().min(1),
     parameterKey: z.string().trim().min(1),
@@ -35,13 +40,31 @@ export const specLimitCreateSchema = z
     standardReference: z.string().trim().max(100).default(''),
     notes: z.string().trim().max(500).default('')
   })
-  .refine((s) => s.minValue != null || s.maxValue != null, {
-    message: 'Provide at least a minimum or maximum limit',
-    path: ['minValue']
-  })
-  .refine((s) => s.minValue == null || s.maxValue == null || s.maxValue >= s.minValue, {
-    message: 'Maximum value cannot be less than minimum value',
-    path: ['maxValue']
+  .superRefine((s, ctx) => {
+    if (s.comparisonMode === 'QUALITATIVE_ALLOWLIST') {
+      if (!s.allowedValues || s.allowedValues.length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Select at least one accepted qualitative outcome',
+          path: ['allowedValues']
+        })
+      }
+      return
+    }
+    if (s.minValue == null && s.maxValue == null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide at least a minimum or maximum limit',
+        path: ['minValue']
+      })
+    }
+    if (s.minValue != null && s.maxValue != null && s.maxValue < s.minValue) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Maximum value cannot be less than minimum value',
+        path: ['maxValue']
+      })
+    }
   })
 
 export const specLimitDeleteSchema = z.object({ id })

@@ -18,6 +18,7 @@ import { LabTestDetailPage } from './pages/LabTestDetailPage'
 import { FieldInvestigationsPage } from './pages/FieldInvestigationsPage'
 import { FieldTestDetailPage } from './pages/FieldTestDetailPage'
 import { QualityAssurancePage } from './pages/QualityAssurancePage'
+import { EngineeringAnalysisPage } from './pages/EngineeringAnalysisPage'
 import { QualityCompliancePage } from './pages/QualityCompliancePage'
 import { InventoryPage } from './pages/InventoryPage'
 import { EnvironmentMonitoringPage } from './pages/EnvironmentMonitoringPage'
@@ -52,6 +53,7 @@ function Root() {
         <Route path="field" element={<FieldInvestigationsPage />} />
         <Route path="field/:id" element={<FieldTestDetailPage />} />
         <Route path="qa" element={<QualityAssurancePage />} />
+        <Route path="analysis" element={<EngineeringAnalysisPage />} />
         <Route path="quality" element={<Guard anyOf={['qms.view']}><QualityCompliancePage /></Guard>} />
         <Route path="inventory" element={<Guard anyOf={['inventory.view']}><InventoryPage /></Guard>} />
         <Route path="environment" element={<Guard anyOf={['environment.view']}><EnvironmentMonitoringPage /></Guard>} />

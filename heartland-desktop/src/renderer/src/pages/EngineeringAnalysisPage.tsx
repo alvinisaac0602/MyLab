@@ -11,7 +11,9 @@ import { useAuth } from '../auth'
 import { useAsync } from '../hooks'
 import { DataTable } from '../components/DataTable'
 import { Alert, ConfirmDialog, Field, Modal, PageHeader, Spinner, StatusBadge, fmtDate, useToast } from '../components/ui'
-import { AnalysisTab, SpecLimitModal } from './workspace/AnalysisTab'
+import { SpecLimitModal } from './workspace/AnalysisTab'
+import { AnalysisWorkspace } from '../components/analysis/AnalysisWorkspace'
+import { SpecificationManager } from '../components/analysis/SpecificationManager'
 
 const ALL_TYPES = [
   ...LAB_TEST_TYPES.map((c) => ({ code: c, label: LAB_TEST_LABELS[c] })),
@@ -298,7 +300,7 @@ function GlobalSpecsTab() {
 }
 
 export function EngineeringAnalysisPage() {
-  const [tab, setTab] = useState<'project' | 'standards' | 'specs'>('project')
+  const [tab, setTab] = useState<'project' | 'specSets' | 'standards' | 'specs'>('project')
   const { data: projects } = useAsync(() => call<ProjectSummary[]>('projects:list', { includeArchived: true }), [])
   const [projectId, setProjectId] = useState<string>('')
 
@@ -314,14 +316,15 @@ export function EngineeringAnalysisPage() {
     <>
       <PageHeader
         title="Engineering Analysis & Standards"
-        subtitle="Combined USCS classification, specification compliance, standards registry and calculation versions"
+        subtitle="Material-category analysis, specification sets, grading envelopes, standards registry and engineer assessments"
       />
-      <div className="mb-4 flex gap-1 border-b border-slate-200">
+      <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200">
         {(
           [
-            ['project', 'Project Analysis'],
+            ['project', 'Project Engineering Analysis'],
+            ['specSets', 'Global Specification Sets'],
             ['standards', 'Standards Registry'],
-            ['specs', 'Global Specifications']
+            ['specs', 'Standalone Limits']
           ] as const
         ).map(([key, label]) => (
           <button
@@ -354,13 +357,14 @@ export function EngineeringAnalysisPage() {
             </select>
           </div>
           {selectedProject ? (
-            <AnalysisTab projectId={selectedProject.id} readOnly={selectedProject.status === 'ARCHIVED'} />
+            <AnalysisWorkspace projectId={selectedProject.id} readOnly={selectedProject.status === 'ARCHIVED'} />
           ) : (
             <Alert kind="info">Create or get assigned to a project to review engineering analysis.</Alert>
           )}
         </div>
       )}
 
+      {tab === 'specSets' && <SpecificationManager projectId={null} />}
       {tab === 'standards' && <StandardsRegistryTab />}
       {tab === 'specs' && <GlobalSpecsTab />}
     </>

@@ -43,6 +43,7 @@ import * as aggTfvExport from './services/aggregateTfvExport'
 import * as aggFaSieveExport from './services/aggregateFaSieveExport'
 import * as aggPassing0063Export from './services/aggregatePassing0063Export'
 import * as analysis from './services/analysis'
+import * as engineeringAnalysis from './services/engineeringAnalysis'
 import * as qa from './services/qa'
 import * as reports from './services/reports'
 import * as qmsCompliance from './services/qmsCompliance'
@@ -159,6 +160,21 @@ import {
   projectAnalysisSchema,
   saveInterpretationSchema
 } from '@shared/schemas-analysis'
+import {
+  analysisReportPayloadSchema,
+  analysisWorkspaceQuerySchema,
+  specSetListSchema,
+  specSetCreateSchema,
+  specSetUpdateSchema,
+  specSetDeleteSchema,
+  specSetCloneSchema,
+  gradingEnvelopeUpsertSchema,
+  gradingEnvelopeDeleteSchema,
+  assessmentListSchema,
+  assessmentGetSchema,
+  assessmentSaveSchema,
+  assessmentTransitionSchema
+} from '@shared/schemas-engineeringAnalysis'
 import {
   dcpExportXlsxSchema,
   dcpProjectSummarySchema,
@@ -805,6 +821,58 @@ export function registerIpc(
   define('analysis:saveInterpretation', {
     schema: saveInterpretationSchema,
     run: ({ ctx, user }, i) => analysis.saveInterpretation(ctx.db, user, i)
+  })
+  define('analysis:workspace', {
+    schema: analysisWorkspaceQuerySchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.getEngineeringAnalysisWorkspace(ctx.db, user, i)
+  })
+  define('analysis:specSets:list', {
+    schema: specSetListSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.listSpecSets(ctx.db, user, i)
+  })
+  define('analysis:specSets:create', {
+    schema: specSetCreateSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.createSpecSet(ctx.db, user, i)
+  })
+  define('analysis:specSets:update', {
+    schema: specSetUpdateSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.updateSpecSet(ctx.db, user, i)
+  })
+  define('analysis:specSets:delete', {
+    schema: specSetDeleteSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.deleteSpecSet(ctx.db, user, i)
+  })
+  define('analysis:specSets:clone', {
+    schema: specSetCloneSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.cloneSpecSet(ctx.db, user, i)
+  })
+  define('analysis:gradingEnvelope:upsert', {
+    schema: gradingEnvelopeUpsertSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.upsertGradingEnvelopePoint(ctx.db, user, i)
+  })
+  define('analysis:gradingEnvelope:delete', {
+    schema: gradingEnvelopeDeleteSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.deleteGradingEnvelopePoint(ctx.db, user, i)
+  })
+  define('analysis:assessments:list', {
+    schema: assessmentListSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.listAssessments(ctx.db, user, i)
+  })
+  define('analysis:assessments:get', {
+    schema: assessmentGetSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.getAssessment(ctx.db, user, i)
+  })
+  define('analysis:assessments:save', {
+    schema: assessmentSaveSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.saveAssessment(ctx.db, user, i)
+  })
+  define('analysis:assessments:transition', {
+    schema: assessmentTransitionSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.transitionAssessment(ctx.db, user, i)
+  })
+  define('analysis:reportPayload', {
+    schema: analysisReportPayloadSchema,
+    run: ({ ctx, user }, i) => engineeringAnalysis.getEngineeringAnalysisReportData(ctx.db, user, i)
   })
 
   /* ----------------------------- Phase 6: quality assurance ----------------------------- */

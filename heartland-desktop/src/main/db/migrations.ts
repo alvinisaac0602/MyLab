@@ -1488,6 +1488,89 @@ WHERE id = 1 AND code = 'HEL-MAIN';
 
 INSERT OR IGNORE INTO application_settings (key, value) VALUES ('app.activeLaboratoryId', '1');
 `
+  },
+  {
+    version: 21,
+    name: 'engineering_analysis_foundation',
+    sql: `
+CREATE TABLE specification_sets (
+  id                INTEGER PRIMARY KEY,
+  project_id        INTEGER REFERENCES projects(id),
+  name              TEXT NOT NULL,
+  material_category TEXT NOT NULL DEFAULT 'GENERAL',
+  standard_code     TEXT NOT NULL DEFAULT '',
+  edition_year      TEXT NOT NULL DEFAULT '',
+  description       TEXT NOT NULL DEFAULT '',
+  is_active         INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  created_by        INTEGER REFERENCES users(id),
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_spec_sets_project ON specification_sets(project_id, material_category);
+
+CREATE TABLE specification_grading_envelopes (
+  id                   INTEGER PRIMARY KEY,
+  specification_set_id INTEGER NOT NULL REFERENCES specification_sets(id) ON DELETE CASCADE,
+  test_type_code       TEXT NOT NULL REFERENCES test_types(code),
+  sieve_size_mm        REAL NOT NULL CHECK (sieve_size_mm > 0),
+  min_passing_pct      REAL CHECK (min_passing_pct IS NULL OR (min_passing_pct >= 0 AND min_passing_pct <= 100)),
+  max_passing_pct      REAL CHECK (max_passing_pct IS NULL OR (max_passing_pct >= 0 AND max_passing_pct <= 100)),
+  notes                TEXT NOT NULL DEFAULT '',
+  UNIQUE (specification_set_id, test_type_code, sieve_size_mm),
+  CHECK (min_passing_pct IS NOT NULL OR max_passing_pct IS NOT NULL),
+  CHECK (min_passing_pct IS NULL OR max_passing_pct IS NULL OR max_passing_pct >= min_passing_pct)
+);
+CREATE INDEX idx_spec_env_set ON specification_grading_envelopes(specification_set_id, test_type_code);
+
+ALTER TABLE specification_limits ADD COLUMN specification_set_id INTEGER REFERENCES specification_sets(id) ON DELETE SET NULL;
+ALTER TABLE specification_limits ADD COLUMN material_category TEXT NOT NULL DEFAULT '';
+ALTER TABLE specification_limits ADD COLUMN standard_edition_id INTEGER REFERENCES standard_editions(id);
+ALTER TABLE specification_limits ADD COLUMN comparison_mode TEXT NOT NULL DEFAULT 'RANGE';
+ALTER TABLE specification_limits ADD COLUMN allowed_values_json TEXT NOT NULL DEFAULT '[]';
+
+CREATE TABLE engineering_assessments (
+  id                        INTEGER PRIMARY KEY,
+  project_id                INTEGER NOT NULL REFERENCES projects(id),
+  scope                     TEXT NOT NULL DEFAULT 'MATERIAL' CHECK (scope IN ('MATERIAL','PROJECT_WIDE')),
+  material_category         TEXT NOT NULL DEFAULT 'PROJECT_WIDE',
+  specification_set_id      INTEGER REFERENCES specification_sets(id) ON DELETE SET NULL,
+  title                     TEXT NOT NULL,
+  status                    TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','UNDER_REVIEW','REVISION_REQUESTED','APPROVED')),
+  observations              TEXT NOT NULL DEFAULT '',
+  findings                  TEXT NOT NULL DEFAULT '',
+  recommendations           TEXT NOT NULL DEFAULT '',
+  limitations               TEXT NOT NULL DEFAULT '',
+  unsuitable_materials_note TEXT NOT NULL DEFAULT '',
+  source_snapshot_json      TEXT NOT NULL DEFAULT '{}',
+  calculation_versions_json TEXT NOT NULL DEFAULT '{}',
+  prepared_by               INTEGER REFERENCES users(id),
+  reviewed_by               INTEGER REFERENCES users(id),
+  approved_by               INTEGER REFERENCES users(id),
+  created_at                TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at                TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  submitted_at              TEXT,
+  reviewed_at               TEXT,
+  approved_at               TEXT
+);
+CREATE INDEX idx_eng_assess_project ON engineering_assessments(project_id, material_category, status);
+
+CREATE TABLE engineering_assessment_reviews (
+  id            INTEGER PRIMARY KEY,
+  assessment_id INTEGER NOT NULL REFERENCES engineering_assessments(id),
+  project_id    INTEGER NOT NULL REFERENCES projects(id),
+  action        TEXT NOT NULL CHECK (action IN ('CREATED','UPDATED','SUBMITTED','REVIEW_STARTED','REVISION_REQUESTED','APPROVED','REOPENED')),
+  from_status   TEXT NOT NULL,
+  to_status     TEXT NOT NULL,
+  comments      TEXT NOT NULL DEFAULT '',
+  acted_by      INTEGER NOT NULL REFERENCES users(id),
+  acted_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX idx_eng_assess_rev_target ON engineering_assessment_reviews(assessment_id);
+CREATE TRIGGER eng_assess_reviews_no_update BEFORE UPDATE ON engineering_assessment_reviews
+BEGIN SELECT RAISE(ABORT, 'engineering_assessment_reviews is append-only'); END;
+CREATE TRIGGER eng_assess_reviews_no_delete BEFORE DELETE ON engineering_assessment_reviews
+BEGIN SELECT RAISE(ABORT, 'engineering_assessment_reviews is append-only'); END;
+`
   }
 ]
 
@@ -1715,6 +1798,42 @@ export function seedReferenceData(db: Db, options: SeedReferenceOptions = {}): v
         )
         insCv.run('field-engine', '1.0.0', 'SPT, DCP, Sand Replacement FDT, Rebound Hammer')
         insCv.run('uscs-classifier', '1.0.0', 'ASTM D2487 combined Sieve Analysis + Atterberg Limits USCS classification')
+        insCv.run(
+          'engineering-analysis-core',
+          '1.0.0',
+          'Core Engineering Analysis framework, material registry, specification sets & assessment workflow'
+        )
+        insCv.run('aashto-classifier', '1.0.0', 'AASHTO M 145 / ASTM D3282 soil classification and Group Index')
+        insCv.run(
+          'soil-analysis-engine',
+          '1.0.0',
+          'Geotechnical & Soil Analysis: USCS, AASHTO M 145, Phase Relations, Compaction, CBR Subgrade, DCP Layering & Foundation summaries'
+        )
+        insCv.run(
+          'fine-aggregate-analysis-engine',
+          '1.0.0',
+          'Fine Aggregate Analysis: PSD, FM, < 75 µm & < 0.063 mm fines, SG/Absorption, SSD moisture balance, bulking & organic impurities'
+        )
+        insCv.run(
+          'coarse-aggregate-analysis-engine',
+          '1.0.0',
+          'Coarse Aggregate Analysis: PSD, SG/Absorption, bulk density & voids, FI/EI shape, ACV, AIV, Dry/Soaked TFV & LA Abrasion'
+        )
+        insCv.run(
+          'concrete-analysis-engine',
+          '1.0.0',
+          'Concrete Analysis: Cube compressive strength by grade/mix/date/age/location, curing-age development, low-strength flags & separate Rebound Hammer NDT index'
+        )
+        insCv.run(
+          'road-materials-analysis-engine',
+          '1.0.0',
+          'Road Base, Sub-base & Earthworks composite analysis across soil classification, compaction, CBR, FDT, DCP & crushed stone strength'
+        )
+        insCv.run(
+          'project-assessment-engine',
+          '1.0.0',
+          'Site-wide & project-wide cross-location comparison, property variation, unsuitable-material & investigation-gap synthesis'
+        )
       }
     }
     if (!options.skipHeartlandOperationalSeeds) {
